@@ -61,3 +61,8 @@ client_secret*.json
 *.apps.googleusercontent.com.json
 
 zillow.txt
+
+# Original reel uploads (compressed copies live in public/reels)
+/REELS/
+
+public_html/

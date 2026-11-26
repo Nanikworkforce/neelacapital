@@ -24,7 +24,7 @@ export default function SectionTransition({
   return (
     <div
       ref={ref}
-      className={`section-transition relative ${className}`}
+      className={`section-transition relative overflow-x-clip ${className}`}
       style={isDoor ? { perspective: 1400 } : undefined}
     >
       {isDoor && (

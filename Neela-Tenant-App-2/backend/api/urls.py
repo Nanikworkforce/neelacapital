@@ -13,6 +13,7 @@ from .views import (
     tenant_profile_by_token,
     landlord_signature,
     live_changes,
+    site_settings,
     manager_me,
     PropertyManagerViewSet,
     PropertyMonthInputViewSet,
@@ -43,4 +44,5 @@ urlpatterns = [
     path('tenant-profile/', tenant_profile_by_token, name='tenant-profile-by-token'),
     path('landlord-signature/', landlord_signature, name='landlord-signature'),
     path('live-changes/', live_changes, name='live-changes'),
+    path('site-settings/', site_settings, name='site-settings'),
 ]

@@ -5,7 +5,7 @@ from api.models import LeaseTemplate
 # One field per line wherever possible — avoids PDF wrap collisions with underlines.
 WILLS_LEASE_APPLICATION = """NEELA CAPITAL INVESTMENTS
 6705 Sherman Street, Houston, Texas 77011
-(832) 621-6126 | neelacapital.com
+(832) 429-6309 | neelacapital.com
 
 NEELA REAL ESTATE SUBMISSION INSTRUCTIONS & APPLICATION REQUIREMENTS
 

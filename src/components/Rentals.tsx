@@ -1,14 +1,12 @@
 import { motion } from 'framer-motion'
 import { rentalsMessage } from '../data/rentals'
 import { useTenantPortal } from '../hooks/useTenantPortal'
-import { useTenantProperties } from '../hooks/useTenantProperties'
-import PropertyLensViewer from './ui/PropertyLensViewer'
+import { propertyReels } from '../data/reels'
+import ReelViewer from './ui/ReelViewer'
 import { ease, fadeUp, staggerContainer } from '../lib/motion'
 
 export default function Rentals() {
   const { title, portalUrl } = useTenantPortal()
-  const { properties, loading, error } = useTenantProperties()
-
   return (
     <section id="rentals" className="section-pad !pb-8 relative overflow-hidden bg-chelsea-pale sm:!pb-10 lg:!pb-12">
       <div className="absolute inset-0 bg-gradient-to-br from-chelsea/5 via-white/60 to-gold/5" />
@@ -46,7 +44,7 @@ export default function Rentals() {
           transition={{ duration: 0.8, ease }}
           className="mt-8 flex flex-col items-center gap-2 sm:mt-10 sm:gap-3"
         >
-          <PropertyLensViewer properties={properties} loading={loading} error={error} />
+          <ReelViewer reels={propertyReels} />
           <motion.a
             href={portalUrl}
             whileHover={{ scale: 1.04, y: -2 }}
