@@ -15,7 +15,7 @@ import SectionTransition from './components/ui/SectionTransition'
 
 export default function App() {
   return (
-    <div className="grain relative min-h-screen bg-chelsea-soft">
+    <div className="grain relative min-h-screen overflow-x-clip bg-chelsea-soft">
       <ScrollProgress />
       <Navbar />
       <main>

@@ -2,14 +2,11 @@ import { motion } from 'framer-motion'
 import { navLinks, footer } from '../data/content'
 import { staggerContainer, fadeUp } from '../lib/motion'
 import { SocialIcon } from './ui/SocialIcons'
-
-const socialLinks = [
-  { label: 'Facebook', href: 'https://facebook.com/' },
-  { label: 'Twitter', href: 'https://twitter.com/' },
-  { label: 'Instagram', href: 'https://instagram.com/' },
-] as const
+import { useSocialLinks } from '../hooks/useSocialLinks'
 
 export default function Footer() {
+  const socialLinks = useSocialLinks()
+
   return (
     <footer className="relative overflow-hidden border-t border-chelsea/20">
       <div className="absolute inset-0 bg-gradient-to-br from-chelsea via-chelsea-mid to-charcoal" />
@@ -80,15 +77,15 @@ export default function Footer() {
           <div className="flex items-center gap-3">
             {socialLinks.map((social) => (
               <motion.a
-                key={social.label}
-                href={social.href}
+                key={social.platform}
+                href={social.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 whileHover={{ y: -3, scale: 1.05 }}
                 className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white/80 backdrop-blur-sm transition-colors hover:border-gold/40 hover:bg-white/15 hover:text-white"
-                aria-label={social.label}
+                aria-label={`Neela Capital on ${social.platform}`}
               >
-                <SocialIcon name={social.label} className="h-[18px] w-[18px]" />
+                <SocialIcon name={social.platform} className="h-[18px] w-[18px]" />
               </motion.a>
             ))}
           </div>

@@ -5,3 +5,4 @@ export const BACKEND_URL =
 
 export const PROPERTIES_API = `${BACKEND_URL}/api/properties`
 export const INQUIRIES_API = `${BACKEND_URL}/api/inquiries/`
+export const SITE_SETTINGS_API = `${BACKEND_URL}/api/site-settings/`

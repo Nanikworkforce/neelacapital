@@ -119,7 +119,7 @@ export const contact = {
     'Contact Neela Capital Investments for expert real estate services, property management, and Airbnb hosting solutions in Houston, Texas.',
   address: '6705 Sherman Street',
   city: 'Houston, Texas 77011',
-  phone: '(832) 621-6126',
+  phone: '(832) 429-6309',
   cta: 'Book a call with us today to learn more',
 }
 

@@ -297,6 +297,15 @@ LANDLORD_EMAIL = os.environ.get('LANDLORD_EMAIL', '').strip() or None
 LANDLORD_NAME = os.environ.get('LANDLORD_NAME', '').strip() or None
 LANDLORD_ADDRESS = os.environ.get('LANDLORD_ADDRESS', '').strip() or None
 LANDLORD_PHONE = os.environ.get('LANDLORD_PHONE', '').strip() or None
+# Social profiles shown in the main website footer (served by /api/site-settings/)
+SOCIAL_FACEBOOK_URL = (
+    os.environ.get('SOCIAL_FACEBOOK_URL', '').strip()
+    or 'https://www.facebook.com/profile.php?id=61593961014020'
+)
+SOCIAL_INSTAGRAM_URL = (
+    os.environ.get('SOCIAL_INSTAGRAM_URL', '').strip()
+    or 'https://www.instagram.com/neelacapital?hvrq=MXd4OGo2c2w1d3o4eg%3D%3D&utm_source=qr'
+)
 # Property manager / company name in leases and notices
 PROPERTY_MANAGER_NAME = os.environ.get('PROPERTY_MANAGER_NAME', '').strip() or 'Neela Capital Investment'
 # Comma-separated PM inbox(es) for application / lease notifications
