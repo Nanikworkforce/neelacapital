@@ -13,7 +13,7 @@ AIRBNB_LISTINGS = [
         'title': 'The Hideaway',
         'address': '7425 Avenue H, Houston, TX',
         'area': 'Avenue H',
-        'price': 1200,
+        'price': 1300,
         'bills': None,
         'description': (
             'A cozy furnished house on Avenue H — The Hideaway. '
@@ -25,7 +25,7 @@ AIRBNB_LISTINGS = [
         'title': 'Little H House',
         'address': '7427 Avenue H, Houston, TX',
         'area': 'Avenue H',
-        'price': 1100,
+        'price': 1200,
         'bills': None,
         'description': (
             'Little H House on Avenue H. A clean, furnished home for short stays, '
@@ -37,7 +37,7 @@ AIRBNB_LISTINGS = [
         'title': 'Sweet Home',
         'address': '7429 Avenue H, Houston, TX',
         'area': 'Avenue H',
-        'price': 1100,
+        'price': 1200,
         'bills': None,
         'description': (
             'Sweet Home at 7429 Avenue H. A welcoming house stay with parking, '
@@ -73,7 +73,7 @@ AIRBNB_LISTINGS = [
         'title': 'Wooding Unit 3',
         'address': '903 Wooding Street, Unit 3, Houston, TX',
         'area': 'Wooding St',
-        'price': 1000,
+        'price': 1100,
         'bills': None,
         'description': (
             'Wooding Unit 3 — a comfortable furnished stay on Wooding Street in Houston.'
@@ -84,7 +84,7 @@ AIRBNB_LISTINGS = [
         'title': 'Urban Nesting',
         'address': '6705 Sherman Street, Unit 2, Houston, TX',
         'area': 'Sherman St',
-        'price': 1500,
+        'price': 1550,
         'bills': BILLS_TENANT,
         'description': (
             'Urban Nesting — 6705 Sherman Street Unit 2. Furnished duplex stay. '

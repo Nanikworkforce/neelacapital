@@ -58,7 +58,7 @@ export default function Navbar() {
           <img
             src="/images/logo.png"
             alt="Neela Capital Investments"
-            className="h-8 w-auto brightness-0 opacity-80 transition-opacity group-hover:opacity-100 sm:h-10"
+            className="h-8 w-auto opacity-90 transition-opacity group-hover:opacity-100 sm:h-10"
           />
         </motion.a>
 
