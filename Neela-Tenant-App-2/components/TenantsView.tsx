@@ -17,6 +17,15 @@ import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
 
+function twelveMonthTermHint(leaseStart?: string | null): string {
+  const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
+  if (!start || Number.isNaN(start.getTime())) return 'Runs 12 months from the lease start date.';
+  const end = new Date(start);
+  end.setFullYear(end.getFullYear() + 1);
+  if (end.getDate() !== start.getDate()) end.setDate(0);
+  return `Runs ${formatDateMMDDYYYY(start)} – ${formatDateMMDDYYYY(end)} (12 months).`;
+}
+
 interface TenantsProps {
   tenants: Tenant[];
   initialTab?: 'residents' | 'applicants';
@@ -1815,8 +1824,14 @@ Landlord                            Tenant
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm" value={leaseOptions.termType}
                                      onChange={(e) => setLeaseOptions({ ...leaseOptions, termType: e.target.value as LeaseOptions['termType'] })}>
                                      <option value="month_to_month">Month-to-month</option>
+                                     <option value="twelve_month">12-month lease (landlord approved)</option>
                                      <option value="standard">Standard (fixed end date)</option>
                                    </select>
+                                   {leaseOptions.termType === 'twelve_month' && (
+                                     <p className="mt-1 text-[11px] leading-snug text-emerald-700">
+                                       {twelveMonthTermHint(selectedApplicant.leaseStart)} The lease note will state the Landlord approved a 12-month term.
+                                     </p>
+                                   )}
                                  </div>
                                  <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Furnished?</label>

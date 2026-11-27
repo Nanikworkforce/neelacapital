@@ -658,6 +658,67 @@ def _value_for_key(key: str, replacements: dict[str, Any]) -> str | None:
     return _plain_text(raw)
 
 
+def _replace_term_note(page: fitz.Page, fonts: _FontCache, note_text: str) -> bool:
+    """Swap the month-to-month note (after its bold label) for the approved 12-month wording."""
+    lines = []
+    collecting = False
+    for block in page.get_text("dict").get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            spans = line.get("spans") or []
+            text = "".join(s.get("text", "") for s in spans)
+            if not collecting and "LEASE TERM NOTE" in text:
+                collecting = True
+            if collecting:
+                lines.append((line, spans))
+                if "establish a 12-month tenancy" in text:
+                    collecting = False
+                    break
+        if lines and not collecting:
+            break
+    if not lines or collecting:
+        return False
+
+    first_line, first_spans = lines[0]
+    label = next((s for s in first_spans if "LEASE TERM NOTE" in s.get("text", "")), None)
+    if label is None:
+        return False
+    size = float(label.get("size") or 11.0)
+    start_x = label["bbox"][2]
+    left_x = first_line["bbox"][0]
+    baselines = [ln["spans"][0]["origin"][1] for ln, _s in lines if ln.get("spans")]
+    line_gap = (baselines[1] - baselines[0]) if len(baselines) > 1 else size * 1.32
+
+    page.add_redact_annot(fitz.Rect(start_x + 0.5, first_line["bbox"][1], _RIGHT_MARGIN + 6, first_line["bbox"][3]), fill=None)
+    for ln, _s in lines[1:]:
+        b = ln["bbox"]
+        page.add_redact_annot(fitz.Rect(b[0] - 1, b[1], _RIGHT_MARGIN + 6, b[3]), fill=None)
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+
+    body = fonts.ensure_on_page(page, "Calibri")
+    if body and any(not body[1].has_glyph(ord(ch)) for ch in note_text if not ch.isspace()):
+        body = None
+    fontname = body[0] if body else "helv"
+    fsize = size if body else size * 0.92
+
+    def width(s: str) -> float:
+        return body[1].text_length(s, fsize) if body else fitz.get_text_length(s, fontname="helv", fontsize=fsize)
+
+    x, y = start_x + width(" "), baselines[0]
+    line_words: list[str] = []
+    for word in note_text.split():
+        trial = " ".join(line_words + [word])
+        if line_words and x + width(trial) > _RIGHT_MARGIN:
+            page.insert_text(fitz.Point(x, y), " ".join(line_words), fontname=fontname, fontsize=fsize, color=(0, 0, 0))
+            x, y, line_words = left_x, y + line_gap, [word]
+        else:
+            line_words.append(word)
+    if line_words:
+        page.insert_text(fitz.Point(x, y), " ".join(line_words), fontname=fontname, fontsize=fsize, color=(0, 0, 0))
+    return True
+
+
 def render_filled_template_pdf(replacements: dict[str, Any]) -> bytes:
     """Overlay lease field values onto the branded Neela Texas lease PDF."""
     if not template_pdf_available():
@@ -668,7 +729,10 @@ def render_filled_template_pdf(replacements: dict[str, Any]) -> bytes:
     counters: dict[str, int] = {}
     fonts = _FontCache(doc)
     try:
+        note_text = _plain_text(replacements.get("{{term_note_text}}")) or ""
         for page in doc:
+            if note_text and page.number == 0:
+                _replace_term_note(page, fonts, note_text)
             pending_checks: list[fitz.Rect] = []
             pending_reflows: list[tuple[list[dict], dict, float]] = []
             raw = page.get_text("rawdict")

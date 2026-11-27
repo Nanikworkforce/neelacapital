@@ -5,7 +5,7 @@ export type LeaseOptions = {
   furnished: boolean | null;
   furnishingsList: string;
   appliances: string;
-  termType: 'month_to_month' | 'standard';
+  termType: 'month_to_month' | 'standard' | 'twelve_month';
   noticeDays: string;
   earlyMoveInAllowed: boolean | null;
   earlyMoveInDate: string;
