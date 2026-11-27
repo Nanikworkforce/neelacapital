@@ -1841,7 +1841,13 @@ Landlord                            Tenant
                                 <div>
                                    <label className="block text-sm font-medium text-slate-700 mb-1">Lease Term (from applicant)</label>
                                    <div className="flex items-center text-sm text-slate-600 p-2 bg-slate-50 rounded-lg border border-slate-200">
-                                      {selectedApplicant.leaseStart} to {selectedApplicant.leaseEnd}
+                                      {(selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate || '—')}
+                                      {' to '}
+                                      {(selectedApplicant.leaseEnd
+                                        || addOneYearToDateString(
+                                          selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate,
+                                        )
+                                        || '—')}
                                    </div>
                                 </div>
                              </div>
@@ -1869,7 +1875,7 @@ Landlord                            Tenant
                                    </select>
                                    {leaseOptions.termType === 'twelve_month' && (
                                      <p className="mt-1 text-[11px] leading-snug text-emerald-700">
-                                       {twelveMonthTermHint(selectedApplicant.leaseStart)} The lease note will state the Landlord approved a 12-month term.
+                                       {twelveMonthTermHint(selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate)} The lease note will state the Landlord approved a 12-month term.
                                      </p>
                                    )}
                                  </div>

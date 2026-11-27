@@ -93,6 +93,7 @@ def apply_lease_dates_from_application(tenant: Tenant) -> None:
     """Persist lease_start/lease_end from application when missing (monthly rent unchanged)."""
     app = tenant.application_data or {}
     update_fields = []
+    opts = app.get('leaseOptions') if isinstance(app.get('leaseOptions'), dict) else {}
 
     if not tenant.lease_start:
         raw_move_in = app.get('desiredMoveInDate') or ''
@@ -106,17 +107,24 @@ def apply_lease_dates_from_application(tenant: Tenant) -> None:
             tenant.lease_start = datetime.now().date()
             update_fields.append('lease_start')
 
-    if not tenant.lease_end and tenant.lease_start:
+    if tenant.lease_start:
         try:
             months = int(app.get('desiredLeaseMonths') or 12)
         except (TypeError, ValueError):
             months = 12
         months = max(1, min(months, 60))
-        tenant.lease_end = _add_months(tenant.lease_start, months)
-        update_fields.append('lease_end')
+        if (opts.get('termType') or '').strip().lower() == 'twelve_month':
+            months = 12
+        expected_end = _add_months(tenant.lease_start, months)
+        # Fill missing end, or correct an end that was saved without a start (common UI bug).
+        if not tenant.lease_end or (
+            'lease_start' in update_fields and tenant.lease_end != expected_end
+        ):
+            tenant.lease_end = expected_end
+            update_fields.append('lease_end')
 
     if update_fields:
-        tenant.save(update_fields=update_fields)
+        tenant.save(update_fields=list(dict.fromkeys(update_fields)))
 
 
 def build_lease_pdf_filename(tenant: Tenant, prefix: str = 'Lease') -> str:
@@ -143,8 +151,16 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     first_name = name_parts[0] if len(name_parts) > 0 else tenant.name
     last_name = name_parts[1] if len(name_parts) > 1 else ''
     
-    # Lease dates: prefer stored dates; else move-in + desiredLeaseMonths (default 12)
+    # Prefer desired move-in when lease_start was never saved on the tenant row.
+    apply_lease_dates_from_application(tenant)
     lease_start = tenant.lease_start or datetime.now().date()
+    if not tenant.lease_start:
+        raw_move_in = (tenant.application_data or {}).get('desiredMoveInDate') or ''
+        try:
+            if raw_move_in:
+                lease_start = datetime.strptime(str(raw_move_in)[:10], '%Y-%m-%d').date()
+        except ValueError:
+            pass
     if tenant.lease_end:
         lease_end = tenant.lease_end
     else:
