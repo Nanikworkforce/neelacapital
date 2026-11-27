@@ -348,8 +348,13 @@ _NA_KEY = "{{__na__}}"
 def _is_signing_line(text: str, replacements: dict[str, Any]) -> bool:
     """Blanks filled when the parties sign (signatures, dates, tenant initials)."""
     t = " ".join(text.split())
-    if t.startswith("Occupant's Signature") and not _plain_text(replacements.get("{{occupant_print_name}}")):
-        return False  # no occupant: whole block reads N/A
+    if t.startswith("Occupant's Signature"):
+        if not _plain_text(replacements.get("{{occupant_print_name}}")):
+            return False  # no occupant: whole block reads N/A
+        # Prefill with initials when provided (e.g. verbal deal / no e-sign for occupant).
+        if _plain_text(replacements.get("{{occupant_initials}}")):
+            return False
+        return True
     return (
         "Signature" in t
         or "Date:" in t
@@ -390,6 +395,9 @@ def _resolve_blank_line(text: str, counters: dict[str, int]) -> list[str] | None
         return ["{{occupants}}"]
     if t.startswith("Occupant's Phone:"):
         return ["{{occupant_phone}}"]
+    if t.startswith("Occupant's Signature"):
+        # Signature blank + Date blank; initials prefill signature when set.
+        return ["{{occupant_initials}}", "{{occupant_sign_date}}"]
     if t.startswith("Property Address:"):
         return ["{{property_address}}"]
     if t.startswith("Residence Type:"):
