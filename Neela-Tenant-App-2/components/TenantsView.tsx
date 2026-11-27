@@ -720,6 +720,15 @@ Landlord                            Tenant
       merged.landlordPaysUtilities = true;
       merged.utilitiesList = merged.utilitiesList || 'Water, electricity, Wi-Fi';
     }
+    if (!String(merged.monthlyRent || '').trim()) {
+      merged.monthlyRent = applicant.rentAmount != null ? String(applicant.rentAmount) : '';
+    }
+    if (!String(merged.securityDepositAmount || '').trim()) {
+      merged.securityDepositAmount = applicant.deposit != null ? String(applicant.deposit) : '';
+    }
+    if (merged.securityDepositRequired === false) {
+      merged.securityDepositAmount = '0';
+    }
     setLeaseOptions(merged);
     
     // Reset local state — status comes from the lease document, not tenant.leaseStatus
@@ -736,16 +745,40 @@ Landlord                            Tenant
     if (!selectedApplicant) return;
     setIsSavingLeaseOptions(true);
     try {
+      const nextOpts = { ...leaseOptions };
+      const rentRaw = String(nextOpts.monthlyRent || '').trim();
+      const depRaw = nextOpts.securityDepositRequired
+        ? String(nextOpts.securityDepositAmount || nextOpts.amountsDue.deposit || '').trim()
+        : '0';
+      if (rentRaw) nextOpts.monthlyRent = rentRaw;
+      nextOpts.securityDepositAmount = depRaw;
+      nextOpts.amountsDue = {
+        ...nextOpts.amountsDue,
+        deposit: nextOpts.securityDepositRequired ? (nextOpts.amountsDue.deposit || depRaw) : '0',
+      };
+      setLeaseOptions(nextOpts);
+
       const nextApp = {
         ...(selectedApplicant.applicationData || {}),
-        leaseOptions,
+        leaseOptions: nextOpts,
       };
-      const updated = await api.updateTenant(selectedApplicant.id, { applicationData: nextApp } as any);
+      const patch: Partial<Tenant> = { applicationData: nextApp } as any;
+      if (rentRaw && !Number.isNaN(parseFloat(rentRaw))) {
+        patch.rentAmount = parseFloat(rentRaw);
+      }
+      if (depRaw !== '' && !Number.isNaN(parseFloat(depRaw))) {
+        patch.deposit = parseFloat(depRaw);
+      }
+      const updated = await api.updateTenant(selectedApplicant.id, patch);
       setSelectedApplicant({
         ...selectedApplicant,
         ...updated,
         applicationData: nextApp,
+        rentAmount: updated.rentAmount ?? selectedApplicant.rentAmount,
+        deposit: updated.deposit ?? selectedApplicant.deposit,
+        balance: updated.balance ?? selectedApplicant.balance,
       });
+      if (onTenantsChange) await onTenantsChange();
     } finally {
       setIsSavingLeaseOptions(false);
     }

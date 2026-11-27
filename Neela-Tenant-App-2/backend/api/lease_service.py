@@ -567,8 +567,32 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     furnishings_list = (opts.get('furnishingsList') or ', '.join(prop_items)).strip()
     appliances_list = opts.get('appliances') or 'Mini-split AC, Refrigerator, Stove/Oven, Smoke Detector(s)'
 
-    due_first = _money(amounts.get('firstMonth'), f"${tenant.rent_amount:,.2f}")
-    due_dep = _money(amounts.get('deposit'), f"${tenant.deposit:,.2f}")
+    # Tenant-only monthly rent override (does not change the public listing).
+    rent_override = opts.get('monthlyRent')
+    try:
+        rent_for_lease = (
+            float(str(rent_override).replace('$', '').replace(',', '').strip())
+            if rent_override not in (None, '')
+            else float(tenant.rent_amount or 0)
+        )
+    except (TypeError, ValueError):
+        rent_for_lease = float(tenant.rent_amount or 0)
+
+    dep_override = opts.get('securityDepositAmount')
+    if not deposit_required:
+        dep_for_lease = 0.0
+    else:
+        try:
+            dep_for_lease = (
+                float(str(dep_override).replace('$', '').replace(',', '').strip())
+                if dep_override not in (None, '')
+                else float(tenant.deposit or 0)
+            )
+        except (TypeError, ValueError):
+            dep_for_lease = float(tenant.deposit or 0)
+
+    due_first = _money(amounts.get('firstMonth'), f"${rent_for_lease:,.2f}")
+    due_dep = _money(amounts.get('deposit'), f"${dep_for_lease:,.2f}")
     due_prepaid = _money(amounts.get('prepaid'), '$0.00')
     due_pet = _money(amounts.get('petFee') or opts.get('petFee'), '$0.00')
     due_other_amt = _money(amounts.get('otherAmount'), '$0.00')
@@ -583,6 +607,10 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         due_total = f"${sum(_num(p) for p in parts):,.2f}"
     else:
         due_total = _money(due_total)
+
+    special_terms = str(opts.get('specialTermsNote') or '').strip()
+    app_notes = str(application_data.get('additionalNotes') or '').strip()
+    combined_notes = '\n\n'.join([p for p in (special_terms, app_notes) if p])
 
     occupant_print_name = ''
     for o in (application_data.get('otherOccupantsList') or []):
@@ -699,6 +727,11 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         '{{lead_reports_list}}': _val_or_blank(opts.get('leadReportsList')),
         '{{flood_yes}}': _chk(flood_yes),
         '{{flood_no}}': _chk(not flood_yes),
+        '{{rent_amount}}': f"${rent_for_lease:,.2f}",
+        '{{deposit_amount}}': f"${dep_for_lease:,.2f}",
+        '{{deposit}}': f"{dep_for_lease:,.2f}",
+        '{{additional_notes}}': _val_or_blank(combined_notes),
+        '{{special_terms_note}}': _val_or_blank(special_terms),
         '{{due_first_month}}': due_first,
         '{{due_deposit}}': due_dep if deposit_required else '$0.00',
         '{{due_prepaid}}': due_prepaid,

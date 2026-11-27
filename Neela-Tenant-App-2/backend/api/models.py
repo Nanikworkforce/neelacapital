@@ -69,7 +69,21 @@ class Tenant(models.Model):
         if (self.application_data or {}).get('addedByStaff'):
             return unpaid_deposit + pending_charges
 
-        return self.rent_amount + unpaid_deposit - total_paid + pending_charges
+        # Mid-month / verbal deals: use the configured first payment when set.
+        rent_due = self.rent_amount or Decimal('0')
+        try:
+            first_pay = (
+                (self.application_data or {})
+                .get('leaseOptions', {})
+                .get('amountsDue', {})
+                .get('firstMonth')
+            )
+            if first_pay not in (None, '') and self.status in ('Applicant', 'Approved'):
+                rent_due = Decimal(str(first_pay).replace('$', '').replace(',', '').strip())
+        except Exception:
+            rent_due = self.rent_amount or Decimal('0')
+
+        return rent_due + unpaid_deposit - total_paid + pending_charges
 
     def deposit_is_paid(self) -> bool:
         return self.payments.filter(status='Paid', type='Deposit').exists()

@@ -70,6 +70,53 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
 
   return (
     <>
+      <Section title="This tenant's money terms (does not change the listing)">
+        <Text
+          label="Monthly rent ($)"
+          value={o.monthlyRent}
+          onChange={(v) => set({ monthlyRent: v })}
+          placeholder={fmt(rentAmount)}
+        />
+        <YesNo
+          label="Security deposit required?"
+          value={o.securityDepositRequired}
+          onChange={(v) => set({
+            securityDepositRequired: !!v,
+            securityDepositAmount: v ? o.securityDepositAmount : '0',
+            amountsDue: { ...o.amountsDue, deposit: v ? o.amountsDue.deposit : '0' },
+          })}
+        />
+        {o.securityDepositRequired && (
+          <Text
+            label="Security deposit ($)"
+            value={o.securityDepositAmount}
+            onChange={(v) => set({
+              securityDepositAmount: v,
+              amountsDue: { ...o.amountsDue, deposit: v },
+            })}
+            placeholder={fmt(depositAmount)}
+          />
+        )}
+        <Text
+          label="First payment due at move-in ($)"
+          value={o.amountsDue.firstMonth}
+          onChange={(v) => setDue({ firstMonth: v })}
+          placeholder={fmt(rentAmount)}
+        />
+        <div className="sm:col-span-2">
+          <label className={labelCls}>Special terms note (shown on the lease)</label>
+          <textarea
+            className={`${inputCls} min-h-[4.5rem]`}
+            value={o.specialTermsNote}
+            onChange={(e) => set({ specialTermsNote: e.target.value })}
+            placeholder="e.g. $750 due 15 Dec is prorated rent for 15–31 Dec only, not a refundable security deposit. Full rent $1,500 begins 1 Jan."
+          />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Use this for verbal deals: custom rent, mid-month move-in, or no security deposit. Save before generating the lease.
+          </p>
+        </div>
+      </Section>
+
       <Section title="Unit details">
         <div>
           <label className={labelCls}>Furnishing level</label>
@@ -105,9 +152,7 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
         )}
       </Section>
 
-      <Section title="Due at move-in (leave blank to use rent / deposit)">
-        <Text label="First month's rent ($)" value={o.amountsDue.firstMonth} onChange={(v) => setDue({ firstMonth: v })} placeholder={fmt(rentAmount)} />
-        <Text label="Security deposit ($)" value={o.amountsDue.deposit} onChange={(v) => setDue({ deposit: v })} placeholder={fmt(depositAmount)} />
+      <Section title="Other amounts due at move-in">
         <Text label="Prepaid rent ($)" value={o.amountsDue.prepaid} onChange={(v) => setDue({ prepaid: v })} placeholder="0.00" />
         <Text label="Pet fee ($)" value={o.amountsDue.petFee} onChange={(v) => setDue({ petFee: v })} placeholder="0.00" />
         <Text label="Other charge (label)" value={o.amountsDue.otherLabel} onChange={(v) => setDue({ otherLabel: v })} placeholder="None" />
