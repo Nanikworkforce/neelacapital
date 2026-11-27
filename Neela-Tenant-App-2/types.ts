@@ -526,7 +526,7 @@ export interface ApplicationForm {
   currentAddressZip: string;
   
   // Occupants
-  otherOccupantsList: { name: string; age: string }[];
+  otherOccupantsList: { name: string; age: string; email?: string }[];
   hasOtherAdults: boolean | null;
   occupantPhone: string;
   photoIdFiles: File[];

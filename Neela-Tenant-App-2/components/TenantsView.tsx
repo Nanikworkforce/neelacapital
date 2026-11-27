@@ -61,7 +61,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [generatedLeaseDoc, setGeneratedLeaseDoc] = useState<any>(null);
   const [replacingLeaseDoc, setReplacingLeaseDoc] = useState<any>(null);
   const [isGeneratingLease, setIsGeneratingLease] = useState(false);
-  const [leaseStatus, setLeaseStatus] = useState<'Draft' | 'Sent' | 'AwaitingLandlord' | 'Signed'>('Draft');
+  const [leaseStatus, setLeaseStatus] = useState<'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed'>('Draft');
   const [isSending, setIsSending] = useState(false);
   const [isEditingLease, setIsEditingLease] = useState(false);
   const [editedLeaseContent, setEditedLeaseContent] = useState('');
@@ -548,7 +548,7 @@ Landlord                            Tenant
           setGeneratedLease('(Lease PDF ready)');
         }
 
-        if (leaseDoc.status === 'Sent' || leaseDoc.status === 'AwaitingLandlord') {
+        if (leaseDoc.status === 'Sent' || leaseDoc.status === 'AwaitingOccupant' || leaseDoc.status === 'AwaitingLandlord') {
            handleCheckStatus(leaseDoc.id);
         }
       }
@@ -570,12 +570,15 @@ Landlord                            Tenant
       }
       setGeneratedLeaseDoc(updatedDoc);
       
-      const newStatus = (updatedDoc.status as 'Draft' | 'Sent' | 'AwaitingLandlord' | 'Signed') || 'Draft';
+      const newStatus = (updatedDoc.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') || 'Draft';
       setLeaseStatus(newStatus);
       
       if (newStatus === 'Signed') {
          setSuccessMessage("Lease fully signed by both parties. Tenant account setup email sent — use Finalize Move-In when ready.");
          // Update tenant list locally to reflect status change
+         if (onTenantsChange) onTenantsChange();
+      } else if (newStatus === 'AwaitingOccupant') {
+         setSuccessMessage("Tenant has signed. Waiting for the adult occupant to sign (emailed).");
          if (onTenantsChange) onTenantsChange();
       } else if (newStatus === 'AwaitingLandlord') {
          setSuccessMessage("Tenant has signed. Check your email for the landlord signing link.");
@@ -841,8 +844,8 @@ Landlord                            Tenant
     setConfirmModal({
       isOpen: true,
       title: 'Regenerate Lease',
-      message: leaseStatus === 'AwaitingLandlord'
-        ? 'The tenant already signed this lease. Regenerating clears their signature and they will need to sign the new lease again.'
+      message: (leaseStatus === 'AwaitingLandlord' || leaseStatus === 'AwaitingOccupant')
+        ? 'A party already signed this lease. Regenerating clears those signatures and they will need to sign the new lease again.'
         : 'Rebuild this lease with the tenant\'s current details (rent, deposit, unit, dates)? The old signing link will stop working once the new lease is generated.',
       onConfirm: () => {
         setErrorMessage(null);
@@ -913,7 +916,7 @@ Landlord                            Tenant
     if (leaseDocs.length > 0) {
       const latest = leaseDocs[leaseDocs.length - 1];
       setGeneratedLeaseDoc(latest);
-      setLeaseStatus((latest.status as 'Draft' | 'Sent' | 'AwaitingLandlord' | 'Signed') || 'Sent');
+      setLeaseStatus((latest.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') || 'Sent');
     }
   };
 
@@ -1218,6 +1221,8 @@ Landlord                            Tenant
                         <Sparkles className="w-4 h-4" />
                         {leaseStatus === 'AwaitingLandlord'
                           ? 'Awaiting Landlord Signature'
+                          : leaseStatus === 'AwaitingOccupant'
+                            ? 'Awaiting Occupant Signature'
                           : leaseStatus === 'Sent'
                             ? 'Lease Sent — Waiting on Tenant'
                             : generatedLeaseDoc && !replacingLeaseDoc
@@ -1767,12 +1772,14 @@ Landlord                            Tenant
                        <div className="flex items-center justify-between mb-6">
                           <h3 className="font-bold text-slate-800">Lease Generation & Signing</h3>
                           <div className="flex items-center gap-2 flex-wrap">
-                             {generatedLeaseDoc && (leaseStatus === 'Sent' || leaseStatus === 'AwaitingLandlord' || leaseStatus === 'Signed') && (
+                             {generatedLeaseDoc && (leaseStatus === 'Sent' || leaseStatus === 'AwaitingOccupant' || leaseStatus === 'AwaitingLandlord' || leaseStatus === 'Signed') && (
                                <span className={`px-3 py-1 rounded-full text-xs font-bold border
                                   ${leaseStatus === 'Sent' ? 'bg-amber-100 text-amber-700 border-amber-200' : 
+                                    leaseStatus === 'AwaitingOccupant' ? 'bg-violet-100 text-violet-700 border-violet-200' :
                                     leaseStatus === 'AwaitingLandlord' ? 'bg-indigo-100 text-indigo-700 border-indigo-200' :
                                     'bg-emerald-100 text-emerald-700 border-emerald-200'}`}>
-                                  {leaseStatus === 'AwaitingLandlord' ? 'TENANT SIGNED — AWAITING LANDLORD' : leaseStatus.toUpperCase()}
+                                  {leaseStatus === 'AwaitingOccupant' ? 'TENANT SIGNED — AWAITING OCCUPANT'
+                                    : leaseStatus === 'AwaitingLandlord' ? 'AWAITING LANDLORD' : leaseStatus.toUpperCase()}
                                </span>
                              )}
                              {generatedLeaseDoc?.signedAt && (
@@ -2095,12 +2102,17 @@ Landlord                            Tenant
                              )}
                              {leaseStatus === 'Sent' && (
                                 <p className="text-xs text-slate-500 px-2">
-                                  Waiting for the tenant to sign. After they sign, check your email to counter-sign as landlord.
+                                  Waiting for the tenant to sign. After they sign, any adult occupant with email signs next, then you counter-sign as landlord.
+                                </p>
+                             )}
+                             {leaseStatus === 'AwaitingOccupant' && (
+                                <p className="text-xs text-violet-700 px-2 font-medium">
+                                  Tenant signed. Waiting for the adult occupant to sign (they were emailed a link).
                                 </p>
                              )}
                              {leaseStatus === 'AwaitingLandlord' && (
                                 <p className="text-xs text-indigo-600 px-2 font-medium">
-                                  Tenant signed. Open the landlord signing link from your email to complete execution.
+                                  Prior signatures done. Open the landlord signing link from your email to complete execution.
                                 </p>
                              )}
                              {generatedLeaseDoc?.pdfUrl && !isEditingLease && (
@@ -2161,12 +2173,44 @@ Landlord                            Tenant
                              </div>
                           </div>
                        )}
+                       {generatedLeaseDoc && leaseStatus === 'AwaitingOccupant' && (
+                          <div className="mb-4 p-3 bg-violet-50 border border-violet-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                             <div className="flex items-center gap-3">
+                                <Loader2 className="w-5 h-5 text-violet-500 animate-spin shrink-0" />
+                                <div>
+                                   <p className="text-sm font-bold text-violet-900">Waiting for adult occupant</p>
+                                   <p className="text-xs text-violet-700">
+                                     Tenant signed. The adult occupant was emailed a signing link. Landlord signs after they finish.
+                                   </p>
+                                </div>
+                             </div>
+                             <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+                               <button
+                                 onClick={() => handleCheckStatus()}
+                                 disabled={isCheckingStatus}
+                                 className="h-8 px-3 text-xs font-semibold text-violet-700 bg-white border border-violet-200 hover:bg-violet-100 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                               >
+                                 <RefreshCw className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                                 {isCheckingStatus ? 'Checking...' : 'Refresh Status'}
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={startRegenerateLease}
+                                 disabled={isSending}
+                                 className="h-8 px-3 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-700 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                               >
+                                 <FileText className="w-3.5 h-3.5" />
+                                 Regenerate &amp; Resend
+                               </button>
+                             </div>
+                          </div>
+                       )}
                        {generatedLeaseDoc && leaseStatus === 'AwaitingLandlord' && (
                           <div className="mb-4 p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                              <div className="flex items-center gap-3">
                                 <PenTool className="w-5 h-5 text-indigo-600 shrink-0" />
                                 <div>
-                                   <p className="text-sm font-bold text-indigo-900">Tenant signed — your turn</p>
+                                   <p className="text-sm font-bold text-indigo-900">Ready for landlord signature</p>
                                    <p className="text-xs text-indigo-700">
                                      Counter-sign the lease now, or use the link from your email.
                                    </p>

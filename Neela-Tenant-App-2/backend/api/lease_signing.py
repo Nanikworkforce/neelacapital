@@ -1,11 +1,16 @@
 """
-Two-party lease signing helpers.
+Lease signing helpers (tenant → optional adult occupant → landlord).
 
 Flow:
   1. Admin sends lease → tenant token (role=tenant), status Sent
-  2. Tenant signs → stamp tenant fields, status AwaitingLandlord, landlord token + email
-  3. Landlord signs → stamp landlord fields, status Signed, tenant Approved, both-parties emails
-  4. Admin Finalize Move-In → tenant Active
+  2. Tenant signs → stamp tenant fields
+       - If adult occupant has email: status AwaitingOccupant, occupant token + email
+       - Else: status AwaitingLandlord, landlord token + email
+  3. Occupant signs (when required) → stamp occupant fields, then landlord step
+  4. Landlord signs → stamp landlord fields, status Signed, tenant Approved, both-parties emails
+  5. Admin Finalize Move-In → tenant Active
+
+Adult occupants without email get initials prefilled on generate (no e-sign step).
 """
 from __future__ import annotations
 
@@ -23,6 +28,7 @@ from .models import DocumentField, LeaseSigningToken
 logger = logging.getLogger(__name__)
 
 STATUS_SENT = 'Sent'
+STATUS_AWAITING_OCCUPANT = 'AwaitingOccupant'
 STATUS_AWAITING_LANDLORD = 'AwaitingLandlord'
 STATUS_SIGNED = 'Signed'
 STATUS_VOIDED = 'Voided'
@@ -30,6 +36,40 @@ VOIDED_LEASE_MESSAGE = (
     'This lease was replaced by an updated version. '
     'Please use the newest signing link we emailed you.'
 )
+
+
+def first_adult_occupant(tenant) -> dict | None:
+    """First adult (18+) listed on the application, if any."""
+    app = getattr(tenant, 'application_data', None) or {}
+    if not isinstance(app, dict):
+        return None
+    for o in app.get('otherOccupantsList') or []:
+        if not isinstance(o, dict):
+            continue
+        name = str(o.get('name') or '').strip()
+        if not name:
+            continue
+        try:
+            is_adult = int(str(o.get('age') or '').strip()) >= 18
+        except ValueError:
+            is_adult = True
+        if is_adult:
+            return {
+                'name': name,
+                'email': str(o.get('email') or '').strip(),
+                'age': str(o.get('age') or '').strip(),
+            }
+    return None
+
+
+def occupant_esign_email(tenant) -> str:
+    """Email for adult-occupant e-sign, or '' when initials fallback applies."""
+    info = first_adult_occupant(tenant)
+    return (info or {}).get('email') or ''
+
+
+def needs_occupant_esign(tenant) -> bool:
+    return bool(occupant_esign_email(tenant))
 
 
 def tenant_signing_fields():
@@ -129,6 +169,34 @@ def landlord_signing_fields():
     ]
 
 
+def occupant_signing_fields():
+    """Fields the adult occupant completes when they have an email on file."""
+    return [
+        {
+            "id": "occupant_signature",
+            "type": "signature",
+            "label": "Occupant Signature",
+            "page": 12,
+            "x": 0.266,
+            "y": 0.62,
+            "width": 0.268,
+            "height": 0.045,
+            "required": True,
+        },
+        {
+            "id": "occupant_signature_date",
+            "type": "text",
+            "label": "Date",
+            "page": 12,
+            "x": 0.587,
+            "y": 0.62,
+            "width": 0.125,
+            "height": 0.02,
+            "required": True,
+        },
+    ]
+
+
 def fields_from_template_version(template_version, role: str | None = None) -> list[dict]:
     """Load DocumentField rows for a frozen template version, optionally filtered by role."""
     if not template_version:
@@ -138,6 +206,13 @@ def fields_from_template_version(template_version, role: str | None = None) -> l
         qs = qs.filter(
             signer_role__in=(
                 DocumentField.ROLE_LANDLORD,
+                DocumentField.ROLE_EITHER,
+            )
+        )
+    elif role == LeaseSigningToken.ROLE_OCCUPANT:
+        qs = qs.filter(
+            signer_role__in=(
+                DocumentField.ROLE_OCCUPANT,
                 DocumentField.ROLE_EITHER,
             )
         )
@@ -164,6 +239,8 @@ def fields_for_role(role: str, legal_doc=None):
                 return db_fields
     if role == LeaseSigningToken.ROLE_LANDLORD:
         return landlord_signing_fields()
+    if role == LeaseSigningToken.ROLE_OCCUPANT:
+        return occupant_signing_fields()
     return tenant_signing_fields()
 
 
@@ -304,6 +381,10 @@ def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -
     tenant = getattr(legal_doc, 'tenant', None)
     if tenant and not merged.get('tenant_print_name'):
         merged['tenant_print_name'] = getattr(tenant, 'name', '') or ''
+    if tenant and not merged.get('occupant_print_name'):
+        occ = first_adult_occupant(tenant)
+        if occ:
+            merged['occupant_print_name'] = occ.get('name') or ''
     if not merged.get('landlord_print_name'):
         merged['landlord_print_name'] = (
             getattr(settings, 'LANDLORD_NAME', None)
@@ -320,22 +401,7 @@ def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -
     return signed_pdf_bytes
 
 
-def complete_tenant_signature(legal_doc, audit: dict) -> LeaseSigningToken:
-    """
-    After tenant signs: keep lease pending landlord, do not approve/activate tenant.
-    Returns the new landlord signing token.
-    """
-    legal_doc.status = STATUS_AWAITING_LANDLORD
-    legal_doc.signing_audit = {
-        **(legal_doc.signing_audit or {}),
-        'tenant': audit,
-    }
-    legal_doc.save(update_fields=['status', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
-
-    tenant = legal_doc.tenant
-    tenant.lease_status = STATUS_AWAITING_LANDLORD
-    tenant.save(update_fields=['lease_status'])
-
+def _start_landlord_countersign(legal_doc) -> LeaseSigningToken:
     landlord_token = create_signing_token(legal_doc, LeaseSigningToken.ROLE_LANDLORD)
 
     from .email_service import (
@@ -353,6 +419,61 @@ def complete_tenant_signature(legal_doc, audit: dict) -> LeaseSigningToken:
             logger.error(f"Failed to send landlord signing email: {e}", exc_info=True)
 
     return landlord_token
+
+
+def complete_tenant_signature(legal_doc, audit: dict) -> LeaseSigningToken:
+    """
+    After tenant signs: route to adult occupant e-sign when they have an email,
+    otherwise go straight to landlord counter-sign. Does not approve/activate tenant.
+    Returns the next party's signing token (occupant or landlord).
+    """
+    legal_doc.signing_audit = {
+        **(legal_doc.signing_audit or {}),
+        'tenant': audit,
+    }
+
+    tenant = legal_doc.tenant
+    if needs_occupant_esign(tenant):
+        legal_doc.status = STATUS_AWAITING_OCCUPANT
+        legal_doc.save(update_fields=['status', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
+        tenant.lease_status = STATUS_AWAITING_OCCUPANT
+        tenant.save(update_fields=['lease_status'])
+
+        occupant_token = create_signing_token(legal_doc, LeaseSigningToken.ROLE_OCCUPANT)
+        from .email_service import (
+            _send_occupant_lease_ready_for_signing,
+            run_async,
+            send_occupant_lease_ready_for_signing,
+        )
+        try:
+            run_async(send_occupant_lease_ready_for_signing, legal_doc.id, str(occupant_token.token))
+        except Exception:
+            try:
+                _send_occupant_lease_ready_for_signing(legal_doc.id, token=str(occupant_token.token))
+            except Exception as e:
+                logger.error(f"Failed to send occupant signing email: {e}", exc_info=True)
+        return occupant_token
+
+    legal_doc.status = STATUS_AWAITING_LANDLORD
+    legal_doc.save(update_fields=['status', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
+    tenant.lease_status = STATUS_AWAITING_LANDLORD
+    tenant.save(update_fields=['lease_status'])
+    return _start_landlord_countersign(legal_doc)
+
+
+def complete_occupant_signature(legal_doc, audit: dict) -> LeaseSigningToken:
+    """After adult occupant signs: notify landlord to counter-sign."""
+    legal_doc.status = STATUS_AWAITING_LANDLORD
+    legal_doc.signing_audit = {
+        **(legal_doc.signing_audit or {}),
+        'occupant': audit,
+    }
+    legal_doc.save(update_fields=['status', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
+
+    tenant = legal_doc.tenant
+    tenant.lease_status = STATUS_AWAITING_LANDLORD
+    tenant.save(update_fields=['lease_status'])
+    return _start_landlord_countersign(legal_doc)
 
 
 def complete_landlord_signature(legal_doc, audit: dict) -> None:

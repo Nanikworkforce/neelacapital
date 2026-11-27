@@ -1661,6 +1661,83 @@ def send_landlord_lease_ready_to_sign(legal_document_id: int, token: str | None 
     _send_landlord_lease_ready_to_sign(legal_document_id, token=token)
 
 
+def _send_occupant_lease_ready_for_signing(legal_document_id: int, token: str | None = None):
+    """
+    Email the adult occupant when it is their turn to sign the lease.
+    """
+    from .lease_signing import first_adult_occupant
+    from .models import LegalDocument
+
+    try:
+        legal_doc = LegalDocument.objects.select_related('tenant').get(id=legal_document_id)
+    except LegalDocument.DoesNotExist:
+        logger.error(f"Legal document with ID {legal_document_id} not found for occupant signing email.")
+        raise RuntimeError(f"Lease document {legal_document_id} not found.")
+
+    occ = first_adult_occupant(legal_doc.tenant) or {}
+    recipient = (occ.get('email') or '').strip()
+    occupant_name = (occ.get('name') or 'Occupant').strip()
+    if not recipient:
+        raise RuntimeError(
+            f"Cannot send occupant signing email: no adult occupant email on file for {legal_doc.tenant.name}."
+        )
+
+    if not token:
+        raise RuntimeError("Occupant signing token is required.")
+
+    signing_url = f"{get_frontend_url()}/sign-lease?token={token}"
+    subject = f'Please Sign the Lease – {legal_doc.tenant.property_unit}'
+
+    plain_message = f"""Lease Agreement — Occupant Signature Needed
+
+Dear {occupant_name},
+
+{legal_doc.tenant.name} has signed the lease for {legal_doc.tenant.property_unit}.
+As an adult occupant listed on the lease, please review and sign as well.
+
+Sign here (no login required): {signing_url}
+
+This link expires in 7 days. If it expires, contact the property manager.
+
+Best regards,
+Neela Property Management Team
+"""
+
+    html_message = f"""
+    <p>Dear <strong>{occupant_name}</strong>,</p>
+    <p><strong>{legal_doc.tenant.name}</strong> has signed the lease for
+    <strong>{legal_doc.tenant.property_unit}</strong>. As an adult occupant listed
+    on the lease, please review and add your signature.</p>
+    <p style="margin:24px 0;">
+      <a href="{signing_url}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">
+        Review &amp; Sign Lease
+      </a>
+    </p>
+    <p style="color:#64748b;font-size:13px;">Or copy this link: {signing_url}</p>
+    <p>This link expires in 7 days.</p>
+    """
+
+    send_email_with_logging(
+        subject=subject,
+        message=plain_message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[recipient],
+        html_message=html_message,
+        email_type=f"occupant lease ready email (document {legal_doc.id})",
+        raise_on_failure=True,
+    )
+    return recipient
+
+
+@shared_task
+def send_occupant_lease_ready_for_signing(legal_document_id: int, token: str | None = None):
+    email_backend = getattr(settings, 'EMAIL_BACKEND', 'unknown')
+    logger.info(
+        f"Celery task executing: send_occupant_lease_ready_for_signing for document {legal_document_id}, using email backend: {email_backend}"
+    )
+    _send_occupant_lease_ready_for_signing(legal_document_id, token=token)
+
+
 @shared_task
 def send_admin_lease_sent_counter_sign_notice(legal_document_id: int):
     email_backend = getattr(settings, 'EMAIL_BACKEND', 'unknown')
