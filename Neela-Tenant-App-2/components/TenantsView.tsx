@@ -2093,29 +2093,30 @@ Landlord                            Tenant
                                    </p>
                                 </div>
                              </div>
-                             <div className="flex flex-wrap items-center gap-3 shrink-0">
+                             <div className="grid grid-cols-1 min-[420px]:grid-cols-3 sm:flex sm:items-center gap-2 shrink-0">
                                <button 
                                  onClick={() => handleCheckStatus()}
                                  disabled={isCheckingStatus}
-                                 className="text-xs text-blue-700 font-bold hover:text-blue-900 flex items-center gap-1 bg-blue-100 px-2 py-1 rounded"
+                                 className="h-8 px-3 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
                                >
-                                 <RefreshCw className={`w-3 h-3 ${isCheckingStatus ? 'animate-spin' : ''}`} />
+                                 <RefreshCw className={`w-3.5 h-3.5 ${isCheckingStatus ? 'animate-spin' : ''}`} />
                                  {isCheckingStatus ? 'Checking...' : 'Refresh Status'}
                                </button>
                                <button
                                  onClick={handleSendLease}
                                  disabled={isSending || !(selectedApplicant.email || '').trim()}
-                                 className="text-xs text-blue-600 underline hover:text-blue-800 disabled:opacity-50"
+                                 className="h-8 px-3 text-xs font-semibold text-blue-700 bg-white border border-blue-200 hover:bg-blue-100 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
                                >
+                                 <Send className="w-3.5 h-3.5" />
                                  {isSending ? 'Resending...' : 'Resend Link'}
                                </button>
                                <button
                                  type="button"
                                  onClick={startRegenerateLease}
                                  disabled={isSending}
-                                 className="text-xs text-white font-bold bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded flex items-center gap-1 disabled:opacity-50"
+                                 className="h-8 px-3 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-50"
                                >
-                                 <RefreshCw className="w-3 h-3" />
+                                 <FileText className="w-3.5 h-3.5" />
                                  Regenerate &amp; Resend
                                </button>
                              </div>
