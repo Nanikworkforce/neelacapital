@@ -66,3 +66,35 @@ zillow.txt
 /REELS/
 
 public_html/
+hostinger-public_html/
+
+# Sensitive / private files — never commit
+*.sql
+*.sql.gz
+*.dump
+*.key
+*.pem
+*.p12
+*.pfx
+sign.jpeg
+sign.jpg
+**/media/
+
+# Documents — never commit (lease templates the backend needs are allowed below)
+*.pdf
+*.doc
+*.docx
+*.rtf
+*.odt
+*.ppt
+*.pptx
+*.csv
+!Neela-Tenant-App-2/backend/api/lease_assets/neela_texas_lease_template.pdf
+!Neela-Tenant-App-2/backend/api/lease_assets/neela_texas_lease_fillable.pdf
+docs/
+NEELA IMAGES/
+
+# Markdown notes — only README files are committed
+*.md
+!README.md
+!**/README.md
