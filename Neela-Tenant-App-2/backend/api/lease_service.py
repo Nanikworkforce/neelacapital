@@ -574,11 +574,13 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     due_other_amt = _money(amounts.get('otherAmount'), '$0.00')
     due_total = amounts.get('total')
     if due_total in (None, ''):
-        try:
-            total_n = float(tenant.rent_amount or 0) + float(tenant.deposit or 0)
-            due_total = f"${total_n:,.2f}"
-        except (TypeError, ValueError):
-            due_total = _BLANK_MD
+        def _num(s):
+            try:
+                return float(str(s).replace('$', '').replace(',', '').strip() or 0)
+            except (TypeError, ValueError):
+                return 0.0
+        parts = [due_first, due_dep if deposit_required else '0', due_prepaid, due_pet, due_other_amt]
+        due_total = f"${sum(_num(p) for p in parts):,.2f}"
     else:
         due_total = _money(due_total)
 

@@ -50,6 +50,28 @@ export type LeaseOptions = {
   payCheck: boolean;
   payOther: boolean;
   paymentOther: string;
+  furnishingLevel: '' | 'none' | 'semi' | 'full';
+  bedrooms: string;
+  bathrooms: string;
+  occupantPhone: string;
+  rentDueDay: string;
+  entryNoticeHours: string;
+  occupancyAcceptHours: string;
+  defaultCureDays: string;
+  landlordDefaultDays: string;
+  leadKnownHazards: boolean;
+  leadExplain: string;
+  leadHasReports: boolean;
+  leadReportsList: string;
+  amountsDue: {
+    firstMonth: string;
+    deposit: string;
+    prepaid: string;
+    petFee: string;
+    otherLabel: string;
+    otherAmount: string;
+    total: string;
+  };
 };
 
 export const defaultLeaseOptions = (): LeaseOptions => ({
@@ -102,6 +124,28 @@ export const defaultLeaseOptions = (): LeaseOptions => ({
   payCheck: false,
   payOther: false,
   paymentOther: '',
+  furnishingLevel: '',
+  bedrooms: '',
+  bathrooms: '',
+  occupantPhone: '',
+  rentDueDay: '3rd',
+  entryNoticeHours: '24',
+  occupancyAcceptHours: '24',
+  defaultCureDays: '3',
+  landlordDefaultDays: '7',
+  leadKnownHazards: false,
+  leadExplain: '',
+  leadHasReports: false,
+  leadReportsList: '',
+  amountsDue: {
+    firstMonth: '',
+    deposit: '',
+    prepaid: '',
+    petFee: '',
+    otherLabel: '',
+    otherAmount: '',
+    total: '',
+  },
 });
 
 export function mergeLeaseOptions(raw?: Record<string, unknown> | null): LeaseOptions {
@@ -118,6 +162,10 @@ export function mergeLeaseOptions(raw?: Record<string, unknown> | null): LeaseOp
       gas: Boolean(util.gas ?? base.utilitiesIncluded.gas),
       internet: Boolean(util.internet ?? base.utilitiesIncluded.internet),
       other: String(util.other ?? base.utilitiesIncluded.other ?? ''),
+    },
+    amountsDue: {
+      ...base.amountsDue,
+      ...((raw.amountsDue as Record<string, string>) || {}),
     },
     termType: (raw.termType as LeaseOptions['termType']) || base.termType,
   } as LeaseOptions;

@@ -14,6 +14,7 @@ import { formatDateMMDDYYYY, formatDateTimeUTC } from '../utils/date';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
+import LeaseExtraOptions from './LeaseExtraOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
 
@@ -1970,6 +1971,12 @@ Landlord                            Tenant
                                      <option value="yes">Yes, aware</option>
                                    </select>
                                  </div>
+                                 <LeaseExtraOptions
+                                   leaseOptions={leaseOptions}
+                                   setLeaseOptions={setLeaseOptions}
+                                   rentAmount={Number(selectedApplicant.rentAmount) || undefined}
+                                   depositAmount={Number(selectedApplicant.deposit) || undefined}
+                                 />
                                </div>
                                <button
                                  type="button"
