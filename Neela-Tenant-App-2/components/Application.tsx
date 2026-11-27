@@ -450,7 +450,7 @@ export const useApplication = (): UseApplicationReturn => {
         status: TenantStatus.APPLICANT,
         propertyUnit: propertyUnit,
         rentAmount: rentAmount,
-        deposit: 500,
+        deposit: rentAmount,
         balance: 0,
         applicationData: {
           submissionDate: new Date().toISOString(),
