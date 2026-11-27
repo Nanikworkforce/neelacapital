@@ -346,6 +346,20 @@ export const useApplication = (): UseApplicationReturn => {
       reportApplicationError('Please provide your monthly income');
       return;
     }
+
+    if (!formData.photoIdFiles || formData.photoIdFiles.length < 1) {
+      reportApplicationError(
+        'Please upload a valid government-issued photo ID (for yourself and all adult occupants)'
+      );
+      return;
+    }
+
+    if (!formData.incomeVerificationFiles || formData.incomeVerificationFiles.length < 2) {
+      reportApplicationError(
+        'Please upload 2 most recent pay stubs or 2 months of bank statements'
+      );
+      return;
+    }
     
     if (formData.hasOtherAdults === null) {
       reportApplicationError('Please indicate if there are other adults (18+) living in the unit');
