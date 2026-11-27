@@ -257,8 +257,8 @@ def _rgb(color_int: int) -> tuple[float, float, float]:
 _RIGHT_MARGIN = 545.0
 
 
-def _plan_reflow(chars: list[dict], filled: dict[int, tuple[int, str]]) -> dict | None:
-    """filled: run_start_index -> (run_end_index, value). Returns redact rect + tail."""
+def _plan_reflow(chars: list[dict], filled: dict[int, tuple]) -> dict | None:
+    """filled: run_start_index -> (run_end_index, value[, underline]). Returns redact rect + tail."""
     if not filled:
         return None
     start = min(filled)
@@ -280,19 +280,21 @@ def _draw_reflow(page: fitz.Page, chars: list[dict], plan: dict, fonts: _FontCac
     # Values use regular Calibri: the bold subset lacks many glyphs (x, J, @, +).
     value_font = fonts.ensure_on_page(page, "Calibri")
     if value_font:
-        all_values = "".join(v for _e, v in filled.values())
+        all_values = "".join(entry[1] for entry in filled.values())
         if any(not value_font[1].has_glyph(ord(ch)) for ch in all_values if not ch.isspace()):
             value_font = None
     baseline = chars[start]["origin"][1]
     x0 = chars[start]["bbox"][0]
 
-    # Build drawing segments: ("value", text) | ("text", text, font, size, color) | ("box", glyph_rect)
+    # Build drawing segments: ("value", text, underline) | ("text", ...) | ("box", ...)
     segments: list[tuple] = []
     i, n = start, len(chars)
     while i < n:
         if i in filled:
-            end, value = filled[i]
-            segments.append(("value", value))
+            entry = filled[i]
+            end, value = entry[0], entry[1]
+            underline = bool(entry[2]) if len(entry) > 2 else False
+            segments.append(("value", value, underline))
             i = end
             continue
         c = chars[i]
@@ -327,6 +329,10 @@ def _draw_reflow(page: fitz.Page, chars: list[dict], plan: dict, fonts: _FontCac
                 page.insert_text(fitz.Point(x, baseline), seg[1], fontname=value_font[0], fontsize=vsize, color=(0, 0, 0))
             else:
                 page.insert_text(fitz.Point(x, baseline), seg[1], fontname="helv", fontsize=vsize * 0.92, color=(0, 0, 0))
+            if seg[2]:
+                # Short underline under initials so prefilled values read like a signed blank.
+                uy = baseline + 1.6
+                page.draw_line(fitz.Point(x, uy), fitz.Point(x + max(w, vsize * 1.2), uy), color=(0, 0, 0), width=0.75)
         elif seg[0] == "box":
             b = fitz.Rect(seg[1]["bbox"])
             moved = fitz.Rect(x, b.y0, x + b.width, b.y1)
@@ -834,7 +840,11 @@ def render_filled_template_pdf(replacements: dict[str, Any]) -> bytes:
                             continue  # stamped at signing
                         value = None if key == _NA_KEY else _value_for_key(key, replacements)
                         if value:
-                            filled[run[0]] = (run[1], value)
+                            underline = key in (
+                                "{{landlord_initials}}",
+                                "{{occupant_initials}}",
+                            )
+                            filled[run[0]] = (run[1], value, underline)
                             continue
                         start = run[0]
                         # "$____" with nothing to show reads "N/A", not "$N/A"
