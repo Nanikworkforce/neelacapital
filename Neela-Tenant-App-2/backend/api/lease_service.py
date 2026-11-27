@@ -640,6 +640,20 @@ def build_lease_replacements(tenant: Tenant) -> dict:
             occupant_print_name = str(o.get('name')).strip()
             break
 
+    def _name_initials(name: str) -> str:
+        parts = [p for p in str(name or '').replace('.', ' ').split() if p]
+        if not parts:
+            return ''
+        return '.'.join(p[0].upper() for p in parts) + '.'
+
+    occupant_initials = str(opts.get('occupantInitials') or '').strip()
+    if not occupant_initials and opts.get('occupantSignWithInitials') and occupant_print_name:
+        occupant_initials = _name_initials(occupant_print_name)
+    occupant_sign_date = str(opts.get('occupantSignDate') or '').strip()
+    if occupant_initials and not occupant_sign_date:
+        # Prefer lease start / move-in when initials are prefilled without a separate e-sign step.
+        occupant_sign_date = replacements.get('{{lease_start_date}}') or ''
+
     replacements.update({
         '{{landlord_initials}}': os.environ.get('LANDLORD_INITIALS', 'NCI'),
         '{{landlord_print_name}}': (
@@ -649,6 +663,8 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         ),
         '{{tenant_print_name}}': tenant.name,
         '{{occupant_print_name}}': occupant_print_name,
+        '{{occupant_initials}}': occupant_initials,
+        '{{occupant_sign_date}}': occupant_sign_date,
         '{{occupant_phone}}': _val_or_blank(
             application_data.get('occupantPhone')
             or opts.get('occupantPhone')
