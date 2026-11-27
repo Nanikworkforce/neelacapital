@@ -21,7 +21,7 @@ LISTING_PRICES = {
     # Avenue Q
     1: (D("1550.00"), D("1750.00")),  # Unit A
     2: (D("1550.00"), D("1750.00")),  # Unit B (Eado Escape)
-    4: (D("1000.00"), D("1300.00")),  # Unit C
+    4: (D("1300.00"), D("1000.00")),  # Unit C
     5: (D("1000.00"), D("1000.00")),  # Unit D (Eado Studio) — all bills included
     # Avenue H — bills not included
     11: (D("1300.00"), None),  # Unit 1 (The Hideaway) 7425
@@ -48,6 +48,16 @@ ADDRESS_FIXES = {
     3: "6705 Sherman Street, Unit 1, Houston, TX",
 }
 
+# Property.id → (bedrooms, bathrooms)
+BED_BATH_FIXES = {
+    33: (2, D("1.0")),  # Avenue F Unit 1
+    34: (2, D("1.0")),  # Avenue F Unit 2
+    35: (1, D("1.0")),  # Avenue F Unit 3
+    36: (1, D("1.0")),  # Avenue F Unit 4
+}
+
+WASHER_DRYER = "Washer and dryer"
+
 
 class Command(BaseCommand):
     help = "Update advertised website listing prices and sync unit monthly_rent"
@@ -70,6 +80,14 @@ class Command(BaseCommand):
             if new_address and prop.address != new_address:
                 prop.address = new_address
                 fields.append("address")
+            bed_bath = BED_BATH_FIXES.get(prop_id)
+            if bed_bath and (prop.bedrooms, prop.bathrooms) != bed_bath:
+                prop.bedrooms, prop.bathrooms = bed_bath
+                fields += ["bedrooms", "bathrooms"]
+            items = list(prop.furnishings_breakdown or [])
+            if not any("washer" in str(i).lower() for i in items):
+                prop.furnishings_breakdown = items + [WASHER_DRYER]
+                fields.append("furnishings_breakdown")
             if fields:
                 prop.save(update_fields=fields)
                 changed += 1
