@@ -452,6 +452,13 @@ class Property(models.Model):
         blank=True,
         help_text="Monthly rent when utilities are included. Same as price = all bills included.",
     )
+    deposit = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Listing deposit amount. Defaults to one month's rent (price) when empty.",
+    )
     bedrooms = models.IntegerField(default=2, help_text="Number of bedrooms")
     bathrooms = models.DecimalField(max_digits=3, decimal_places=1, default=2.0, help_text="Number of bathrooms")
     square_footage = models.IntegerField(default=1000, help_text="Square footage")
@@ -528,12 +535,11 @@ class Property(models.Model):
         return 'full' in (self.furnishing_type or '').lower()
 
     def standard_deposit(self):
-        """Half a month's rent; a full month for fully furnished units."""
+        """Editable listing deposit; defaults to one month's rent."""
         from decimal import Decimal
-        base = self.price or Decimal('0')
-        if self.is_fully_furnished():
-            return base
-        return (base / 2).quantize(Decimal('0.01'))
+        if self.deposit is not None:
+            return self.deposit
+        return self.price or Decimal('0')
     
     @property
     def display_image(self):

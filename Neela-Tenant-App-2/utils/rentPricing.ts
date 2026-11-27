@@ -18,11 +18,12 @@ export function isFullyFurnished(furnishingType?: string): boolean {
   return /full/i.test(furnishingType || '');
 }
 
-/** Half a month's rent; a full month for fully furnished units. */
+/** Listing deposit amount; defaults to one month's rent when unset. */
 export function standardDeposit(item: Priced): number {
-  if (item.deposit != null) return item.deposit;
-  const base = Number(item.price || 0);
-  return isFullyFurnished(item.furnishingType) ? base : Math.round(base * 50) / 100;
+  if (item.deposit != null && !Number.isNaN(Number(item.deposit))) {
+    return Number(item.deposit);
+  }
+  return Number(item.price || 0);
 }
 
 export function formatUsd(amount: number): string {

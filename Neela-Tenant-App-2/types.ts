@@ -270,6 +270,7 @@ export interface Property {
   units: number;
   price?: number;
   priceWithUtilities?: number | null;
+  deposit?: number | null;
   standardDeposit?: number;
   image?: string;
   status?: PropertyStatus;

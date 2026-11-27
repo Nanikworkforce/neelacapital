@@ -16,7 +16,7 @@ function applicationPricing(listing: Listing | null, wantsUtilities?: boolean) {
   const mode = listing ? utilitiesMode(listing) : 'none';
   const withUtilities = mode === 'included' || (mode === 'optional' && !!wantsUtilities);
   const rent = mode === 'optional' && wantsUtilities ? Number(listing!.priceWithUtilities) : base;
-  const deposit = listing ? standardDeposit({ ...listing, price: base }) : Math.round(base * 50) / 100;
+  const deposit = listing ? standardDeposit({ ...listing, price: base }) : base;
   return { rent, deposit, withUtilities, mode };
 }
 
@@ -294,7 +294,7 @@ export const useApplication = (): UseApplicationReturn => {
       address: `${property.address}, ${property.city}, ${property.state}`,
       price: property.price || 0,
       priceWithUtilities: property.priceWithUtilities ?? undefined,
-      deposit: property.standardDeposit,
+      deposit: property.deposit ?? property.standardDeposit ?? property.price,
       beds: property.bedrooms || 2,
       baths: property.bathrooms || 2,
       sqft: property.square_footage || 1000,
