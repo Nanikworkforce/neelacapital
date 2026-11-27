@@ -49,6 +49,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [generatedLease, setGeneratedLease] = useState('');
   const [generatedLeaseDoc, setGeneratedLeaseDoc] = useState<any>(null);
+  const [replacingLeaseDoc, setReplacingLeaseDoc] = useState<any>(null);
   const [isGeneratingLease, setIsGeneratingLease] = useState(false);
   const [leaseStatus, setLeaseStatus] = useState<'Draft' | 'Sent' | 'AwaitingLandlord' | 'Signed'>('Draft');
   const [isSending, setIsSending] = useState(false);
@@ -709,6 +710,7 @@ Landlord                            Tenant
     // Reset local state — status comes from the lease document, not tenant.leaseStatus
     setGeneratedLease('');
     setGeneratedLeaseDoc(null);
+    setReplacingLeaseDoc(null);
     setLeaseStatus('Draft');
     
     // Fetch latest lease document info
@@ -757,7 +759,12 @@ Landlord                            Tenant
       }
       // Generate lease via API - include custom content if editing
       const customContent = isEditingLease && editedLeaseContent ? editedLeaseContent : undefined;
-      const leaseDoc = await api.generateLease(selectedApplicant.id, selectedTemplateId || undefined, customContent);
+      const replaceId = replacingLeaseDoc?.id ? String(replacingLeaseDoc.id) : undefined;
+      const leaseDoc = await api.generateLease(
+        selectedApplicant.id, selectedTemplateId || undefined, customContent,
+        undefined, undefined, undefined, replaceId,
+      );
+      setReplacingLeaseDoc(null);
       setGeneratedLeaseDoc({
         ...leaseDoc,
         id: String(leaseDoc.id),
@@ -768,12 +775,36 @@ Landlord                            Tenant
       setLeaseStatus(leaseDoc.status || 'Draft');
       setIsEditingLease(false);
       setEditedLeaseContent('');
-      setSuccessMessage('Lease generated successfully!');
+      setSuccessMessage(
+        replaceId
+          ? 'Updated lease ready. The old signing link no longer works — review the new lease, then click Send Lease to email it.'
+          : 'Lease generated successfully!'
+      );
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to generate lease');
     } finally {
       setIsGeneratingLease(false);
     }
+  };
+
+  const startRegenerateLease = () => {
+    if (!generatedLeaseDoc?.id || leaseStatus === 'Signed') return;
+    const warning = leaseStatus === 'AwaitingLandlord'
+      ? 'The tenant already signed this lease. Regenerating clears their signature and they will need to sign the new lease again.\n\nContinue?'
+      : 'Rebuild this lease with the tenant\'s current details (rent, deposit, unit, dates)? The old signing link will stop working once the new lease is generated.';
+    if (!window.confirm(warning)) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setReplacingLeaseDoc(generatedLeaseDoc);
+    setIsEditingLease(false);
+    setEditedLeaseContent('');
+    setGeneratedLease('');
+    setLeaseStatus('Draft');
+  };
+
+  const cancelRegenerateLease = () => {
+    setReplacingLeaseDoc(null);
+    if (selectedApplicant?.id) fetchLeaseDocument(selectedApplicant.id);
   };
 
   const handleEditLeaseContent = () => {
@@ -1700,6 +1731,24 @@ Landlord                            Tenant
                        {/* Control Bar */}
                        {!generatedLease ? (
                           <div className="bg-white border border-slate-200 rounded-xl p-6 mb-6 shadow-sm space-y-5">
+                             {replacingLeaseDoc && (
+                               <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                                 <div className="flex items-start gap-2">
+                                   <RefreshCw className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                                   <p className="text-xs text-amber-800">
+                                     <span className="font-bold">Updating the lease.</span> Check the tenant's rent, deposit and dates and the details below, then click Generate. The old signing link stops working once the new lease is generated.
+                                   </p>
+                                 </div>
+                                 <button
+                                   type="button"
+                                   onClick={cancelRegenerateLease}
+                                   disabled={isGeneratingLease}
+                                   className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                                 >
+                                   Cancel
+                                 </button>
+                               </div>
+                             )}
                              <div className="grid grid-cols-2 gap-4">
                                 <div>
                                    <label className="block text-sm font-medium text-slate-700 mb-1">Lease Template</label>
@@ -2000,9 +2049,9 @@ Landlord                            Tenant
 
                        {/* Lease Status Messages */}
                        {generatedLeaseDoc && leaseStatus === 'Sent' && (
-                          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-center justify-between">
+                          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                              <div className="flex items-center gap-3">
-                                <Loader2 className="w-5 h-5 text-blue-500 animate-spin" />
+                                <Loader2 className="w-5 h-5 text-blue-500 animate-spin shrink-0" />
                                 <div>
                                    <p className="text-sm font-bold text-blue-800">Waiting for tenant signature</p>
                                    <p className="text-xs text-blue-600">
@@ -2010,7 +2059,7 @@ Landlord                            Tenant
                                    </p>
                                 </div>
                              </div>
-                             <div className="flex gap-3">
+                             <div className="flex flex-wrap items-center gap-3 shrink-0">
                                <button 
                                  onClick={() => handleCheckStatus()}
                                  disabled={isCheckingStatus}
@@ -2025,6 +2074,15 @@ Landlord                            Tenant
                                  className="text-xs text-blue-600 underline hover:text-blue-800 disabled:opacity-50"
                                >
                                  {isSending ? 'Resending...' : 'Resend Link'}
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={startRegenerateLease}
+                                 disabled={isSending}
+                                 className="text-xs text-white font-bold bg-blue-600 hover:bg-blue-700 px-2 py-1 rounded flex items-center gap-1 disabled:opacity-50"
+                               >
+                                 <RefreshCw className="w-3 h-3" />
+                                 Regenerate &amp; Resend
                                </button>
                              </div>
                           </div>
@@ -2058,6 +2116,13 @@ Landlord                            Tenant
                                >
                                  <RefreshCw className={`w-3 h-3 ${isCheckingStatus ? 'animate-spin' : ''}`} />
                                  {isCheckingStatus ? 'Checking...' : 'Refresh'}
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={startRegenerateLease}
+                                 className="text-xs text-indigo-700 font-medium hover:text-indigo-900 underline px-1"
+                               >
+                                 Regenerate lease
                                </button>
                              </div>
                           </div>

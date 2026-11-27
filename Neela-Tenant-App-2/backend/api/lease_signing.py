@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 STATUS_SENT = 'Sent'
 STATUS_AWAITING_LANDLORD = 'AwaitingLandlord'
 STATUS_SIGNED = 'Signed'
+STATUS_VOIDED = 'Voided'
+VOIDED_LEASE_MESSAGE = (
+    'This lease was replaced by an updated version. '
+    'Please use the newest signing link we emailed you.'
+)
 
 
 def tenant_signing_fields():

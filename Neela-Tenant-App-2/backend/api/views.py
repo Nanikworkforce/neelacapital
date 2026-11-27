@@ -37,6 +37,7 @@ from api.management.commands.import_properties import (
 import cloudinary.api
 import requests
 from .pnl_service import compute_property_pnl, excel_portfolio_property_ids, portfolio_parent_property_ids
+from .lease_signing import STATUS_VOIDED, VOIDED_LEASE_MESSAGE
 from .permissions import (
     is_admin_user,
     is_property_manager,
@@ -2311,6 +2312,9 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         if not legal_doc.pdf_file:
             return Response({'error': 'No PDF file available'}, status=status.HTTP_400_BAD_REQUEST)
 
+        if legal_doc.status == STATUS_VOIDED:
+            return Response({'error': VOIDED_LEASE_MESSAGE}, status=status.HTTP_410_GONE)
+
         values = request.data.get('values')
         fields = request.data.get('fields')
         if not isinstance(values, dict):
@@ -2426,6 +2430,20 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         if not user_can_manage_tenant_lease(request.user, tenant):
             raise PermissionDenied('You do not have access to generate a lease for this tenant.')
+
+        replace_doc = None
+        replace_id = request.data.get('replace_document_id')
+        if replace_id:
+            replace_doc = LegalDocument.objects.filter(
+                id=replace_id, tenant=tenant, type='Lease Agreement'
+            ).first()
+            if not replace_doc:
+                return Response({'error': 'The lease to replace was not found.'}, status=status.HTTP_404_NOT_FOUND)
+            if replace_doc.status == 'Signed':
+                return Response(
+                    {'error': 'This lease is already fully signed and cannot be regenerated.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         
         template = None
         if template_id:
@@ -2480,6 +2498,16 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             legal_doc = save_lease_document(
                 tenant, pdf_buffer, filled_content, template=template
             )
+
+            if replace_doc:
+                from .models import LeaseSigningToken
+                replace_doc.status = STATUS_VOIDED
+                replace_doc.save(update_fields=['status'])
+                LeaseSigningToken.objects.filter(
+                    legal_document=replace_doc, used_at__isnull=True
+                ).update(used_at=timezone.now())
+                tenant.lease_status = 'Draft'
+                tenant.save(update_fields=['lease_status'])
             
             # Serialize and return
             serializer = self.get_serializer(legal_doc)
@@ -2612,6 +2640,12 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         if legal_doc.status == 'Signed':
             return Response({'error': 'This lease is already fully signed.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if legal_doc.status == STATUS_VOIDED:
+            return Response(
+                {'error': 'This lease was replaced by a newer version. Send the latest lease instead.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         if legal_doc.status == 'AwaitingLandlord':
             return Response(
@@ -2851,6 +2885,9 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         if legal_doc.status == 'Signed':
             return Response({'error': 'This lease is already fully signed.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if legal_doc.status == STATUS_VOIDED:
+            return Response({'error': 'This lease was replaced by a newer version.'}, status=status.HTTP_400_BAD_REQUEST)
 
         if legal_doc.status != 'AwaitingLandlord':
             return Response(
@@ -3720,6 +3757,9 @@ def sign_lease_by_token(request):
         ).get(token=raw_token)
     except (LeaseSigningToken.DoesNotExist, Exception):
         return Response({'error': 'Invalid or expired signing link.'}, status=status.HTTP_404_NOT_FOUND)
+
+    if signing_token.legal_document.status == STATUS_VOIDED:
+        return Response({'error': VOIDED_LEASE_MESSAGE}, status=status.HTTP_410_GONE)
 
     if not signing_token.is_valid:
         return Response({'error': 'This signing link has already been used or has expired.'}, status=status.HTTP_410_GONE)
