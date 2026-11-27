@@ -1222,6 +1222,7 @@ export const api = {
         id: String(item.id), // Ensure ID is always a string
         price: item.price ? parseFloat(item.price) : undefined,
         priceWithUtilities: item.price_with_utilities ? parseFloat(item.price_with_utilities) : undefined,
+        deposit: item.deposit != null && item.deposit !== '' ? parseFloat(item.deposit) : undefined,
         standardDeposit: item.standard_deposit != null ? parseFloat(item.standard_deposit) : undefined,
         image: imageUrl,
         status: (item.status === 'occupied' || item.status === 'coming_soon' ? item.status : 'vacant') as 'vacant' | 'occupied' | 'coming_soon',
@@ -1265,6 +1266,7 @@ export const api = {
       formData.append('units', String(propertyData.units || 1));
       if (propertyData.price !== undefined) formData.append('price', String(propertyData.price));
       if (propertyData.priceWithUtilities !== undefined) formData.append('price_with_utilities', propertyData.priceWithUtilities == null ? '' : String(propertyData.priceWithUtilities));
+      if (propertyData.deposit !== undefined) formData.append('deposit', propertyData.deposit == null ? '' : String(propertyData.deposit));
       formData.append('bedrooms', String(propertyData.bedrooms || 2));
       formData.append('bathrooms', String(propertyData.bathrooms || 2));
       formData.append('square_footage', String(propertyData.square_footage || 1000));
@@ -1286,6 +1288,7 @@ export const api = {
         units: propertyData.units || 1,
         price: propertyData.price !== undefined ? propertyData.price : null,
         price_with_utilities: propertyData.priceWithUtilities ?? null,
+        deposit: propertyData.deposit ?? null,
         bedrooms: propertyData.bedrooms || 2,
         bathrooms: propertyData.bathrooms || 2,
         square_footage: propertyData.square_footage || 1000,
@@ -1321,6 +1324,7 @@ export const api = {
       id: String(data.id),
       price: data.price ? parseFloat(data.price) : undefined,
       priceWithUtilities: data.price_with_utilities ? parseFloat(data.price_with_utilities) : undefined,
+      deposit: data.deposit != null && data.deposit !== '' ? parseFloat(data.deposit) : undefined,
       standardDeposit: data.standard_deposit != null ? parseFloat(data.standard_deposit) : undefined,
       image: imageUrl,
       status: (data.status === 'occupied' || data.status === 'coming_soon' ? data.status : 'vacant') as 'vacant' | 'occupied' | 'coming_soon',
@@ -1347,6 +1351,7 @@ export const api = {
       if (propertyData.units !== undefined) formData.append('units', String(propertyData.units));
       if (propertyData.price !== undefined) formData.append('price', String(propertyData.price));
       if (propertyData.priceWithUtilities !== undefined) formData.append('price_with_utilities', propertyData.priceWithUtilities == null ? '' : String(propertyData.priceWithUtilities));
+      if (propertyData.deposit !== undefined) formData.append('deposit', propertyData.deposit == null ? '' : String(propertyData.deposit));
       if (propertyData.bedrooms !== undefined) formData.append('bedrooms', String(propertyData.bedrooms));
       if (propertyData.bathrooms !== undefined) formData.append('bathrooms', String(propertyData.bathrooms));
       if (propertyData.square_footage !== undefined) formData.append('square_footage', String(propertyData.square_footage));
@@ -1368,6 +1373,7 @@ export const api = {
       if (propertyData.units !== undefined) jsonData.units = propertyData.units;
       if (propertyData.price !== undefined) jsonData.price = propertyData.price;
       if (propertyData.priceWithUtilities !== undefined) jsonData.price_with_utilities = propertyData.priceWithUtilities ?? null;
+      if (propertyData.deposit !== undefined) jsonData.deposit = propertyData.deposit ?? null;
       if (propertyData.bedrooms !== undefined) jsonData.bedrooms = propertyData.bedrooms;
       if (propertyData.bathrooms !== undefined) jsonData.bathrooms = propertyData.bathrooms;
       if (propertyData.square_footage !== undefined) jsonData.square_footage = propertyData.square_footage;
@@ -1411,6 +1417,7 @@ export const api = {
       id: String(data.id),
       price: data.price ? parseFloat(data.price) : undefined,
       priceWithUtilities: data.price_with_utilities ? parseFloat(data.price_with_utilities) : undefined,
+      deposit: data.deposit != null && data.deposit !== '' ? parseFloat(data.deposit) : undefined,
       standardDeposit: data.standard_deposit != null ? parseFloat(data.standard_deposit) : undefined,
       image: imageUrl,
       status: (data.status === 'occupied' || data.status === 'coming_soon' ? data.status : 'vacant') as 'vacant' | 'occupied' | 'coming_soon',

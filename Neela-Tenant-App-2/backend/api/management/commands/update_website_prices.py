@@ -88,6 +88,10 @@ class Command(BaseCommand):
             if not any("washer" in str(i).lower() for i in items):
                 prop.furnishings_breakdown = items + [WASHER_DRYER]
                 fields.append("furnishings_breakdown")
+            # Default deposit = one month's rent when unset (keeps manual edits later).
+            if prop.deposit is None:
+                prop.deposit = price
+                fields.append("deposit")
             if fields:
                 prop.save(update_fields=fields)
                 changed += 1

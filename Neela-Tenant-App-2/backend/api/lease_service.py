@@ -260,7 +260,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         if move_in_raw:
             move_in_display = datetime.strptime(str(move_in_raw)[:10], '%Y-%m-%d').strftime('%m/%d/%Y')
     except ValueError:
-        pass
+         pass
 
     # Extract bedrooms/bathrooms from application data
     # We use the first desired option as the default for the lease if specific unit details aren't available
@@ -358,14 +358,14 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         '{{move_in_date}}': move_in_display,
         '{{lease_term_months}}': lease_term_months,
         '{{additional_notes}}': _val_or_blank(application_data.get('additionalNotes')),
-
+        
         '{{occupants}}': other_occupants,
         '{{occupants_detailed}}': occupants_detailed,
-
+        
         # --- APPLICATION DATA MAPPING ---
         '{{bedrooms_desired}}': bedrooms_val,
         '{{bathrooms_desired}}': bathrooms_val,
-
+        
         '{{date_of_birth}}': _val_or_blank(
             application_data.get('dateOfBirth') or application_data.get('dob')
         ),
@@ -443,7 +443,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         '{{late_fee_day}}': '3rd',
         '{{returned_check_fee}}': '$55.00',
     }
-
+    
     # --- Neela Texas lease options (admin/PM ticks + application extras) ---
     opts = application_data.get('leaseOptions') if isinstance(application_data.get('leaseOptions'), dict) else {}
 
@@ -763,7 +763,7 @@ def fill_lease_template(template_content: str, tenant: Tenant) -> str:
         )
     for placeholder, value in replacements.items():
         filled_content = filled_content.replace(placeholder, str(value))
-
+    
     filled_content = re.sub(r'\$\s*\$', '$', filled_content)
     # Cap any leftover long blank runs from the template itself
     return _cap_underscore_runs(filled_content)
