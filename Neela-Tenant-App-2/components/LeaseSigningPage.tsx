@@ -21,12 +21,13 @@ interface Field {
 interface TokenData {
   id: string;
   tenant_name: string;
+  occupant_name?: string;
   property_unit: string;
   type: string;
   status: string;
   generated_content: string;
   fields: Field[];
-  party?: 'tenant' | 'landlord';
+  party?: 'tenant' | 'landlord' | 'occupant';
   tenant_signed?: boolean;
   pdf_url?: string;
   saved_signature?: string;
@@ -496,8 +497,8 @@ const LeaseSigningPage: React.FC = () => {
   // Fetch PDF as same-origin blob so iframe never hits Render X-Frame / connect errors.
   useEffect(() => {
     const pdfUrl = data?.pdf_url;
-    const isLandlord = data?.party === 'landlord';
-    if (!isLandlord || !pdfUrl) {
+    const showPdfPreview = data?.party === 'landlord' || data?.party === 'occupant';
+    if (!showPdfPreview || !pdfUrl) {
       if (pdfBlobUrlRef.current) {
         URL.revokeObjectURL(pdfBlobUrlRef.current);
         pdfBlobUrlRef.current = null;
@@ -665,6 +666,22 @@ const LeaseSigningPage: React.FC = () => {
   // ── Done ──
   if (done) {
     const isLandlord = data?.party === 'landlord';
+    const isOccupant = data?.party === 'occupant';
+    const thankName = isLandlord
+      ? 'Landlord'
+      : isOccupant
+        ? (data?.occupant_name || 'Occupant')
+        : data?.tenant_name;
+    const headline = isLandlord
+      ? 'Lease Fully Executed!'
+      : isOccupant
+        ? 'Occupant Signature Submitted!'
+        : 'Tenant Signature Submitted!';
+    const detail = isLandlord
+      ? `The lease for ${data?.property_unit} is now signed by all parties. The tenant will receive their account setup email.`
+      : isOccupant
+        ? `Your signature for ${data?.property_unit} has been submitted. The landlord will counter-sign next.`
+        : `Your signature for ${data?.property_unit} has been submitted. Any adult occupant (if listed with email) and then the landlord will sign next; you will receive a confirmation email once the lease is fully signed.`
     const copyUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     const openUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     return (
@@ -675,15 +692,9 @@ const LeaseSigningPage: React.FC = () => {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <h2 className="text-xl font-bold text-slate-900 mb-2">
-          {isLandlord ? 'Lease Fully Executed!' : 'Tenant Signature Submitted!'}
-        </h2>
-        <p className="text-slate-600 text-sm mb-1">Thank you, <strong>{isLandlord ? 'Landlord' : data?.tenant_name}</strong>.</p>
-        <p className="text-slate-600 text-sm">
-          {isLandlord
-            ? `The lease for ${data?.property_unit} is now signed by both parties. The tenant will receive their account setup email.`
-            : `Your signature for ${data?.property_unit} has been submitted. The landlord will counter-sign next, then you will receive a confirmation email to set up your account.`}
-        </p>
+        <h2 className="text-xl font-bold text-slate-900 mb-2">{headline}</h2>
+        <p className="text-slate-600 text-sm mb-1">Thank you, <strong>{thankName}</strong>.</p>
+        <p className="text-slate-600 text-sm">{detail}</p>
         <div className="mt-6 flex flex-col sm:flex-row gap-2 justify-center">
           <button
             type="button"
@@ -707,7 +718,7 @@ const LeaseSigningPage: React.FC = () => {
             <iframe title="Signed lease PDF" src={copyUrl} className="w-full h-[70vh] bg-white" />
           </div>
         )}
-        {!isLandlord && (
+        {!isLandlord && !isOccupant && (
           <p className="text-slate-400 text-xs mt-4">
             To access your tenant portal after both parties sign, visit <a href={withBase('/tenant')} className="text-indigo-600 underline">your login page</a>.
           </p>
@@ -720,10 +731,12 @@ const LeaseSigningPage: React.FC = () => {
   // ── Helpers ──
   const fields = data?.fields ?? [];
   const isLandlordParty = data?.party === 'landlord';
+  const isOccupantParty = data?.party === 'occupant';
   const checkboxFields = fields.filter((f) => f.type === 'checkbox');
   const initialsField = fields.find((f) => f.id === 'tenant_initials');
   const tenantSig = fields.find((f) => f.id === 'tenant_signature');
   const landlordSig = fields.find((f) => f.id === 'landlord_signature');
+  const occupantSig = fields.find((f) => f.id === 'occupant_signature');
 
   const { body, sigIntro } = splitAtSignatures(data?.generated_content ?? '');
   const sigPrintNames = extractSigPrintNames(sigIntro);
@@ -757,8 +770,14 @@ const LeaseSigningPage: React.FC = () => {
               </svg>
               Save / Print
             </button>
-            <div className={`px-2.5 py-1 rounded-full text-xs font-bold ${isLandlordParty ? 'bg-indigo-100 text-indigo-700' : 'bg-amber-100 text-amber-700'}`}>
-              {isLandlordParty ? 'Signature Required' : 'Tenant Signature Required'}
+            <div className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+              isLandlordParty ? 'bg-indigo-100 text-indigo-700'
+                : isOccupantParty ? 'bg-violet-100 text-violet-700'
+                : 'bg-amber-100 text-amber-700'
+            }`}>
+              {isLandlordParty ? 'Signature Required'
+                : isOccupantParty ? 'Occupant Signature Required'
+                : 'Tenant Signature Required'}
             </div>
           </div>
         </div>
@@ -774,6 +793,15 @@ const LeaseSigningPage: React.FC = () => {
                 <strong>{tenantName}</strong> has already signed. Review the tenant-signed lease below, then complete the remaining signature.
               </span>
             </div>
+          ) : isOccupantParty ? (
+            <div className="no-print mb-4 flex items-start gap-3 px-4 py-3 bg-violet-50 border border-violet-200 rounded-xl text-sm text-violet-900">
+              <svg className="w-4 h-4 text-violet-600 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+              <span>
+                <strong>{tenantName}</strong> has signed. As an adult occupant, review the lease below and add your signature.
+              </span>
+            </div>
           ) : (
             <div className="no-print mb-4 flex items-start gap-3 px-4 py-3 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-800">
               <svg className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -786,10 +814,12 @@ const LeaseSigningPage: React.FC = () => {
             </div>
           )}
 
-          {isLandlordParty && data?.pdf_url && (
+          {(isLandlordParty || isOccupantParty) && data?.pdf_url && (
             <div className="mb-6 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-slate-800">Tenant-signed lease PDF</p>
+                <p className="text-sm font-semibold text-slate-800">
+                  {isOccupantParty ? 'Lease PDF' : 'Tenant-signed lease PDF'}
+                </p>
                 <a
                   href={pdfBlobUrl || data.pdf_url}
                   target="_blank"
@@ -827,14 +857,14 @@ const LeaseSigningPage: React.FC = () => {
 
           <div className="lease-paper bg-white rounded-2xl shadow-md border border-slate-200 p-8 md:p-12 print:rounded-none print:shadow-none print:border-none">
 
-            {!isLandlordParty && renderInteractiveBody(body, values, update)}
+            {!isLandlordParty && !isOccupantParty && renderInteractiveBody(body, values, update)}
 
             {/* ── SIGNATURES section ── */}
-            <div className={`${isLandlordParty ? '' : 'mt-8 pt-6 border-t-2 border-slate-300'} print:border-black`}>
+            <div className={`${isLandlordParty || isOccupantParty ? '' : 'mt-8 pt-6 border-t-2 border-slate-300'} print:border-black`}>
               <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wide mb-3 print:text-black">
-                {isLandlordParty ? 'Complete Signature' : 'Signatures'}
+                {isLandlordParty || isOccupantParty ? 'Complete Signature' : 'Signatures'}
               </h3>
-              {!isLandlordParty && sigIntro && (
+              {!isLandlordParty && !isOccupantParty && sigIntro && (
                 sigPrintNames.length > 0 ? (
                   <div className="mb-5 space-y-1 text-[13px] text-slate-700 print:text-black">
                     {sigPrintNames.map((p) => (
@@ -849,7 +879,7 @@ const LeaseSigningPage: React.FC = () => {
               )}
 
               {/* Acknowledgements + Initials (tenant only) */}
-              {!isLandlordParty && (checkboxFields.length > 0 || initialsField) && (
+              {!isLandlordParty && !isOccupantParty && (checkboxFields.length > 0 || initialsField) && (
                 <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200 no-print">
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Acknowledgements</p>
                   <div className="flex flex-col gap-3 mb-4">
@@ -913,8 +943,22 @@ const LeaseSigningPage: React.FC = () => {
                 </div>
               )}
 
+              {/* Occupant signature block */}
+              {occupantSig && (
+                <div className="mb-8">
+                  <SigBlock
+                    sigField={occupantSig}
+                    dateFieldId="occupant_signature_date"
+                    signerLabel="Occupant Signature"
+                    signerName={data?.occupant_name || 'Adult Occupant'}
+                    values={values}
+                    update={update}
+                  />
+                </div>
+              )}
+
               {/* Tenant signature block */}
-              {!isLandlordParty && tenantSig && (
+              {!isLandlordParty && !isOccupantParty && tenantSig && (
                 <>
                   <div className="border-t border-slate-200 my-6 print:border-slate-400" />
                   <div className="mb-8">
@@ -941,7 +985,7 @@ const LeaseSigningPage: React.FC = () => {
                   className="w-full py-3.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                   {submitting
                     ? 'Submitting…'
-                    : isLandlordParty
+                    : isLandlordParty || isOccupantParty
                       ? 'Complete Signature'
                       : 'Complete & Sign Lease'}
                 </button>

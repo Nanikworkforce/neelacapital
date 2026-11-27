@@ -289,10 +289,12 @@ class DocumentField(models.Model):
 
     ROLE_TENANT = 'tenant'
     ROLE_LANDLORD = 'landlord'
+    ROLE_OCCUPANT = 'occupant'
     ROLE_EITHER = 'either'
     ROLE_CHOICES = [
         (ROLE_TENANT, 'Tenant'),
         (ROLE_LANDLORD, 'Landlord'),
+        (ROLE_OCCUPANT, 'Occupant'),
         (ROLE_EITHER, 'Either'),
     ]
 
@@ -380,15 +382,18 @@ class LegalDocument(models.Model):
 
 class LeaseSigningToken(models.Model):
     """
-    One-time signing link for a lease party (tenant or landlord).
-    Tenant token is created when admin sends the lease; landlord token is created
-    after the tenant signs. Expires after 7 days.
+    One-time signing link for a lease party (tenant, adult occupant, or landlord).
+    Tenant token is created when admin sends the lease; occupant token (optional)
+    after the tenant signs when an adult occupant email is on file; landlord token
+    after prior party signs. Expires after 7 days.
     """
     ROLE_TENANT = 'tenant'
     ROLE_LANDLORD = 'landlord'
+    ROLE_OCCUPANT = 'occupant'
     ROLE_CHOICES = [
         (ROLE_TENANT, 'Tenant'),
         (ROLE_LANDLORD, 'Landlord'),
+        (ROLE_OCCUPANT, 'Occupant'),
     ]
 
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

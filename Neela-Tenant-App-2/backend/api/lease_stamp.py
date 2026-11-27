@@ -66,6 +66,26 @@ _LABEL_TARGETS: dict[str, dict[str, Any]] = {
         'occurrence': 1,
         'all_occurrences': False,
     },
+    'occupant_signature': {
+        'line_contains': "Occupant's Signature",
+        'blank_index': 0,
+        'kind': 'signature',
+        'all_occurrences': True,
+    },
+    'occupant_signature_date': {
+        'line_contains': "Occupant's Signature",
+        'blank_index': 1,
+        'kind': 'text',
+        'all_occurrences': True,
+    },
+    'occupant_print_name': {
+        'line_contains': 'Print Name:',
+        'blank_index': 0,
+        'kind': 'text',
+        # Third Print Name on execution page (under occupant signature)
+        'occurrence': 2,
+        'all_occurrences': False,
+    },
     'tenant_initials': {
         'line_contains': 'Initials:',
         'blank_index': 0,
@@ -365,7 +385,7 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
                 continue
             work_items.append((fid, ftype, field))
 
-        for extra_id in ('tenant_print_name', 'landlord_print_name', 'landlord_initials'):
+        for extra_id in ('tenant_print_name', 'landlord_print_name', 'landlord_initials', 'occupant_print_name'):
             if extra_id in field_ids:
                 continue
             if values.get(extra_id) in (None, ''):

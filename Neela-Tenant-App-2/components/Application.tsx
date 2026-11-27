@@ -127,7 +127,7 @@ export const useApplication = (): UseApplicationReturn => {
       currentAddressZip: '',
       
       // Occupants
-      otherOccupantsList: [{ name: '', age: '' }],
+      otherOccupantsList: [{ name: '', age: '', email: '' }],
       hasOtherAdults: null,
       occupantPhone: '',
       photoIdFiles: [],
@@ -205,24 +205,25 @@ export const useApplication = (): UseApplicationReturn => {
           if (parts.length >= 3) landlordContact = parts[2];
         }
         // Migrate old otherOccupants string to otherOccupantsList if present
-        let otherOccupantsList: { name: string; age: string }[] = [{ name: '', age: '' }];
+        let otherOccupantsList: { name: string; age: string; email: string }[] = [{ name: '', age: '', email: '' }];
         if (Array.isArray(parsed.otherOccupantsList) && parsed.otherOccupantsList.length > 0) {
           otherOccupantsList = parsed.otherOccupantsList.map((o: any) => ({
             name: (o && typeof o === 'object') ? String(o.name ?? '') : '',
             age: (o && typeof o === 'object') ? String(o.age ?? '') : '',
+            email: (o && typeof o === 'object') ? String(o.email ?? '') : '',
           }));
         }
         if (otherOccupantsList.length === 1 && !otherOccupantsList[0]?.name && parsed.otherOccupants && typeof parsed.otherOccupants === 'string') {
           const raw = parsed.otherOccupants.trim();
           if (raw) {
-            const parsedList: { name: string; age: string }[] = [];
+            const parsedList: { name: string; age: string; email: string }[] = [];
             const segments = raw.split(/[,;]/).map((s: string) => s.trim()).filter(Boolean);
             for (const seg of segments) {
               const ageMatch = seg.match(/\(age\s*(\d+)\)/i) || seg.match(/\((\d+)\)/);
               if (ageMatch) {
-                parsedList.push({ name: seg.replace(/\([^)]*\)/, '').trim(), age: ageMatch[1] });
+                parsedList.push({ name: seg.replace(/\([^)]*\)/, '').trim(), age: ageMatch[1], email: '' });
               } else {
-                parsedList.push({ name: seg, age: '' });
+                parsedList.push({ name: seg, age: '', email: '' });
               }
             }
             if (parsedList.length > 0) otherOccupantsList = parsedList;
@@ -589,7 +590,7 @@ export const useApplication = (): UseApplicationReturn => {
         currentAddressZip: '',
         
         // Occupants
-        otherOccupantsList: [{ name: '', age: '' }],
+        otherOccupantsList: [{ name: '', age: '', email: '' }],
         hasOtherAdults: null,
         occupantPhone: '',
         photoIdFiles: [],
@@ -1096,7 +1097,10 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       Names of All Other Occupants (Include ages of minors) <span className="text-slate-400 font-normal">(optional)</span>
                     </label>
                     <div className="space-y-3">
-                      {formData.otherOccupantsList.map((occupant, index) => (
+                      {formData.otherOccupantsList.map((occupant, index) => {
+                        const ageNum = parseInt(String(occupant.age || '').trim(), 10);
+                        const isAdult = !Number.isNaN(ageNum) && ageNum >= 18;
+                        return (
                         <div key={index} className="flex flex-wrap items-end gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
                           <div className="flex-1 min-w-[120px]">
                             <label className="block text-xs font-medium text-slate-500 mb-1">Name</label>
@@ -1126,6 +1130,24 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                               placeholder="e.g., 5"
                             />
                           </div>
+                          {isAdult && (
+                            <div className="flex-1 min-w-[160px]">
+                              <label className="block text-xs font-medium text-slate-500 mb-1">
+                                Email <span className="font-normal text-slate-400">(optional)</span>
+                              </label>
+                              <input
+                                type="email"
+                                className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                                value={occupant.email || ''}
+                                onChange={(e) => {
+                                  const updated = [...formData.otherOccupantsList];
+                                  updated[index] = { ...updated[index], email: e.target.value };
+                                  setFormData({ ...formData, otherOccupantsList: updated });
+                                }}
+                                placeholder="For lease signing link"
+                              />
+                            </div>
+                          )}
                           {formData.otherOccupantsList.length > 1 && (
                             <button
                               type="button"
@@ -1137,10 +1159,11 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                             </button>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                       <button
                         type="button"
-                        onClick={() => setFormData({ ...formData, otherOccupantsList: [...formData.otherOccupantsList, { name: '', age: '' }] })}
+                        onClick={() => setFormData({ ...formData, otherOccupantsList: [...formData.otherOccupantsList, { name: '', age: '', email: '' }] })}
                         className="flex items-center gap-2 px-4 py-2.5 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 border-2 border-dashed border-indigo-200 rounded-lg font-medium transition-all duration-200"
                       >
                         <Plus className="w-5 h-5" />

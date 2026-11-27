@@ -629,6 +629,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     combined_notes = '\n\n'.join([p for p in (special_terms, app_notes) if p])
 
     occupant_print_name = ''
+    occupant_email = ''
     for o in (application_data.get('otherOccupantsList') or []):
         if not isinstance(o, dict) or not str(o.get('name') or '').strip():
             continue
@@ -638,6 +639,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
             is_adult = True
         if is_adult:
             occupant_print_name = str(o.get('name')).strip()
+            occupant_email = str(o.get('email') or '').strip()
             break
 
     def _name_initials(name: str) -> str:
@@ -646,9 +648,14 @@ def build_lease_replacements(tenant: Tenant) -> dict:
             return ''
         return '.'.join(p[0].upper() for p in parts) + '.'
 
+    # Explicit admin override always wins. Otherwise: adult with email → leave blank
+    # for e-sign; adult without email → prefill initials on the signature line.
     occupant_initials = str(opts.get('occupantInitials') or '').strip()
-    if not occupant_initials and opts.get('occupantSignWithInitials') and occupant_print_name:
-        occupant_initials = _name_initials(occupant_print_name)
+    if not occupant_initials and occupant_print_name:
+        if occupant_email and not opts.get('occupantSignWithInitials'):
+            occupant_initials = ''
+        else:
+            occupant_initials = _name_initials(occupant_print_name)
     occupant_sign_date = str(opts.get('occupantSignDate') or '').strip()
     if occupant_initials and not occupant_sign_date:
         # Prefer lease start / move-in when initials are prefilled without a separate e-sign step.

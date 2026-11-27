@@ -2338,8 +2338,10 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         from .lease_signing import (
             STATUS_AWAITING_LANDLORD,
+            STATUS_AWAITING_OCCUPANT,
             STATUS_SIGNED,
             complete_landlord_signature,
+            complete_occupant_signature,
             complete_tenant_signature,
             fields_for_role,
             stamp_and_save,
@@ -2351,16 +2353,26 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             party = signing_token.role or LST.ROLE_TENANT
         elif legal_doc.status == STATUS_AWAITING_LANDLORD and bool(values.get('landlord_signature')):
             party = LST.ROLE_LANDLORD
+        elif legal_doc.status == STATUS_AWAITING_OCCUPANT and bool(values.get('occupant_signature')):
+            party = LST.ROLE_OCCUPANT
         else:
             party = LST.ROLE_TENANT
 
-        if party == LST.ROLE_TENANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+        post_tenant = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
+        if party == LST.ROLE_TENANT and legal_doc.status in post_tenant:
             return Response({'error': 'Tenant has already signed this lease.'}, status=status.HTTP_400_BAD_REQUEST)
+        if party == LST.ROLE_OCCUPANT and legal_doc.status != STATUS_AWAITING_OCCUPANT:
+            return Response({'error': 'Tenant must sign before the occupant.'}, status=status.HTTP_400_BAD_REQUEST)
         if party == LST.ROLE_LANDLORD and legal_doc.status != STATUS_AWAITING_LANDLORD:
-            return Response({'error': 'Tenant must sign before the landlord.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'error': 'Prior parties must sign before the landlord.'}, status=status.HTTP_400_BAD_REQUEST)
 
         from .lease_service import build_lease_pdf_filename
-        party_prefix = 'Landlord_Signed_Lease' if party == LST.ROLE_LANDLORD else 'Tenant_Signed_Lease'
+        if party == LST.ROLE_LANDLORD:
+            party_prefix = 'Landlord_Signed_Lease'
+        elif party == LST.ROLE_OCCUPANT:
+            party_prefix = 'Occupant_Signed_Lease'
+        else:
+            party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
         try:
             stamp_fields = fields_for_role(party, legal_doc=legal_doc) or fields
@@ -2392,8 +2404,21 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             serializer = self.get_serializer(legal_doc)
             data = dict(serializer.data)
             data['pdf_url'] = pdf_url
+            data['status'] = legal_doc.status
+            data['message'] = (
+                'Tenant signature recorded. The adult occupant has been emailed to sign next.'
+                if legal_doc.status == STATUS_AWAITING_OCCUPANT
+                else 'Tenant signature recorded. Landlord has been notified to counter-sign.'
+            )
+            return Response(data, status=status.HTTP_200_OK)
+
+        if party == LST.ROLE_OCCUPANT:
+            complete_occupant_signature(legal_doc, audit)
+            serializer = self.get_serializer(legal_doc)
+            data = dict(serializer.data)
+            data['pdf_url'] = pdf_url
             data['status'] = STATUS_AWAITING_LANDLORD
-            data['message'] = 'Tenant signature recorded. Landlord has been notified to counter-sign.'
+            data['message'] = 'Occupant signature recorded. Landlord has been notified to counter-sign.'
             return Response(data, status=status.HTTP_200_OK)
 
         complete_landlord_signature(legal_doc, audit)
@@ -3732,16 +3757,20 @@ def sign_lease_by_token(request):
     GET  /api/sign-lease/?token=<uuid>  — validate token, return signing metadata for that party
     POST /api/sign-lease/?token=<uuid>  — submit that party's signature
 
-    Tenant token → stamps tenant fields, status AwaitingLandlord, emails landlord.
+    Tenant token → stamps tenant fields; then AwaitingOccupant (if adult email) or AwaitingLandlord.
+    Occupant token → stamps occupant fields, status AwaitingLandlord, emails landlord.
     Landlord token → stamps landlord fields, status Signed, tenant Approved, both-parties emails.
     Active resident status is only set later via Finalize Move-In.
     """
     from .lease_signing import (
         STATUS_AWAITING_LANDLORD,
+        STATUS_AWAITING_OCCUPANT,
         STATUS_SIGNED,
         complete_landlord_signature,
+        complete_occupant_signature,
         complete_tenant_signature,
         fields_for_role,
+        first_adult_occupant,
         get_saved_signature,
         stamp_and_save,
     )
@@ -3766,19 +3795,35 @@ def sign_lease_by_token(request):
 
     legal_doc = signing_token.legal_document
     role = signing_token.role or LST.ROLE_TENANT
+    post_tenant_statuses = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
 
     if request.method == 'GET':
-        if role == LST.ROLE_TENANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+        if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:
             return Response(
                 {'error': 'This lease has already been signed by the tenant.'},
                 status=status.HTTP_410_GONE,
+            )
+        if role == LST.ROLE_OCCUPANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+            return Response(
+                {'error': 'This lease has already been signed by the occupant.'},
+                status=status.HTTP_410_GONE,
+            )
+        if role == LST.ROLE_OCCUPANT and legal_doc.status != STATUS_AWAITING_OCCUPANT:
+            return Response(
+                {'error': 'The tenant has not signed this lease yet.'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
         if role == LST.ROLE_LANDLORD and legal_doc.status == STATUS_SIGNED:
             return Response(
                 {'error': 'This lease has already been fully signed.'},
                 status=status.HTTP_410_GONE,
             )
-        if role == LST.ROLE_LANDLORD and legal_doc.status not in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+        if role == LST.ROLE_LANDLORD and legal_doc.status != STATUS_AWAITING_LANDLORD:
+            if legal_doc.status == STATUS_AWAITING_OCCUPANT:
+                return Response(
+                    {'error': 'Waiting for the adult occupant to sign before the landlord.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             return Response(
                 {'error': 'The tenant has not signed this lease yet.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -3793,16 +3838,18 @@ def sign_lease_by_token(request):
             if (legal_doc.type or '').lower() == 'lease agreement'
             else []
         )
+        occ = first_adult_occupant(legal_doc.tenant) if role == LST.ROLE_OCCUPANT else None
 
         return Response({
             'id': legal_doc.id,
             'tenant_id': legal_doc.tenant_id,
             'tenant_name': legal_doc.tenant.name,
+            'occupant_name': (occ or {}).get('name') or '',
             'property_unit': legal_doc.tenant.property_unit,
             'type': legal_doc.type,
             'status': legal_doc.status,
             'party': role,
-            'tenant_signed': legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED),
+            'tenant_signed': legal_doc.status in post_tenant_statuses,
             'pdf_url': pdf_proxy_url,
             'generated_content': legal_doc.generated_content or '',
             'fields': fields,
@@ -3810,12 +3857,16 @@ def sign_lease_by_token(request):
         }, status=status.HTTP_200_OK)
 
     # POST — submit signed values for this party
-    if role == LST.ROLE_TENANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+    if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:
         return Response({'error': 'Tenant has already signed this lease.'}, status=status.HTTP_400_BAD_REQUEST)
+    if role == LST.ROLE_OCCUPANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+        return Response({'error': 'Occupant has already signed this lease.'}, status=status.HTTP_400_BAD_REQUEST)
+    if role == LST.ROLE_OCCUPANT and legal_doc.status != STATUS_AWAITING_OCCUPANT:
+        return Response({'error': 'Tenant must sign before the occupant.'}, status=status.HTTP_400_BAD_REQUEST)
     if role == LST.ROLE_LANDLORD and legal_doc.status == STATUS_SIGNED:
         return Response({'error': 'Lease is already fully signed.'}, status=status.HTTP_400_BAD_REQUEST)
     if role == LST.ROLE_LANDLORD and legal_doc.status != STATUS_AWAITING_LANDLORD:
-        return Response({'error': 'Tenant must sign before the landlord.'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({'error': 'Prior parties must sign before the landlord.'}, status=status.HTTP_400_BAD_REQUEST)
 
     values = request.data.get('values')
     fields = request.data.get('fields')
@@ -3862,7 +3913,12 @@ def sign_lease_by_token(request):
 
     try:
         from .lease_service import build_lease_pdf_filename
-        party_prefix = 'Landlord_Signed_Lease' if role == LST.ROLE_LANDLORD else 'Tenant_Signed_Lease'
+        if role == LST.ROLE_LANDLORD:
+            party_prefix = 'Landlord_Signed_Lease'
+        elif role == LST.ROLE_OCCUPANT:
+            party_prefix = 'Occupant_Signed_Lease'
+        else:
+            party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
         # Prefer server field map so stamps land even if the client payload is thin
         stamp_fields = fields_for_role(role, legal_doc=legal_doc) or fields
@@ -3891,10 +3947,24 @@ def sign_lease_by_token(request):
 
     if role == LST.ROLE_TENANT:
         complete_tenant_signature(legal_doc, audit)
+        next_status = legal_doc.status
+        if next_status == STATUS_AWAITING_OCCUPANT:
+            msg = 'Tenant signature recorded. The adult occupant has been emailed to sign next.'
+        else:
+            msg = 'Tenant signature recorded. Landlord has been notified to counter-sign.'
+        return Response({
+            'status': next_status,
+            'party': role,
+            'message': msg,
+            'pdf_url': pdf_url,
+        }, status=status.HTTP_200_OK)
+
+    if role == LST.ROLE_OCCUPANT:
+        complete_occupant_signature(legal_doc, audit)
         return Response({
             'status': STATUS_AWAITING_LANDLORD,
             'party': role,
-            'message': 'Tenant signature recorded. Landlord has been notified to counter-sign.',
+            'message': 'Occupant signature recorded. Landlord has been notified to counter-sign.',
             'pdf_url': pdf_url,
         }, status=status.HTTP_200_OK)
 
@@ -3902,7 +3972,7 @@ def sign_lease_by_token(request):
     return Response({
         'status': STATUS_SIGNED,
         'party': role,
-        'message': 'Lease fully signed by both parties.',
+        'message': 'Lease fully signed by all parties.',
         'pdf_url': pdf_url,
         'signed_at': legal_doc.signed_at.isoformat() if legal_doc.signed_at else None,
     }, status=status.HTTP_200_OK)
