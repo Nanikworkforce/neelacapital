@@ -65,18 +65,6 @@ export default function About() {
                 </div>
               </div>
 
-              <motion.div
-                animate={{ y: [0, -10, 0] }}
-                transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute -bottom-8 -right-8 hidden lg:block"
-              >
-                <img
-                  src="/images/design-element.png"
-                  alt=""
-                  className="h-44 w-44 object-contain drop-shadow-2xl"
-                />
-              </motion.div>
-
               <div className="absolute -top-3 -left-3 h-14 w-14 rounded-2xl border border-chelsea/20 bg-chelsea/5 backdrop-blur-sm animate-float sm:-top-5 sm:-left-5 sm:h-20 sm:w-20" />
             </motion.div>
           </Reveal>
