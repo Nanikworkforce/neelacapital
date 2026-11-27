@@ -15,7 +15,7 @@ LISTING_PRICES = {
     9: Decimal("1100.00"),  # Unit 5
     10: Decimal("1100.00"),  # Unit 6
     # Avenue Q
-    1: Decimal("1750.00"),  # Unit A
+    1: Decimal("1500.00"),  # Unit A
     2: Decimal("1700.00"),  # Unit B (Eado Escape)
     4: Decimal("1300.00"),  # Unit C
     5: Decimal("1000.00"),  # Unit D (Eado Studio)
