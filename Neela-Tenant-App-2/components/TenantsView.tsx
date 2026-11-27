@@ -789,17 +789,23 @@ Landlord                            Tenant
 
   const startRegenerateLease = () => {
     if (!generatedLeaseDoc?.id || leaseStatus === 'Signed') return;
-    const warning = leaseStatus === 'AwaitingLandlord'
-      ? 'The tenant already signed this lease. Regenerating clears their signature and they will need to sign the new lease again.\n\nContinue?'
-      : 'Rebuild this lease with the tenant\'s current details (rent, deposit, unit, dates)? The old signing link will stop working once the new lease is generated.';
-    if (!window.confirm(warning)) return;
-    setErrorMessage(null);
-    setSuccessMessage(null);
-    setReplacingLeaseDoc(generatedLeaseDoc);
-    setIsEditingLease(false);
-    setEditedLeaseContent('');
-    setGeneratedLease('');
-    setLeaseStatus('Draft');
+    const docToReplace = generatedLeaseDoc;
+    setConfirmModal({
+      isOpen: true,
+      title: 'Regenerate Lease',
+      message: leaseStatus === 'AwaitingLandlord'
+        ? 'The tenant already signed this lease. Regenerating clears their signature and they will need to sign the new lease again.'
+        : 'Rebuild this lease with the tenant\'s current details (rent, deposit, unit, dates)? The old signing link will stop working once the new lease is generated.',
+      onConfirm: () => {
+        setErrorMessage(null);
+        setSuccessMessage(null);
+        setReplacingLeaseDoc(docToReplace);
+        setIsEditingLease(false);
+        setEditedLeaseContent('');
+        setGeneratedLease('');
+        setLeaseStatus('Draft');
+      },
+    });
   };
 
   const cancelRegenerateLease = () => {
