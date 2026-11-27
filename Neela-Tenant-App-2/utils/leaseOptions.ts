@@ -72,6 +72,10 @@ export type LeaseOptions = {
     otherAmount: string;
     total: string;
   };
+  /** Tenant-only money terms — do not change the public listing. */
+  monthlyRent: string;
+  securityDepositAmount: string;
+  specialTermsNote: string;
 };
 
 export const defaultLeaseOptions = (): LeaseOptions => ({
@@ -146,6 +150,9 @@ export const defaultLeaseOptions = (): LeaseOptions => ({
     otherAmount: '',
     total: '',
   },
+  monthlyRent: '',
+  securityDepositAmount: '',
+  specialTermsNote: '',
 });
 
 export function mergeLeaseOptions(raw?: Record<string, unknown> | null): LeaseOptions {
