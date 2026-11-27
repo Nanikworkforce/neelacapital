@@ -13,6 +13,7 @@ import {
   sortPropertiesForPortfolioDisplay,
 } from '../utils/propertyGrouping';
 import { assetUrl } from '../utils/basePath';
+import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
 
 const QUICK_LOCATIONS = ['Downtown Houston', 'Houston Airport', 'Galleria', 'University of Houston'];
 
@@ -70,6 +71,19 @@ const ListingCard: React.FC<{
         <div className="flex items-center gap-2"><BedDouble className="w-5 h-5 text-indigo-500"/> <span>{listing.beds} Beds</span></div>
         <div className="flex items-center gap-2"><Bath className="w-5 h-5 text-indigo-500"/> <span>{listing.baths} Baths</span></div>
         <div className="flex items-center gap-2"><Maximize className="w-5 h-5 text-indigo-500"/> <span>{listing.sqft} sqft</span></div>
+      </div>
+
+      <div className="mb-4 text-sm text-slate-700 space-y-1">
+        {utilitiesMode(listing) === 'optional' && (
+          <p>
+            <span className="font-semibold">{formatUsd(listing.price)}/mo</span> without utilities ·{' '}
+            <span className="font-semibold">{formatUsd(Number(listing.priceWithUtilities))}/mo</span> with utilities
+          </p>
+        )}
+        {utilitiesMode(listing) === 'included' && (
+          <p className="text-emerald-700 font-semibold">All bills included</p>
+        )}
+        <p>Security deposit: <span className="font-semibold">{formatUsd(standardDeposit(listing))}</span></p>
       </div>
 
       <div className="flex items-center justify-between mb-4 text-sm">
@@ -506,6 +520,12 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 <p className="text-sm text-slate-600 mt-1 capitalize">
                   {detailsListing.furnishingType || (detailsListing.furnishingsBreakdown?.length ? 'Furnished' : 'Unfurnished')}
                 </p>
+                <p className="text-sm text-slate-700 mt-1">
+                  Rent {formatUsd(detailsListing.price)}/mo
+                  {utilitiesMode(detailsListing) === 'optional' && ` (${formatUsd(Number(detailsListing.priceWithUtilities))}/mo with utilities)`}
+                  {utilitiesMode(detailsListing) === 'included' && ' (all bills included)'}
+                </p>
+                <p className="text-sm text-slate-700">Security deposit {formatUsd(standardDeposit(detailsListing))}</p>
               </div>
             </div>
             {detailsListing.furnishingsBreakdown && detailsListing.furnishingsBreakdown.length > 0 && (

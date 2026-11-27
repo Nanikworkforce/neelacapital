@@ -612,12 +612,13 @@ class PropertySerializer(serializers.ModelSerializer):
     guest_listing_description = serializers.SerializerMethodField()
     guest_listing_area = serializers.SerializerMethodField()
     guest_listing_location = serializers.SerializerMethodField()
-    
+    standard_deposit = serializers.SerializerMethodField()
+
     class Meta:
         model = Property
         fields = '__all__'
         read_only_fields = (
-            'display_image', 'effective_nightly_rate', 'effective_max_guests',
+            'display_image', 'standard_deposit', 'effective_nightly_rate', 'effective_max_guests',
             'effective_cleaning_fee', 'effective_check_in_time', 'effective_check_out_time',
             'guest_listing_title', 'guest_listing_description', 'guest_listing_area',
             'guest_listing_location',
@@ -631,6 +632,9 @@ class PropertySerializer(serializers.ModelSerializer):
                 return request.build_absolute_uri(obj.image.url)
             return obj.image.url
         return obj.image_url
+
+    def get_standard_deposit(self, obj):
+        return float(obj.standard_deposit()) if obj.price is not None else None
 
     def get_effective_nightly_rate(self, obj):
         return float(obj.get_short_stay_nightly_rate())

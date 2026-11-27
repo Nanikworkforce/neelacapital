@@ -37,6 +37,7 @@ const SettingsView: React.FC<{ mode?: 'admin' | 'manager' }> = ({ mode = 'admin'
     area: '',
     units: 1,
     price: undefined as number | undefined,
+    price_with_utilities: undefined as number | undefined,
     bedrooms: 2,
     bathrooms: 2,
     square_footage: 1000,
@@ -59,6 +60,7 @@ const SettingsView: React.FC<{ mode?: 'admin' | 'manager' }> = ({ mode = 'admin'
     area: '',
     units: 1,
     price: undefined as number | undefined,
+    price_with_utilities: undefined as number | undefined,
     bedrooms: 2,
     bathrooms: 2,
     square_footage: 1000,
@@ -186,6 +188,7 @@ ________________________ Tenant`);
         area: addFormData.area.trim() || undefined,
         units: addFormData.units,
         price: addFormData.price,
+        priceWithUtilities: addFormData.price_with_utilities ?? null,
         bedrooms: addFormData.bedrooms,
         bathrooms: addFormData.bathrooms,
         square_footage: addFormData.square_footage,
@@ -198,7 +201,7 @@ ________________________ Tenant`);
       }, addImageFile);
       setProperties([...properties, newProperty]);
       setIsAddModalOpen(false);
-      setAddFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
+      setAddFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, price_with_utilities: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
       setAddImageFile(null);
       setAddImagePreview(null);
     } catch (err) {
@@ -210,7 +213,7 @@ ________________________ Tenant`);
 
   const handleAddCancel = () => {
     setIsAddModalOpen(false);
-    setAddFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
+    setAddFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, price_with_utilities: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
     setAddImageFile(null);
     setAddImagePreview(null);
     setError(null);
@@ -273,6 +276,7 @@ ________________________ Tenant`);
       area: property.area || '',
       units: property.units,
       price: property.price,
+      price_with_utilities: property.priceWithUtilities ?? undefined,
       bedrooms: property.bedrooms || 2,
       bathrooms: property.bathrooms || 2,
       square_footage: property.square_footage || 1000,
@@ -310,6 +314,7 @@ ________________________ Tenant`);
         area: editFormData.area.trim() || undefined,
         units: editFormData.units,
         price: editFormData.price,
+        priceWithUtilities: editFormData.price_with_utilities ?? null,
         bedrooms: editFormData.bedrooms,
         bathrooms: editFormData.bathrooms,
         square_footage: editFormData.square_footage,
@@ -335,7 +340,7 @@ ________________________ Tenant`);
   const handleEditCancel = () => {
     setIsEditModalOpen(false);
     setEditingProperty(null);
-    setEditFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
+    setEditFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, price_with_utilities: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
     setImageFile(null);
     setImagePreview(null);
   };
@@ -870,6 +875,18 @@ ________________________ Tenant`);
                     placeholder="0.00"
                   />
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Rent with utilities ($) (Optional)</label>
+                  <input
+                    type="number"
+                    value={editFormData.price_with_utilities || ''}
+                    onChange={(e) => setEditFormData({...editFormData, price_with_utilities: e.target.value ? parseFloat(e.target.value) : undefined})}
+                    className="w-full p-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-900"
+                    min="0"
+                    step="0.01"
+                    placeholder="Same as price = all bills included"
+                  />
+                </div>
               </div>
               
               <div className="grid grid-cols-3 gap-4">
@@ -1125,6 +1142,18 @@ ________________________ Tenant`);
                     min="0"
                     step="0.01"
                     placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Rent with utilities ($) (Optional)</label>
+                  <input
+                    type="number"
+                    value={addFormData.price_with_utilities || ''}
+                    onChange={(e) => setAddFormData({...addFormData, price_with_utilities: e.target.value ? parseFloat(e.target.value) : undefined})}
+                    className="w-full p-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-900"
+                    min="0"
+                    step="0.01"
+                    placeholder="Same as price = all bills included"
                   />
                 </div>
               </div>

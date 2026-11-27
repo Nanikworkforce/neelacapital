@@ -273,6 +273,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   }, [currentTenant?.id, tenantId, view]);
   
   const residentBalance = currentTenant ? parseFloat(currentTenant.balance.toString()) : 0;
+  const unpaidDeposit = hasPaidDeposit ? 0 : Math.min(depositAmount, Math.max(0, residentBalance));
+  const balanceBreakdown = [
+    { label: 'Rent', amount: Math.max(0, residentBalance - unpaidDeposit) },
+    ...(unpaidDeposit > 0 ? [{ label: 'Security deposit (refundable)', amount: unpaidDeposit }] : []),
+  ];
+  const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const today = new Date();
   const nextDueDate = new Date(today.getFullYear(), today.getMonth() + 1, 1);
@@ -1182,7 +1188,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                          </div>
                         </div>
                         <p className="text-3xl sm:text-4xl font-bold text-gray-900 mb-1 sm:mb-2">${residentBalance}.00</p>
-                        <p className="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6">Includes rent & utilities</p>
+                        <div className="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6 space-y-0.5">
+                          {balanceBreakdown.map((row) => (
+                            <div key={row.label} className="flex justify-between gap-2">
+                              <span>{row.label}</span>
+                              <span className="font-medium text-gray-700">{fmtUsd(row.amount)}</span>
+                            </div>
+                          ))}
+                        </div>
                         <button 
                           onClick={openRentPayment} 
                           disabled={residentBalance === 0}
@@ -1413,14 +1426,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <p className="text-blue-200 text-xs sm:text-sm font-medium mb-1 sm:mb-2">Total Balance</p>
                             <p className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-6 sm:mb-8">${residentBalance}.00</p>
                             <div className="space-y-3 sm:space-y-4">
-                              <div className="flex justify-between text-xs sm:text-sm border-b border-blue-500/30 pb-2 sm:pb-3">
-                                <span>Rent ({formatDateMMDDYYYY(nextDueDate)})</span>
-                                <span>$1,800.00</span>
-                              </div>
-                              <div className="flex justify-between text-xs sm:text-sm border-b border-blue-500/30 pb-2 sm:pb-3">
-                                <span>Utility: Water</span>
-                                <span>$50.00</span>
-                              </div>
+                              {balanceBreakdown.map((row) => (
+                                <div key={row.label} className="flex justify-between text-xs sm:text-sm border-b border-blue-500/30 pb-2 sm:pb-3">
+                                  <span>{row.label === 'Rent' ? `Rent (${formatDateMMDDYYYY(nextDueDate)})` : row.label}</span>
+                                  <span>{fmtUsd(row.amount)}</span>
+                                </div>
+                              ))}
                             </div>
                             <button 
                               onClick={openRentPayment} 
