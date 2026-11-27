@@ -828,7 +828,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                             <span className="font-semibold">{formatUsd(pricing.rent)}</span>
                           </div>
                           <div className="flex justify-between py-1">
-                            <span>Security deposit (refundable)</span>
+                            <span>Deposit (refundable)</span>
                             <span className="font-semibold">{formatUsd(pricing.deposit)}</span>
                           </div>
                           <p className="text-xs text-slate-500 mt-2">After move-in, only the monthly rent is due.</p>

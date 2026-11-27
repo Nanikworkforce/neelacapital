@@ -78,7 +78,7 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
           placeholder={fmt(rentAmount)}
         />
         <YesNo
-          label="Security deposit required?"
+          label="Deposit required?"
           value={o.securityDepositRequired}
           onChange={(v) => set({
             securityDepositRequired: !!v,
@@ -88,7 +88,7 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
         />
         {o.securityDepositRequired && (
           <Text
-            label="Security deposit ($)"
+            label="Deposit ($)"
             value={o.securityDepositAmount}
             onChange={(v) => set({
               securityDepositAmount: v,
@@ -109,10 +109,10 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
             className={`${inputCls} min-h-[4.5rem]`}
             value={o.specialTermsNote}
             onChange={(e) => set({ specialTermsNote: e.target.value })}
-            placeholder="e.g. $750 due 15 Dec is prorated rent for 15–31 Dec only, not a refundable security deposit. Full rent $1,500 begins 1 Jan."
+            placeholder="e.g. $750 due 15 Dec is prorated rent for 15–31 Dec only, not a refundable deposit. Full rent $1,500 begins 1 Jan."
           />
           <p className="mt-1 text-[11px] text-slate-500">
-            Use this for verbal deals: custom rent, mid-month move-in, or no security deposit. Save before generating the lease.
+            Use this for verbal deals: custom rent, mid-month move-in, or no deposit. Save before generating the lease.
           </p>
         </div>
       </Section>

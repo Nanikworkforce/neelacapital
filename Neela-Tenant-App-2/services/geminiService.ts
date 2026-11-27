@@ -111,7 +111,7 @@ export const generateLeaseAgreement = async (tenant: Tenant, templateType: strin
     Deposit: $${tenant.deposit}
     
     Requirements:
-    - Include standard Texas clauses for late fees, maintenance, right of entry, and security deposit.
+    - Include standard Texas clauses for late fees, maintenance, right of entry, and deposit.
     - If "Month-to-Month", ensure 30-day notice clauses are prominent.
     - If "Student Housing", include quiet hours and guarantor clauses.
     - Format as clean, structured Markdown with clear section headers.
