@@ -280,6 +280,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       'Maintenance Charge': 'Late Fee',
       'Waive Fee (Credit)': 'Rent',
       'Security Deposit Return': 'Deposit',
+      'Deposit Return': 'Deposit',
     };
     const count = pendingAdjustments.length;
     setIsApplyingAdjustments(true);
@@ -954,7 +955,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                          <option>Late Fee (Charge)</option>
                          <option>Maintenance Charge</option>
                          <option>Waive Fee (Credit)</option>
-                         <option>Security Deposit Return</option>
+                         <option>Deposit Return</option>
                       </select>
                    </div>
                    <div>

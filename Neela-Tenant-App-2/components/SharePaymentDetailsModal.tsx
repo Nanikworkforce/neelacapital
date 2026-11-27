@@ -77,7 +77,7 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
     ? ([
         ['Property', draft.property, true],
         ['Monthly rent', money(draft.rent), true],
-        ['Security deposit', money(draft.deposit), true],
+        ['Deposit', money(draft.deposit), true],
         ['Lease start', draft.lease_start, false],
         ['Rent due', draft.rent_due, false],
         ['Pay to', draft.pay_to, false],
@@ -113,7 +113,7 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
                   <Field label="Tenant name" value={draft.tenant_name} onChange={set('tenant_name')} />
                   <Field label="Property" value={draft.property} onChange={set('property')} />
                   <Field label="Monthly rent" prefix="$" value={draft.rent} onChange={set('rent')} />
-                  <Field label="Security deposit" prefix="$" value={draft.deposit} onChange={set('deposit')} />
+                  <Field label="Deposit" prefix="$" value={draft.deposit} onChange={set('deposit')} />
                   <Field label="Lease start" value={draft.lease_start} onChange={set('lease_start')} />
                   <Field label="Rent due" value={draft.rent_due} onChange={set('rent_due')} />
                   <Field label="Pay to" value={draft.pay_to} onChange={set('pay_to')} />

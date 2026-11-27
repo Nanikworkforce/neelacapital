@@ -65,7 +65,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const amountDue = typeof fixedAmount === 'number' && fixedAmount > 0 ? fixedAmount : residentBalance;
   const resolvedType = paymentType || 'Rent';
-  const amountHeading = paymentLabel || (resolvedType === 'Deposit' ? 'Security Deposit Due' : 'Total Amount Due');
+  const amountHeading = paymentLabel || (resolvedType === 'Deposit' ? 'Deposit Due' : 'Total Amount Due');
 
   const resetForm = () => {
     setProofFiles([]);
@@ -105,7 +105,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                  <p className="text-sm text-slate-600">{amountHeading}</p>
                  <p className="text-4xl font-bold text-slate-800 mt-1">${amountDue}.00</p>
                  {resolvedType === 'Deposit' && (
-                   <span className="inline-block mt-2 px-2 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded">Security Deposit</span>
+                   <span className="inline-block mt-2 px-2 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded">Deposit</span>
                  )}
                  {resolvedType !== 'Deposit' && daysUntilDue < 0 && <span className="inline-block mt-2 px-2 py-1 bg-rose-100 text-rose-700 text-xs font-bold rounded">Includes Late Fees</span>}
                </div>

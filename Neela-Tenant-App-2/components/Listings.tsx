@@ -83,7 +83,7 @@ const ListingCard: React.FC<{
         {utilitiesMode(listing) === 'included' && (
           <p className="text-emerald-700 font-semibold">All bills included</p>
         )}
-        <p>Security deposit: <span className="font-semibold">{formatUsd(standardDeposit(listing))}</span></p>
+        <p>Deposit: <span className="font-semibold">{formatUsd(standardDeposit(listing))}</span></p>
       </div>
 
       <div className="flex items-center justify-between mb-4 text-sm">
@@ -525,7 +525,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                   {utilitiesMode(detailsListing) === 'optional' && ` (${formatUsd(Number(detailsListing.priceWithUtilities))}/mo with utilities)`}
                   {utilitiesMode(detailsListing) === 'included' && ' (all bills included)'}
                 </p>
-                <p className="text-sm text-slate-700">Security deposit {formatUsd(standardDeposit(detailsListing))}</p>
+                <p className="text-sm text-slate-700">Deposit {formatUsd(standardDeposit(detailsListing))}</p>
               </div>
             </div>
             {detailsListing.furnishingsBreakdown && detailsListing.furnishingsBreakdown.length > 0 && (

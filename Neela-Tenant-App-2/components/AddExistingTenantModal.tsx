@@ -148,7 +148,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
     if (parseFloat(f.deposit) > 0) {
       payments.push({
         type: 'Deposit',
-        label: 'Security Deposit',
+        label: 'Deposit',
         month: f.leaseStart || '',
         amount: f.deposit,
         paid: depositPaid,
@@ -265,7 +265,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                     <Field label="Lease start"><input type="date" className={inputCls} value={f.leaseStart} onChange={e => set('leaseStart', e.target.value)} /></Field>
                     <Field label="Lease end"><input type="date" className={inputCls} value={f.leaseEnd} onChange={e => set('leaseEnd', e.target.value)} /></Field>
                     <Field label="Monthly rent ($)" required><input type="number" min="0" step="0.01" className={inputCls} value={f.rentAmount} onChange={e => set('rentAmount', e.target.value)} /></Field>
-                    <Field label="Security deposit ($)"><input type="number" min="0" step="0.01" className={inputCls} value={f.deposit} onChange={e => set('deposit', e.target.value)} /></Field>
+                    <Field label="Deposit ($)"><input type="number" min="0" step="0.01" className={inputCls} value={f.deposit} onChange={e => set('deposit', e.target.value)} /></Field>
                   </div>
                 </Section>
 
@@ -274,7 +274,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                     <div className="flex flex-wrap items-center gap-3 p-3 mb-3 rounded-lg border border-slate-200 bg-slate-50">
                       <label className="flex items-center gap-2 text-sm font-medium text-slate-700 min-w-[150px]">
                         <input type="checkbox" className="w-4 h-4 accent-emerald-600" checked={depositPaid} onChange={e => setDepositPaid(e.target.checked)} />
-                        Security deposit
+                        Deposit
                       </label>
                       <span className="text-sm text-slate-600">${(parseFloat(f.deposit) || 0).toFixed(2)}</span>
                       {depositPaid && (

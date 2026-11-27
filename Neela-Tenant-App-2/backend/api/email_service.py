@@ -1749,7 +1749,7 @@ def _send_lease_payment_details_to_tenant(tenant_id, overrides=None):
     rows = [
         ('Property', d['property'], True),
         ('Monthly rent', _money_text(d['rent']), True),
-        ('Security deposit', _money_text(d['deposit']), True),
+        ('Deposit', _money_text(d['deposit']), True),
         ('Lease start', d['lease_start'], False),
         ('Rent due', d['rent_due'], False),
         ('Pay to', d['pay_to'], False),
@@ -1834,7 +1834,7 @@ Shared by: {who}
 Tenant: {tenant.name} ({tenant.email or 'no email'})
 Property: {tenant.property_unit}
 Monthly rent: ${rent:,.2f}
-Security deposit: ${deposit:,.2f}
+Deposit: ${deposit:,.2f}
 
 The tenant received an email with rent amount, deposit, due date, and how to pay.
 Please follow up if first payment or deposit is still outstanding.

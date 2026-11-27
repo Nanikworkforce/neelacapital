@@ -276,7 +276,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const unpaidDeposit = hasPaidDeposit ? 0 : Math.min(depositAmount, Math.max(0, residentBalance));
   const balanceBreakdown = [
     { label: 'Rent', amount: Math.max(0, residentBalance - unpaidDeposit) },
-    ...(unpaidDeposit > 0 ? [{ label: 'Security deposit (refundable)', amount: unpaidDeposit }] : []),
+    ...(unpaidDeposit > 0 ? [{ label: 'Deposit (refundable)', amount: unpaidDeposit }] : []),
   ];
   const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -967,7 +967,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                 onSubmitPaymentWithProof={handlePaymentProofSubmit}
                 paymentType={paymentModalMode === 'deposit' ? 'Deposit' : 'Rent'}
                 fixedAmount={paymentModalMode === 'deposit' ? depositAmount : undefined}
-                paymentLabel={paymentModalMode === 'deposit' ? 'Security Deposit Due' : undefined}
+                paymentLabel={paymentModalMode === 'deposit' ? 'Deposit Due' : undefined}
               />
             )}
             
@@ -1123,12 +1123,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0 text-indigo-600" />
                           <div className="min-w-0 flex-1">
                             <p className="font-bold text-base sm:text-lg">
-                              {hasPendingDeposit ? 'Security deposit proof under review' : 'Security deposit required'}
+                              {hasPendingDeposit ? 'Deposit proof under review' : 'Deposit required'}
                             </p>
                             <p className="text-xs sm:text-sm opacity-90 mt-1">
                               {hasPendingDeposit
                                 ? `We received your proof for $${depositAmount.toLocaleString()}. An admin will confirm once verified — the lease does not treat this as paid until then.`
-                                : `Your lease lists a security deposit of $${depositAmount.toLocaleString()}. It is not marked paid until you submit proof and an admin confirms it.`}
+                                : `Your lease lists a deposit of $${depositAmount.toLocaleString()}. It is not marked paid until you submit proof and an admin confirms it.`}
                             </p>
                           </div>
                         </div>

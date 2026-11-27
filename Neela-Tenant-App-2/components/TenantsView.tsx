@@ -486,8 +486,8 @@ The lease term begins on {{lease_start_date}} and ends on {{lease_end_date}}.
 3. RENT
 Tenant agrees to pay Landlord monthly rent of {{rent_amount}} per month, due on the first day of each month.
 
-4. SECURITY DEPOSIT
-Tenant shall pay a security deposit of {{deposit_amount}} prior to move-in (or as otherwise agreed). The deposit will be held by Landlord as security for the performance of Tenant's obligations under this Lease and is not treated as paid until Landlord confirms receipt.
+4. DEPOSIT
+Tenant shall pay a deposit of {{deposit_amount}} prior to move-in (or as otherwise agreed). The deposit will be held by Landlord as security for the performance of Tenant's obligations under this Lease and is not treated as paid until Landlord confirms receipt.
 
 5. TENANT INFORMATION
 Tenant Name: {{tenant_name}}
@@ -1931,7 +1931,7 @@ Landlord                            Tenant
                                    </div>
                                  )}
                                  <div>
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Security deposit required?</label>
+                                   <label className="block text-xs font-medium text-slate-600 mb-1">Deposit required?</label>
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"
                                      value={leaseOptions.securityDepositRequired ? 'yes' : 'no'}
                                      onChange={(e) => setLeaseOptions({ ...leaseOptions, securityDepositRequired: e.target.value === 'yes' })}>
