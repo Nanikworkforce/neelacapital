@@ -38,6 +38,13 @@ def _last_day_of_month(d):
     return next_first - timedelta(days=1)
 
 
+MTM_TERM_NOTE_RE = re.compile(
+    r'The tenancy established under this agreement is strictly month-to-month\..*?'
+    r'do not establish a 12-month tenancy\.',
+    re.DOTALL,
+)
+
+
 def _add_months(start, months: int):
     year = start.year + (start.month - 1 + months) // 12
     month = (start.month - 1 + months) % 12 + 1
@@ -514,6 +521,14 @@ def build_lease_replacements(tenant: Tenant) -> dict:
 
     term_type = (opts.get('termType') or 'month_to_month').strip().lower()
     is_mtm = term_type in ('month_to_month', 'month-to-month', 'mtm')
+    is_twelve_month = term_type == 'twelve_month'
+    if is_twelve_month:
+        lease_end = _add_months(lease_start, 12)
+        replacements['{{lease_end_date}}'] = lease_end.strftime('%m/%d/%Y')
+        replacements['{{lease_end}}'] = lease_end.strftime('%m/%d/%Y')
+        if tenant.pk and tenant.lease_end != lease_end:
+            tenant.lease_end = lease_end
+            tenant.save(update_fields=['lease_end'])
     early_allowed = opts.get('earlyMoveInAllowed')
     if early_allowed is None:
         early_allowed = bool(application_data.get('earlyMoveInRequested'))
@@ -611,6 +626,13 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         '{{payment_other}}': _val_or_blank(opts.get('paymentOther')),
         '{{term_month_to_month}}': _chk(is_mtm),
         '{{term_standard}}': _chk(not is_mtm),
+        '{{term_twelve_month}}': _chk(is_twelve_month),
+        '{{term_note_text}}': (
+            f"The Landlord has approved a 12-month fixed-term lease for this tenancy. This Agreement "
+            f"begins on {replacements['{{lease_start_date}}']} and ends on {replacements['{{lease_end_date}}']}, "
+            f"as set out in Section 6 (Standard lease). The Landlord's signature on this Agreement "
+            f"confirms this written approval."
+        ) if is_twelve_month else '',
         '{{notice_days}}': str(opts.get('noticeDays') or '30'),
         '{{early_move_in_yes}}': _chk(bool(early_allowed)),
         '{{early_move_in_no}}': _chk(not early_allowed),
@@ -697,6 +719,10 @@ def fill_lease_template(template_content: str, tenant: Tenant) -> str:
     """
     replacements = build_lease_replacements(tenant)
     filled_content = template_content
+    if replacements.get('{{term_note_text}}'):
+        filled_content = MTM_TERM_NOTE_RE.sub(
+            lambda _m: replacements['{{term_note_text}}'], filled_content
+        )
     for placeholder, value in replacements.items():
         filled_content = filled_content.replace(placeholder, str(value))
 
