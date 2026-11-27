@@ -714,6 +714,11 @@ Landlord                            Tenant
     if (typeof app.agreesNoSmoking === 'boolean') {
       merged.smokingAllowed = !app.agreesNoSmoking;
     }
+    const savedOpts = (app.leaseOptions || {}) as Record<string, unknown>;
+    if (app.rentIncludesUtilities === true && savedOpts.landlordPaysUtilities === undefined) {
+      merged.landlordPaysUtilities = true;
+      merged.utilitiesList = merged.utilitiesList || 'Water, electricity, Wi-Fi';
+    }
     setLeaseOptions(merged);
     
     // Reset local state — status comes from the lease document, not tenant.leaseStatus

@@ -7,8 +7,18 @@ import { folderImageForProperty } from '../utils/listingImages';
 import { assetUrl } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatPropertyUnitLabel } from '../utils/propertyLabel';
+import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
 
 const MAX_UPLOAD_FILES = 5;
+
+function applicationPricing(listing: Listing | null, wantsUtilities?: boolean) {
+  const base = listing?.price && listing.price > 0 ? listing.price : 1000;
+  const mode = listing ? utilitiesMode(listing) : 'none';
+  const withUtilities = mode === 'included' || (mode === 'optional' && !!wantsUtilities);
+  const rent = mode === 'optional' && wantsUtilities ? Number(listing!.priceWithUtilities) : base;
+  const deposit = listing ? standardDeposit({ ...listing, price: base }) : Math.round(base * 50) / 100;
+  return { rent, deposit, withUtilities, mode };
+}
 
 const FileListInput: React.FC<{
   files: File[];
@@ -103,6 +113,7 @@ export const useApplication = (): UseApplicationReturn => {
       propertyAddress: '',
       bedroomsDesired: [],
       bathroomsDesired: [],
+      withUtilities: false,
       
       // Personal Information
       firstName: '',
@@ -282,6 +293,8 @@ export const useApplication = (): UseApplicationReturn => {
       title: property.name,
       address: `${property.address}, ${property.city}, ${property.state}`,
       price: property.price || 0,
+      priceWithUtilities: property.priceWithUtilities ?? undefined,
+      deposit: property.standardDeposit,
       beds: property.bedrooms || 2,
       baths: property.bathrooms || 2,
       sqft: property.square_footage || 1000,
@@ -319,6 +332,7 @@ export const useApplication = (): UseApplicationReturn => {
       propertyAddress: listing.address || listing.title,
       bedroomsDesired: [beds],
       bathroomsDesired: [baths],
+      withUtilities: false,
     }));
   };
 
@@ -433,9 +447,10 @@ export const useApplication = (): UseApplicationReturn => {
     
     try {
       // Prepare tenant data
-      const rentAmount = selectedListing?.price && selectedListing.price > 0 
-        ? selectedListing.price 
-        : 1000;
+      const { rent: rentAmount, deposit: depositAmount, withUtilities } = applicationPricing(
+        selectedListing,
+        formData.withUtilities,
+      );
       
       // Clear label for staff: "6707 Sherman St — Unit 1" (not bare "Unit 1")
       const propertyUnit = formatPropertyUnitLabel(
@@ -450,13 +465,14 @@ export const useApplication = (): UseApplicationReturn => {
         status: TenantStatus.APPLICANT,
         propertyUnit: propertyUnit,
         rentAmount: rentAmount,
-        deposit: rentAmount,
+        deposit: depositAmount,
         balance: 0,
         applicationData: {
           submissionDate: new Date().toISOString(),
           
           // Property Preferences
           propertyId: selectedListing?.id || null,
+          rentIncludesUtilities: withUtilities,
           propertyAddress: formData.propertyAddress,
           bedroomsDesired: formData.bedroomsDesired,
           bathroomsDesired: formData.bathroomsDesired,
@@ -775,6 +791,51 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       placeholder="Property address"
                     />
                   </div>
+
+                  {selectedListing && (() => {
+                    const pricing = applicationPricing(selectedListing, formData.withUtilities);
+                    return (
+                      <div className="space-y-3">
+                        {pricing.mode === 'optional' && (
+                          <div>
+                            <label className="block text-sm font-bold text-slate-700 mb-2">Rent option</label>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {[
+                                { value: false, label: 'Without utilities', amount: selectedListing.price },
+                                { value: true, label: 'With utilities (water, electric, Wi-Fi)', amount: Number(selectedListing.priceWithUtilities) },
+                              ].map((opt) => (
+                                <button
+                                  key={String(opt.value)}
+                                  type="button"
+                                  onClick={() => setFormData({ ...formData, withUtilities: opt.value })}
+                                  className={`text-left p-4 rounded-xl border-2 transition-all ${
+                                    !!formData.withUtilities === opt.value
+                                      ? 'border-indigo-500 bg-indigo-50'
+                                      : 'border-slate-200 bg-white hover:border-indigo-300'
+                                  }`}
+                                >
+                                  <span className="block text-sm font-semibold text-slate-800">{opt.label}</span>
+                                  <span className="block text-lg font-bold text-indigo-600">{formatUsd(opt.amount)}/mo</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <div className="rounded-xl border-2 border-slate-200 bg-white p-4 text-sm text-slate-700">
+                          <p className="font-bold text-slate-800 mb-2">Due at move-in</p>
+                          <div className="flex justify-between py-1">
+                            <span>First month's rent{pricing.withUtilities ? ' (utilities included)' : ''}</span>
+                            <span className="font-semibold">{formatUsd(pricing.rent)}</span>
+                          </div>
+                          <div className="flex justify-between py-1">
+                            <span>Security deposit (refundable)</span>
+                            <span className="font-semibold">{formatUsd(pricing.deposit)}</span>
+                          </div>
+                          <p className="text-xs text-slate-500 mt-2">After move-in, only the monthly rent is due.</p>
+                        </div>
+                      </div>
+                    );
+                  })()}
                   
                   <div>
                     <label className="block text-sm font-bold text-slate-700 mb-3">

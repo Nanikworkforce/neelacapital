@@ -243,6 +243,8 @@ export interface Listing {
   title: string;
   address: string;
   price: number;
+  priceWithUtilities?: number;
+  deposit?: number;
   beds: number;
   baths: number;
   sqft: number;
@@ -267,6 +269,8 @@ export interface Property {
   state: string;
   units: number;
   price?: number;
+  priceWithUtilities?: number | null;
+  standardDeposit?: number;
   image?: string;
   status?: PropertyStatus;
   furnishingType?: string;
@@ -507,7 +511,8 @@ export interface ApplicationForm {
   propertyAddress: string;
   bedroomsDesired: number[];
   bathroomsDesired: number[];
-  
+  withUtilities?: boolean;
+
   // Personal Information
   firstName: string;
   lastName: string;

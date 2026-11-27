@@ -553,7 +553,10 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     if late_daily is None:
         late_daily = True
     nsf_max = bool(opts.get('nsfUseMaxStatutory'))
-    landlord_utils = bool(opts.get('landlordPaysUtilities'))
+    landlord_utils = opts.get('landlordPaysUtilities')
+    if landlord_utils is None:
+        landlord_utils = bool(application_data.get('rentIncludesUtilities'))
+    landlord_utils = bool(landlord_utils)
     inspection_req = bool(opts.get('moveInInspectionRequired'))
 
     util_inc = opts.get('utilitiesIncluded') if isinstance(opts.get('utilitiesIncluded'), dict) else {}
