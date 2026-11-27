@@ -1614,10 +1614,13 @@ export const api = {
     }
   },
 
-  generateLease: async (tenantId: string, templateId?: string, customContent?: string, fillValues?: string[], isNotice?: boolean, signLandlord?: boolean): Promise<any> => {
+  generateLease: async (tenantId: string, templateId?: string, customContent?: string, fillValues?: string[], isNotice?: boolean, signLandlord?: boolean, replaceDocumentId?: string): Promise<any> => {
     const body: any = {
       tenant_id: tenantId,
     };
+    if (replaceDocumentId) {
+      body.replace_document_id = replaceDocumentId;
+    }
     if (isNotice) {
       body.is_notice = true;
     }
