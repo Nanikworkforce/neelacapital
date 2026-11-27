@@ -190,9 +190,26 @@ class TenantSerializer(serializers.ModelSerializer):
     def validate(self, data):
         """Validate file uploads and application data"""
         # Validate file uploads
-        photo_id_uploads = data.get('photo_id_files_upload', [])
-        income_verification_uploads = data.get('income_verification_files_upload', [])
-        background_check_uploads = data.get('background_check_files_upload', [])
+        photo_id_uploads = data.get('photo_id_files_upload', []) or []
+        income_verification_uploads = data.get('income_verification_files_upload', []) or []
+        background_check_uploads = data.get('background_check_files_upload', []) or []
+
+        # Public applications must include screening documents.
+        status = data.get('status') or getattr(self.instance, 'status', 'Applicant')
+        if self.instance is None and status == 'Applicant':
+            if len(photo_id_uploads) < 1:
+                raise serializers.ValidationError({
+                    'photo_id_files_upload': (
+                        'Please upload a valid government-issued photo ID '
+                        '(for yourself and all adult occupants).'
+                    )
+                })
+            if len(income_verification_uploads) < 2:
+                raise serializers.ValidationError({
+                    'income_verification_files_upload': (
+                        'Please upload 2 most recent pay stubs or 2 months of bank statements.'
+                    )
+                })
         
         # Validate file sizes (max 10MB per file)
         max_size = 10 * 1024 * 1024  # 10MB in bytes
