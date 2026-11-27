@@ -1040,9 +1040,8 @@ Landlord                            Tenant
       onConfirm: async () => {
         try {
           await api.deleteTenant(tenant.id);
-          setTenants(tenants.filter(t => t.id !== tenant.id));
           if (onTenantsChange) {
-            onTenantsChange();
+            await onTenantsChange();
           }
           setSuccessMessage(`${tenant.name} deleted successfully`);
           setTimeout(() => setSuccessMessage(null), 3000);
@@ -2706,12 +2705,34 @@ Landlord                            Tenant
                              : 'N/A'}
                         </td>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-right">
+                          <div className="flex items-center justify-end gap-1 sm:gap-2">
                            <button 
                              onClick={() => openApplicationReview(t)}
                              className="px-2 sm:px-3 py-1 sm:py-1.5 bg-white border border-indigo-200 text-indigo-600 rounded-lg hover:bg-indigo-50 hover:border-indigo-300 text-xs font-bold transition-all whitespace-nowrap"
                            >
                               Review
                            </button>
+                           {!isManagerMode && (
+                             <>
+                               <button
+                                 onClick={() => openEditResidentModal(t)}
+                                 className="p-1.5 sm:p-2 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
+                                 title="Edit"
+                                 aria-label="Edit applicant"
+                               >
+                                 <Edit className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                               </button>
+                               <button
+                                 onClick={() => handleDeleteResident(t)}
+                                 className="p-1.5 sm:p-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                                 title="Delete"
+                                 aria-label="Delete applicant"
+                               >
+                                 <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                               </button>
+                             </>
+                           )}
+                          </div>
                         </td>
                       </>
                     )}
