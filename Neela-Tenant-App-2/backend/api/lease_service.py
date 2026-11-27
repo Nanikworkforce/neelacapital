@@ -1130,7 +1130,7 @@ The lease term begins on {{lease_start_date}} and ends on {{lease_end_date}}.
 3. RENT
 Tenant agrees to pay Landlord monthly rent of {{rent_amount}} per month, due on the first day of each month.
 
-4. SECURITY DEPOSIT
+4. DEPOSIT
 Tenant shall pay a deposit of {{deposit_amount}} prior to move-in (or as otherwise agreed). The deposit will be held by Landlord as security for the performance of Tenant's obligations under this Lease and is not treated as paid until Landlord confirms receipt.
 
 5. TENANT INFORMATION
