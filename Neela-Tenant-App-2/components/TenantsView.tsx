@@ -1187,7 +1187,9 @@ Landlord                            Tenant
                           ? 'Awaiting Landlord Signature'
                           : leaseStatus === 'Sent'
                             ? 'Lease Sent — Waiting on Tenant'
-                            : 'Generate & Send Lease'}
+                            : generatedLeaseDoc && !replacingLeaseDoc
+                              ? 'Lease Ready — Send to Tenant'
+                              : 'Generate & Send Lease'}
                       </button>
                     )}
                         <button 
