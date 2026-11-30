@@ -1,4 +1,4 @@
-# Frontend → Hostinger (clean replace, not stack-on-top).
+﻿# Frontend → Hostinger (clean replace, not stack-on-top).
 # Password NEVER goes in git — only GitHub Secrets.
 #
 # Setup (one time):
@@ -31,28 +31,29 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
-            package-lock.json
-            Neela-Tenant-App-2/package-lock.json
+            website/package-lock.json
+            portal/package-lock.json
 
       - name: Build main website
+        working-directory: website
         run: npm ci && npm run build
         env:
           VITE_API_URL: https://neela-backend-dfmg.onrender.com
 
       - name: Build portal
-        working-directory: Neela-Tenant-App-2
+        working-directory: portal
         run: npm ci && npm run build
         env:
           VITE_API_URL: https://neela-backend-dfmg.onrender.com
 
       - name: Assemble Hostinger dist (main + portal + htaccess)
         run: |
-          rm -rf dist/portal
-          mkdir -p dist/portal
-          cp -R Neela-Tenant-App-2/dist/. dist/portal/
-          cp public/.htaccess dist/.htaccess
-          if [ -f Neela-Tenant-App-2/public/.htaccess ]; then
-            cp Neela-Tenant-App-2/public/.htaccess dist/portal/.htaccess
+          rm -rf website/dist/portal
+          mkdir -p website/dist/portal
+          cp -R portal/dist/. website/dist/portal/
+          cp website/public/.htaccess website/dist/.htaccess
+          if [ -f portal/public/.htaccess ]; then
+            cp portal/public/.htaccess website/dist/portal/.htaccess
           fi
 
       - name: Upload to Hostinger (wipe old site files, then upload fresh)
@@ -61,6 +62,6 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./dist/
+          local-dir: ./website/dist/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
           dangerous-clean-slate: true
