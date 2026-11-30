@@ -1,0 +1,114 @@
+Statement of Work (SOW)
+Project Title: Neela Guest Experience App (Airbnb Digital Concierge)
+Client: Neela Real Estate
+Prepared For:
+Prepared By: [Developer/Agency Name]
+Date: [Insert Date]
+1. Project Overview
+Neela Real Estate aims to enhance the guest experience at its Airbnb properties by creating an interactive iPad-based app/landing page. This tool will provide guests with personalized stay details, local recommendations, house rules, emergency contacts, and checkout instructions.
+2. Objectives
+Build a branded, user-friendly digital concierge for each Airbnb unit.
+Improve guest satisfaction, reduce FAQ inquiries, and streamline check-out processes.
+Provide a backend interface (optional) for staff to manage and update content.
+3. Scope of Work
+3.1 Features & Functionality
+Guest Dashboard (Home Screen)
+Property name and location
+Reservation summary: guest name, length of stay
+Buttons: “Contact Host”, “WiFi Info”, “House Rules”, “Request Assistance”
+House Rules & Property Info
+No smoking, parties, pets
+Quiet hours
+Check-in/check-out times
+Trash disposal guide
+WiFi name & password
+Emergency contacts (host, local services)
+Local Guide Sections
+Dining – 5 nearby restaurant listings with photos, links, delivery info
+Attractions – local parks, trails, malls, entertainment
+Fitness & Wellness – nearby gyms, yoga, spa
+Groceries & Essentials – nearby H-E-B, Walmart, pharmacies, gas
+Transportation – Uber/Lyft, car rentals, public transport
+Things to Do
+Local events, day trips, suggested activities
+Embedded Google Calendar or Event Feed
+Before You Leave Checklist
+Checkout instructions
+Cleaning expectations
+Key return
+Reminder to leave a review
+Staff/Admin Panel (Optional)
+Cleaning/maintenance checklist (locked with passcode)
+Guest issue log/report
+Content management backend (simple CMS)
+
+4. Deliverables
+Deliverable
+Description
+Due Date
+UX/UI Wireframes
+Visual layout of all app sections (Figma or PDF)
+Week 1
+Final Design Mockups
+Fully styled screen designs
+Week 2
+Working App/Website
+Web-app or iOS kiosk version for iPad
+Week 4
+Setup & Configuration
+Upload to iPad, lock to app, set WiFi, test
+Week 5
+Admin Access (Optional)
+CMS for updating listings & info
+Week 5
+User Guide
+1-page instruction sheet for guests & staff
+Week 5
+
+
+5. Timeline
+Phase
+Task
+Duration
+Phase 1
+Discovery & Design
+1 week
+Phase 2
+Development
+1 weeks
+Phase 3
+Testing & Deployment
+1 week
+Phase 4
+Training & Launch
+1 week
+
+Total Duration: 4–5 weeks
+
+6. Responsibilities
+Client (Neela Real Estate)
+Provide property-specific content (WiFi info, rules, checkout steps)
+Provide photos of rooms and nearby attractions (if available)
+Approve designs and content promptly
+Provide iPads for each unit
+Developer/Agency
+Design, develop, and deploy the app
+Conduct QA and guest usability testing
+Provide maintenance for 30 days post-launch
+
+7. Technology Stack
+Web-based app built using [React / Glide / Webflow / Softr]
+Hosted on [Firebase / AWS / Vercel]
+Designed for iPad in Kiosk Mode (using Guided Access or Kiosk Browser)
+9. Acceptance Criteria
+Fully functional guest-facing interface with responsive design on iPad
+At least 3 local sections (Dining, Attractions, Essentials) populated
+App live and operational on at least one device
+Optional CMS allows updates without developer support (if selected)
+10. Add-ons
+Multilingual support (English/Spanish)
+QR Code access for mobile version
+Integration with smart devices (locks, thermostats)
+Collect guest feedback or ratings
+Push notifications or SMS alerts
+
