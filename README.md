@@ -4,9 +4,10 @@ Monorepo for Neela Capital Investments — **one backend** powers the whole prod
 
 ## Layout
 
-- **Root** — main marketing website (`neelacapital.com`)
-- **`Neela-Tenant-App-2/`** — portal frontend (`/portal`, `/admin`, `/manager`)
-- **`Neela-Tenant-App-2/backend/`** — Django API on Render (shared by website + portal)
+- **`website/`** — main marketing website (`neelacapital.com`)
+- **`portal/`** — portal frontend (`/portal`, `/admin`, `/manager`)
+- **`backend/`** — Django API on Render (shared by website + portal)
+- **`guest/`** — guest experience app (optional / separate)
 
 ## Single backend
 
@@ -25,6 +26,6 @@ Used by main site (contact/inquiries, rentals), portal, admin, and manager.
 
 ## Deploy notes
 
-- **Hostinger:** upload built `dist/` (main site) + `dist/portal/`
-- **Render:** Root Directory = `Neela-Tenant-App-2/backend` — keep only **one** web service (`neela-backend-96ia`); suspend `neela-backend-dfmg`
+- **Hostinger:** CI builds `website/` + `portal/`, assembles `website/dist/` (with `portal/` nested), then FTP uploads
+- **Render:** Root Directory = `backend` — keep only **one** web service (`neela-backend-96ia`); suspend `neela-backend-dfmg`
 - Set `DATABASE_URL` to Hostinger MySQL; `LANDLORD_EMAIL` / `ADMIN_EMAIL` = `info@neelacapital.com`

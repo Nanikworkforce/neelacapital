@@ -1,6 +1,6 @@
 # Kept for local reference. Prefer repo-root render.yaml (monorepo).
 # Canonical service: neela-backend-96ia.onrender.com
-# Root Directory: Neela-Tenant-App-2/backend
+# Root Directory: backend
 services:
   - type: web
     name: neela-backend

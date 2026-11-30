@@ -4,17 +4,23 @@ dist/
 dist-ssr/
 **/node_modules/
 **/dist/
-Neela-Tenant-App-2/Neela-frontend/
+portal/_legacy-neela-frontend/
+guest/node_modules/
+guest/.next/
 
 # Env / secrets — never commit
 .env
 .env.*
 !.env.example
 !**/.env.example
-Neela-Tenant-App-2/.env
-Neela-Tenant-App-2/.env.local
-Neela-Tenant-App-2/.env.production
-Neela-Tenant-App-2/backend/.env
+website/.env
+website/.env.local
+website/.env.production
+portal/.env
+portal/.env.local
+portal/.env.production
+backend/.env
+
 
 # Python
 **/__pycache__/
@@ -62,7 +68,7 @@ client_secret*.json
 
 zillow.txt
 
-# Original reel uploads (compressed copies live in public/reels)
+# Original reel uploads (compressed copies live in website/public/reels)
 /REELS/
 
 public_html/
@@ -89,8 +95,8 @@ sign.jpg
 *.ppt
 *.pptx
 *.csv
-!Neela-Tenant-App-2/backend/api/lease_assets/neela_texas_lease_template.pdf
-!Neela-Tenant-App-2/backend/api/lease_assets/neela_texas_lease_fillable.pdf
+!backend/api/lease_assets/neela_texas_lease_template.pdf
+!backend/api/lease_assets/neela_texas_lease_fillable.pdf
 docs/
 NEELA IMAGES/
 

@@ -1,10 +1,10 @@
 # Canonical Render backend for the full Neela app (website + portal + admin + manager).
-# Root Directory on Render MUST be: Neela-Tenant-App-2/backend
+# Root Directory on Render MUST be: backend
 services:
   - type: web
     name: neela-backend
     runtime: python
-    rootDir: Neela-Tenant-App-2/backend
+    rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: |
       python manage.py migrate &&
