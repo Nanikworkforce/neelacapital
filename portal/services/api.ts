@@ -2315,6 +2315,64 @@ export const api = {
     };
   },
 
+  requestApplicationResubmit: async (tenantId: string, message: string): Promise<Tenant> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/request-resubmit/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ message }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to request update' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to request update');
+    }
+    const data = await response.json();
+    return {
+      ...data,
+      id: String(data.id),
+      propertyUnit: data.property_unit,
+      leaseStart: data.lease_start,
+      leaseEnd: data.lease_end,
+      rentAmount: parseFloat(data.rent_amount),
+      deposit: parseFloat(data.deposit),
+      balance: parseFloat(data.balance),
+      applicationData: data.application_data,
+      leaseStatus: data.lease_status,
+      incomeVerificationFiles: data.income_verification_files || [],
+      photoIdFiles: data.photo_id_files || [],
+    } as Tenant;
+  },
+
+  resubmitApplication: async (input: {
+    tenantId: string;
+    email: string;
+    phone: string;
+    monthlyIncome?: number | string;
+    currentEmployer?: string;
+    additionalIncomeNote?: string;
+    incomeFiles?: File[];
+  }): Promise<{ ok: boolean; incomeBelow3xRent?: boolean; message?: string }> => {
+    const formData = new FormData();
+    formData.append('email', input.email);
+    formData.append('phone', input.phone);
+    if (input.monthlyIncome != null && input.monthlyIncome !== '') {
+      formData.append('monthlyIncome', String(input.monthlyIncome));
+    }
+    if (input.currentEmployer) formData.append('currentEmployer', input.currentEmployer);
+    if (input.additionalIncomeNote) formData.append('additionalIncomeNote', input.additionalIncomeNote);
+    (input.incomeFiles || []).forEach((file) => {
+      formData.append('income_verification_files_upload', file);
+    });
+    const response = await fetch(`${API_URL}/tenants/${input.tenantId}/resubmit/`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to update application' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to update application');
+    }
+    return await response.json();
+  },
+
   // Check Application Status
   checkApplicationStatus: async (email: string, phone: string): Promise<any> => {
     const response = await fetch(`${API_URL}/tenants/check_status/`, {

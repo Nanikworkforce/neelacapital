@@ -249,6 +249,79 @@ class InquiryApiTests(TestCase):
         self.assertEqual(Inquiry.objects.filter(email='pat@example.com', status='new').count(), 1)
 
 
+class IncomeGuidelineAndResubmitTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='incomeadmin@neela.test',
+            password='pass12345',
+            first_name='Inc',
+            last_name='Admin',
+            is_staff=True,
+        )
+        self.tenant = Tenant.objects.create(
+            name='Low Income Applicant',
+            email='lowincome@example.com',
+            phone='555-0600',
+            property_unit='Unit 6',
+            rent_amount=Decimal('1500.00'),
+            deposit=Decimal('1500.00'),
+            status='Applicant',
+            application_data={
+                'monthlyIncome': 2000,
+                'currentEmployer': 'Acme',
+                'submissionDate': '2026-03-01T00:00:00',
+            },
+        )
+
+    def test_soft_flag_helpers(self):
+        from api.income_guideline import apply_income_guideline_flags, income_guideline_snapshot
+
+        snap = income_guideline_snapshot(2000, 1500)
+        self.assertTrue(snap['incomeBelow3xRent'])
+        self.assertEqual(snap['incomeRequiredFor3x'], 4500.0)
+        flagged = apply_income_guideline_flags({'monthlyIncome': 5000}, 1500)
+        self.assertFalse(flagged['incomeBelow3xRent'])
+
+    @patch('api.views.send_manager_message_to_tenant')
+    def test_request_and_resubmit_flow(self, _mail):
+        self.client.force_authenticate(self.staff)
+        req = self.client.post(
+            f'/api/tenants/{self.tenant.id}/request-resubmit/',
+            {'message': 'Please add a co-applicant paycheck.'},
+            format='json',
+        )
+        self.assertEqual(req.status_code, status.HTTP_200_OK, req.data)
+        self.tenant.refresh_from_db()
+        self.assertTrue(self.tenant.application_data.get('resubmitAllowed'))
+
+        self.client.force_authenticate(user=None)
+        status_resp = self.client.post(
+            '/api/tenants/check_status/',
+            {'email': 'lowincome@example.com', 'phone': '555-0600'},
+            format='json',
+        )
+        self.assertEqual(status_resp.status_code, status.HTTP_200_OK)
+        self.assertTrue(status_resp.data['tenant']['application_data']['resubmitAllowed'])
+
+        resubmit = self.client.post(
+            f'/api/tenants/{self.tenant.id}/resubmit/',
+            {
+                'email': 'lowincome@example.com',
+                'phone': '555-0600',
+                'monthlyIncome': '4800',
+                'currentEmployer': 'Acme',
+                'additionalIncomeNote': 'Added roommate income',
+            },
+            format='multipart',
+        )
+        self.assertEqual(resubmit.status_code, status.HTTP_200_OK, resubmit.data)
+        self.tenant.refresh_from_db()
+        self.assertFalse(self.tenant.application_data.get('resubmitAllowed'))
+        self.assertEqual(self.tenant.application_data.get('monthlyIncome'), 4800.0)
+        self.assertFalse(self.tenant.application_data.get('incomeBelow3xRent'))
+
+
 class PaymentListProofVisibilityTests(TestCase):
     def setUp(self):
         self.client = APIClient()

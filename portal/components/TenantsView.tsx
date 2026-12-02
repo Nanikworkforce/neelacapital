@@ -18,6 +18,7 @@ import LeaseExtraOptions from './LeaseExtraOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
 import DocumentFieldPlacer from './DocumentFieldPlacer';
+import { applicantIncome, incomeGuidelineSnapshot } from '../utils/incomeGuideline';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
   const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
@@ -112,6 +113,10 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [processingAction, setProcessingAction] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [resubmitMessage, setResubmitMessage] = useState(
+    'Please upload a second adult’s recent paycheck or bank statements showing additional household income so we can finish reviewing your application.',
+  );
+  const [isRequestingResubmit, setIsRequestingResubmit] = useState(false);
   const [formData, setFormData] = useState<Partial<Tenant>>({
     name: '',
     email: '',
@@ -353,6 +358,45 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     } finally {
       setIsSaving(false);
       setProcessingAction(null);
+    }
+  };
+
+  const applicantIncomeFlag = (t: Tenant | null | undefined) => {
+    if (!t) return { below: false, income: 0, required: 0, ratioPct: 0 };
+    const income = applicantIncome(t.applicationData);
+    const snap = incomeGuidelineSnapshot(income, t.rentAmount || 0);
+    const below = Boolean(t.applicationData?.incomeBelow3xRent) || snap.incomeBelow3xRent;
+    return {
+      below,
+      income,
+      required: snap.incomeRequiredFor3x,
+      ratioPct: Math.round((snap.incomeToRentRatio || 0) * 100),
+    };
+  };
+
+  const handleRequestResubmit = async () => {
+    if (!selectedApplicant?.id) return;
+    const message = resubmitMessage.trim();
+    if (!message) {
+      setErrorMessage('Add a short note telling the applicant what to send.');
+      return;
+    }
+    setIsRequestingResubmit(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const updated = await api.requestApplicationResubmit(selectedApplicant.id, message);
+      setSelectedApplicant({
+        ...selectedApplicant,
+        ...updated,
+        applicationData: updated.applicationData || selectedApplicant.applicationData,
+      });
+      setSuccessMessage('Application reopened. The applicant was emailed and can update income / pay stubs.');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to request more information');
+    } finally {
+      setIsRequestingResubmit(false);
     }
   };
 
@@ -743,6 +787,9 @@ Landlord                            Tenant
   const openApplicationReview = (applicant: Tenant) => {
     setSelectedApplicant(applicant);
     setInternalNotes(applicant.applicationData?.internalNotes || '');
+    if (applicant.applicationData?.requestResubmitMessage) {
+      setResubmitMessage(applicant.applicationData.requestResubmitMessage);
+    }
     setApplicantModalTab('overview');
     void loadActivity(applicant.id);
 
@@ -1546,20 +1593,69 @@ Landlord                            Tenant
 
                        {/* Financial Summary - Show if applicationData exists */}
                        {selectedApplicant.applicationData?.monthlyIncome || selectedApplicant.applicationData?.employment?.monthlyIncome ? (
-                          <div className="bg-indigo-50 p-4 rounded-lg border border-indigo-100 flex justify-between items-center">
+                          (() => {
+                            const flag = applicantIncomeFlag(selectedApplicant);
+                            return (
+                          <div className={`p-4 rounded-lg border ${flag.below ? 'bg-amber-50 border-amber-200' : 'bg-indigo-50 border-indigo-100'}`}>
+                             <div className="flex justify-between items-center gap-4">
                              <div>
-                                <p className="text-xs font-bold text-indigo-600 uppercase">Monthly Income</p>
-                                <p className="text-2xl font-bold text-indigo-900">
-                                   ${(selectedApplicant.applicationData?.monthlyIncome || selectedApplicant.applicationData?.employment?.monthlyIncome || 0).toLocaleString()}
+                                <p className={`text-xs font-bold uppercase ${flag.below ? 'text-amber-700' : 'text-indigo-600'}`}>Monthly Income</p>
+                                <p className={`text-2xl font-bold ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
+                                   ${flag.income.toLocaleString()}
                                 </p>
                              </div>
                              <div className="text-right">
-                                <p className="text-xs font-bold text-indigo-600 uppercase">Rent-to-Income</p>
-                                <p className="text-2xl font-bold text-indigo-900">
-                                   {Math.round((selectedApplicant.rentAmount / (selectedApplicant.applicationData?.monthlyIncome || selectedApplicant.applicationData?.employment?.monthlyIncome || 1)) * 100)}%
+                                <p className={`text-xs font-bold uppercase ${flag.below ? 'text-amber-700' : 'text-indigo-600'}`}>Rent-to-Income</p>
+                                <p className={`text-2xl font-bold ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
+                                   {flag.ratioPct}%
                                 </p>
                              </div>
+                             </div>
+                             {flag.below && (
+                               <div className="mt-3 text-sm text-amber-900">
+                                 <p className="font-semibold">Income below 3× rent</p>
+                                 <p className="text-amber-800 mt-0.5">
+                                   Guideline is about ${flag.required.toLocaleString()}/mo for ${Number(selectedApplicant.rentAmount || 0).toLocaleString()} rent.
+                                   Application still came through — ask for a co-applicant paycheck or more stubs if needed.
+                                 </p>
+                               </div>
+                             )}
+                             {selectedApplicant.status === TenantStatus.APPLICANT && (
+                               <div className="mt-4 space-y-2 border-t border-amber-200/60 pt-3">
+                                 <label className="block text-xs font-bold text-slate-600 uppercase tracking-wide">
+                                   Ask for more / reopen application
+                                 </label>
+                                 <textarea
+                                   value={resubmitMessage}
+                                   onChange={(e) => setResubmitMessage(e.target.value)}
+                                   rows={3}
+                                   className="w-full text-sm border border-slate-300 rounded-lg px-3 py-2 text-slate-800"
+                                   placeholder="Tell the applicant what to send (e.g. second paycheck, co-signer income)…"
+                                 />
+                                 <button
+                                   type="button"
+                                   onClick={handleRequestResubmit}
+                                   disabled={isRequestingResubmit}
+                                   className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
+                                 >
+                                   {isRequestingResubmit ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                                   {selectedApplicant.applicationData?.resubmitAllowed ? 'Resend request' : 'Request more info'}
+                                 </button>
+                                 {selectedApplicant.applicationData?.resubmitAllowed && (
+                                   <p className="text-xs text-amber-800">
+                                     Application is open for updates. Waiting on the applicant to resubmit.
+                                   </p>
+                                 )}
+                                 {selectedApplicant.applicationData?.resubmittedAt && !selectedApplicant.applicationData?.resubmitAllowed && (
+                                   <p className="text-xs text-emerald-700">
+                                     Applicant sent updates {formatDateTimeUTC(selectedApplicant.applicationData.resubmittedAt)}.
+                                   </p>
+                                 )}
+                               </div>
+                             )}
                           </div>
+                            );
+                          })()
                        ) : (
                           <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
                              <p className="text-sm text-slate-600">No financial information available</p>
@@ -3148,9 +3244,25 @@ Landlord                            Tenant
                            )}
                         </td>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-600 font-medium hidden lg:table-cell">
-                           {t.applicationData?.monthlyIncome || t.applicationData?.employment?.monthlyIncome
-                             ? `$${(t.applicationData?.monthlyIncome || t.applicationData?.employment?.monthlyIncome).toLocaleString()}/mo`
-                             : 'N/A'}
+                           {(() => {
+                             const flag = applicantIncomeFlag(t);
+                             if (!flag.income) return 'N/A';
+                             return (
+                               <div>
+                                 <div>${flag.income.toLocaleString()}/mo</div>
+                                 {flag.below && (
+                                   <span className="inline-flex mt-1 text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                                     Below 3× rent
+                                   </span>
+                                 )}
+                                 {t.applicationData?.resubmitAllowed && (
+                                   <span className="inline-flex mt-1 ml-1 text-[10px] font-bold uppercase tracking-wide text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded">
+                                     Awaiting update
+                                   </span>
+                                 )}
+                               </div>
+                             );
+                           })()}
                         </td>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-right">
                           <div className="flex items-center justify-end gap-1 sm:gap-2">

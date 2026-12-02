@@ -345,7 +345,7 @@ class TenantViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         # Public apply + status check only; everything else requires login.
-        if self.action in ('create', 'check_status'):
+        if self.action in ('create', 'check_status', 'resubmit'):
             return [AllowAny()]
         return [IsAuthenticated()]
 
@@ -809,7 +809,8 @@ class TenantViewSet(viewsets.ModelViewSet):
                     break
             
             if matched_tenant:
-                # Public status check — only status fields, not financials / ID docs / credit.
+                app = matched_tenant.application_data if isinstance(matched_tenant.application_data, dict) else {}
+                # Public status check — status + reopen flags only (no docs / credit).
                 return Response({
                     "status": matched_tenant.status,
                     "tenant": {
@@ -822,6 +823,12 @@ class TenantViewSet(viewsets.ModelViewSet):
                         "propertyUnit": matched_tenant.property_unit,
                         "lease_status": matched_tenant.lease_status,
                         "leaseStatus": matched_tenant.lease_status,
+                        "application_data": {
+                            "resubmitAllowed": bool(app.get("resubmitAllowed")),
+                            "requestResubmitMessage": (app.get("requestResubmitMessage") or "")[:2000],
+                            "incomeBelow3xRent": bool(app.get("incomeBelow3xRent")),
+                            "resubmittedAt": app.get("resubmittedAt") or "",
+                        },
                     },
                 })
                 
@@ -835,6 +842,178 @@ class TenantViewSet(viewsets.ModelViewSet):
                 {"error": f"Failed to check status: {str(e)}"}, 
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
+
+    @action(detail=True, methods=['post'], url_path='request-resubmit')
+    def request_resubmit(self, request, pk=None):
+        """Staff: ask applicant for more income docs and reopen the application for edits."""
+        from .activity import log_activity
+        from .income_guideline import apply_income_guideline_flags
+
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Staff only.')
+        tenant = self.get_object()
+        if tenant.status != 'Applicant':
+            return Response(
+                {'error': 'Only open applications (Applicant) can be reopened for updates.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        message = (request.data.get('message') or request.data.get('requestResubmitMessage') or '').strip()
+        if not message:
+            return Response({'error': 'message is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(message) > 2000:
+            message = message[:2000]
+
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        app = apply_income_guideline_flags(app, tenant.rent_amount)
+        app['requestResubmitMessage'] = message
+        app['resubmitAllowed'] = True
+        app['resubmitRequestedAt'] = timezone.now().isoformat()
+        tenant.application_data = app
+        tenant.save(update_fields=['application_data'])
+
+        try:
+            log_activity(
+                action='application_resubmit_requested',
+                summary=f'Reopened application for more info: {tenant.name}',
+                actor=request.user,
+                tenant=tenant,
+                metadata={'message': message[:500]},
+            )
+        except Exception:
+            pass
+
+        try:
+            actor_name = (
+                f'{(request.user.first_name or "").strip()} {(request.user.last_name or "").strip()}'.strip()
+                or request.user.email
+                or 'Neela Capital'
+            )
+            send_manager_message_to_tenant(
+                tenant.id,
+                actor_name,
+                'Additional information needed for your rental application',
+                (
+                    f'Hello {tenant.name},\n\n'
+                    f'We reviewed your application and need a bit more information before we can continue:\n\n'
+                    f'{message}\n\n'
+                    f'Please use Check Application Status on our website (same email and phone), '
+                    f'then choose Update application to add income details or pay stubs '
+                    f'(for example a co-applicant / second paycheck).\n\n'
+                    f'Thank you,\nNeela Capital'
+                ),
+            )
+        except Exception as e:
+            logger.warning('Could not email resubmit request to %s: %s', tenant.email, e)
+
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], url_path='resubmit', permission_classes=[AllowAny])
+    def resubmit(self, request, pk=None):
+        """Applicant: update income / add docs after staff reopened the application."""
+        from .activity import log_activity, notify_user
+        from .income_guideline import apply_income_guideline_flags
+        from django.contrib.auth import get_user_model
+
+        try:
+            tenant = Tenant.objects.get(pk=pk)
+        except Tenant.DoesNotExist:
+            return Response({'error': 'Application not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if tenant.status != 'Applicant':
+            return Response({'error': 'This application can no longer be updated.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        if not app.get('resubmitAllowed'):
+            return Response(
+                {'error': 'This application is not open for updates. Contact the office if you need to send more documents.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        email = (request.data.get('email') or '').strip()
+        phone = (request.data.get('phone') or '').strip()
+        if not email or not phone:
+            return Response({'error': 'email and phone are required'}, status=status.HTTP_400_BAD_REQUEST)
+        if email.lower() != (tenant.email or '').lower():
+            return Response({'error': 'Email does not match this application.'}, status=status.HTTP_403_FORBIDDEN)
+        clean_phone = ''.join(filter(str.isdigit, phone))
+        tenant_phone = ''.join(filter(str.isdigit, str(tenant.phone or '')))
+        if not clean_phone or not tenant_phone or (
+            clean_phone not in tenant_phone and tenant_phone not in clean_phone
+        ):
+            return Response({'error': 'Phone does not match this application.'}, status=status.HTTP_403_FORBIDDEN)
+
+        monthly_raw = request.data.get('monthlyIncome', request.data.get('monthly_income', None))
+        employer = (request.data.get('currentEmployer') or request.data.get('current_employer') or '').strip()
+        extra_note = (request.data.get('additionalIncomeNote') or request.data.get('note') or '').strip()[:2000]
+
+        if monthly_raw not in (None, ''):
+            try:
+                app['monthlyIncome'] = float(str(monthly_raw).replace('$', '').replace(',', '').strip() or '0')
+            except (TypeError, ValueError):
+                return Response({'error': 'Invalid monthlyIncome'}, status=status.HTTP_400_BAD_REQUEST)
+        if employer:
+            app['currentEmployer'] = employer
+        if extra_note:
+            app['additionalIncomeNote'] = extra_note
+            prior = (app.get('additionalNotes') or '').strip()
+            stamp = f'[Income update] {extra_note}'
+            app['additionalNotes'] = f'{prior}\n{stamp}'.strip() if prior else stamp
+
+        income_uploads = request.FILES.getlist('income_verification_files_upload')
+        new_income_files = []
+        for file in income_uploads:
+            stamp = timezone.now().strftime('%Y%m%d_%H%M%S')
+            filename = f"applications/tenant_{tenant.id}/income_{stamp}_{file.name}"
+            path = default_storage.save(filename, ContentFile(file.read()))
+            new_income_files.append({
+                'filename': file.name,
+                'path': path,
+                'size': file.size,
+                'uploaded_at': timezone.now().isoformat(),
+            })
+        if new_income_files:
+            existing = list(tenant.income_verification_files or [])
+            existing.extend(new_income_files)
+            tenant.income_verification_files = existing
+
+        app = apply_income_guideline_flags(app, tenant.rent_amount)
+        app['resubmitAllowed'] = False
+        app['resubmittedAt'] = timezone.now().isoformat()
+        app['requestResubmitMessage'] = app.get('requestResubmitMessage') or ''
+        tenant.application_data = app
+        update_fields = ['application_data']
+        if new_income_files:
+            update_fields.append('income_verification_files')
+        tenant.save(update_fields=update_fields)
+
+        try:
+            log_activity(
+                action='application_resubmitted',
+                summary=f'{tenant.name} updated application income / documents',
+                tenant=tenant,
+                metadata={
+                    'monthlyIncome': app.get('monthlyIncome'),
+                    'incomeBelow3xRent': app.get('incomeBelow3xRent'),
+                    'files_added': len(new_income_files),
+                },
+            )
+            for staff in get_user_model().objects.filter(is_staff=True, is_active=True)[:25]:
+                notify_user(
+                    staff,
+                    title=f'Application updated: {tenant.name}',
+                    body='Applicant submitted more income information for review.',
+                    category='application',
+                    link='/portal/#tenants',
+                    tenant=tenant,
+                )
+        except Exception as e:
+            logger.warning('Could not notify staff of resubmit: %s', e)
+
+        return Response({
+            'ok': True,
+            'incomeBelow3xRent': bool(app.get('incomeBelow3xRent')),
+            'message': 'Thanks — your updates were received and will be reviewed.',
+        })
 
     @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated], url_path='me', url_name='me')
     def me(self, request):

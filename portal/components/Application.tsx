@@ -8,6 +8,7 @@ import { assetUrl } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatPropertyUnitLabel } from '../utils/propertyLabel';
 import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
+import { incomeGuidelineSnapshot, parseMonthlyIncome } from '../utils/incomeGuideline';
 
 const MAX_UPLOAD_FILES = 5;
 
@@ -508,7 +509,9 @@ export const useApplication = (): UseApplicationReturn => {
           
           // Employment/Income
           currentEmployer: formData.currentEmployer,
-          monthlyIncome: parseFloat(formData.monthlyIncome.replace(/[^0-9.]/g, '')) || 0,
+          monthlyIncome: parseMonthlyIncome(formData.monthlyIncome),
+          // Soft 3× rent guideline — never blocks submit; staff sees a review flag
+          ...incomeGuidelineSnapshot(parseMonthlyIncome(formData.monthlyIncome), rentAmount),
           
           // Rental History
           hasRentedRecently: formData.hasRentedRecently,
@@ -1269,6 +1272,17 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       placeholder="e.g., 5000"
                       required
                     />
+                    {selectedListing && parseMonthlyIncome(formData.monthlyIncome) > 0 && (() => {
+                      const { rent } = applicationPricing(selectedListing, formData.withUtilities);
+                      const snap = incomeGuidelineSnapshot(parseMonthlyIncome(formData.monthlyIncome), rent);
+                      if (!snap.incomeBelow3xRent) return null;
+                      return (
+                        <p className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                          Guideline: income is usually about 3× rent (about ${snap.incomeRequiredFor3x.toLocaleString()}/mo for this unit).
+                          You can still apply — our team may ask for a co-applicant paycheck or more pay stubs after review.
+                        </p>
+                      );
+                    })()}
                   </div>
                   
                   <div>

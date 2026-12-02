@@ -127,6 +127,15 @@ class TenantSerializer(serializers.ModelSerializer):
         
         # Remove balance from validated_data if present (it's auto-calculated)
         validated_data.pop('balance', None)
+
+        # Soft 3× rent guideline flags (never blocks create)
+        from .income_guideline import apply_income_guideline_flags
+        app = validated_data.get('application_data')
+        if isinstance(app, dict) or app is None:
+            validated_data['application_data'] = apply_income_guideline_flags(
+                app if isinstance(app, dict) else {},
+                validated_data.get('rent_amount'),
+            )
         
         # Create the tenant instance
         tenant = super().create(validated_data)

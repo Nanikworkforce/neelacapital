@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Tenant, UserStatus } from '../types';
 import {
-  FileText, User, Check, FileSignature, ArrowLeft, Clock, AlertCircle, CheckCircle, Building2, Mail, Home
+  FileText, User, Check, FileSignature, ArrowLeft, Clock, AlertCircle, CheckCircle, Building2, Mail, Home, Loader2, Upload
 } from 'lucide-react';
+import { api } from '../services/api';
 
 export interface StatusTrackerProps {
   status: UserStatus;
@@ -77,6 +78,17 @@ interface StatusTrackerViewProps {
 }
 
 export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant, setView }) => {
+  const [tenant, setTenant] = useState(tempTenant);
+  const [monthlyIncome, setMonthlyIncome] = useState(
+    String(tempTenant.applicationData?.monthlyIncome || tempTenant.applicationData?.employment?.monthlyIncome || ''),
+  );
+  const [employer, setEmployer] = useState(String(tempTenant.applicationData?.currentEmployer || ''));
+  const [note, setNote] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
   // Map tenant status to UserStatus for StatusTracker
   const mapTenantStatusToUserStatus = (tenantStatus: any): UserStatus => {
     if (tenantStatus === 'Active') return 'resident';
@@ -85,6 +97,41 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
     if (String(tenantStatus) === 'Resident') return 'resident';
     if (tenantStatus === 'Past') return 'resident';
     return 'applicant_pending';
+  };
+
+  const handleResubmit = async () => {
+    setSaving(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      const result = await api.resubmitApplication({
+        tenantId: String(tenant.id),
+        email: tenant.email,
+        phone: tenant.phone,
+        monthlyIncome: monthlyIncome || undefined,
+        currentEmployer: employer || undefined,
+        additionalIncomeNote: note || undefined,
+        incomeFiles: files,
+      });
+      setSuccess(result.message || 'Updates received. We will review them shortly.');
+      setTenant({
+        ...tenant,
+        applicationData: {
+          ...(tenant.applicationData || { submissionDate: '' }),
+          resubmitAllowed: false,
+          resubmittedAt: new Date().toISOString(),
+          monthlyIncome: monthlyIncome ? parseFloat(String(monthlyIncome).replace(/[^0-9.]/g, '')) : tenant.applicationData?.monthlyIncome,
+          currentEmployer: employer || tenant.applicationData?.currentEmployer,
+          additionalIncomeNote: note || tenant.applicationData?.additionalIncomeNote,
+          incomeBelow3xRent: result.incomeBelow3xRent,
+        },
+      });
+      setFiles([]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update application');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -193,11 +240,80 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
               </div>
             )}
 
-            {tempTenant.status === 'Applicant' && (
+            {tenant.status === 'Applicant' && !tenant.applicationData?.resubmitAllowed && (
               <div className="bg-blue-50 border border-blue-100 rounded-xl p-8 text-center">
                 <Clock className="w-12 h-12 text-blue-500 mx-auto mb-4" />
                 <h3 className="text-xl font-bold text-blue-900 mb-2">Application Under Review</h3>
                 <p className="text-blue-700">We are processing your application and background check. This usually takes 24-48 hours.</p>
+                {tenant.applicationData?.resubmittedAt && (
+                  <p className="text-sm text-emerald-700 mt-3">We received your latest income updates — thank you.</p>
+                )}
+              </div>
+            )}
+
+            {tenant.status === 'Applicant' && tenant.applicationData?.resubmitAllowed && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 sm:p-8 space-y-4 text-left">
+                <div className="text-center">
+                  <Upload className="w-12 h-12 text-amber-600 mx-auto mb-3" />
+                  <h3 className="text-xl font-bold text-amber-950 mb-2">More information needed</h3>
+                  <p className="text-amber-900 whitespace-pre-wrap">
+                    {tenant.applicationData?.requestResubmitMessage
+                      || 'Please update your income details or upload additional pay stubs / bank statements.'}
+                  </p>
+                </div>
+                <div className="space-y-3 bg-white border border-amber-100 rounded-lg p-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Monthly income (pre-tax)</label>
+                    <input
+                      type="text"
+                      value={monthlyIncome}
+                      onChange={(e) => setMonthlyIncome(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      placeholder="e.g. 5000"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Employer</label>
+                    <input
+                      type="text"
+                      value={employer}
+                      onChange={(e) => setEmployer(e.target.value)}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Note (optional)</label>
+                    <textarea
+                      value={note}
+                      onChange={(e) => setNote(e.target.value)}
+                      rows={2}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      placeholder="e.g. Adding co-applicant paycheck from…"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 uppercase mb-1">Additional pay stubs / statements</label>
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      multiple
+                      onChange={(e) => setFiles(Array.from(e.target.files || []))}
+                      className="block w-full text-sm text-slate-600"
+                    />
+                    {files.length > 0 && <p className="text-xs text-slate-500 mt-1">{files.length} file(s) selected</p>}
+                  </div>
+                  {error && <p className="text-sm text-rose-600">{error}</p>}
+                  {success && <p className="text-sm text-emerald-700">{success}</p>}
+                  <button
+                    type="button"
+                    onClick={handleResubmit}
+                    disabled={saving}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    Submit updates
+                  </button>
+                </div>
               </div>
             )}
 
