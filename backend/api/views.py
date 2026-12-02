@@ -4906,12 +4906,131 @@ TENANT_PROFILE_FIELDS = (
 )
 
 
+def _application_data_dict(raw) -> dict:
+    """Normalize tenant.application_data whether stored as dict or JSON string."""
+    import json
+    if isinstance(raw, dict):
+        return dict(raw)
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                return parsed
+        except (TypeError, ValueError):
+            pass
+    return {}
+
+
+def _normalize_profile_dob(value) -> str:
+    """HTML date inputs need YYYY-MM-DD; application may store ISO/datetime/US formats."""
+    from datetime import datetime as dt
+
+    if value is None:
+        return ''
+    s = str(value).strip()
+    if not s:
+        return ''
+    if len(s) >= 10 and s[4] == '-' and s[7] == '-':
+        return s[:10]
+    for fmt in ('%m/%d/%Y', '%m-%d-%Y', '%Y/%m/%d', '%d/%m/%Y'):
+        try:
+            return dt.strptime(s[:10] if len(s) >= 10 and s[2] in '/-' else s, fmt).strftime('%Y-%m-%d')
+        except ValueError:
+            continue
+    try:
+        return dt.fromisoformat(s.replace('Z', '+00:00')).date().isoformat()
+    except ValueError:
+        return s
+
+
+def _parse_emergency_contact_blob(raw) -> dict:
+    parts = [p.strip() for p in str(raw or '').split(',') if str(p).strip()]
+    return {
+        'name': parts[0] if len(parts) >= 1 else '',
+        'relationship': parts[1] if len(parts) >= 2 else '',
+        'phone': parts[2] if len(parts) >= 3 else '',
+    }
+
+
+def build_tenant_profile_details(tenant) -> dict:
+    """
+    Prefill complete-profile fields from application_data (and nested aliases)
+    so tenants are not asked again for info already submitted on apply.
+    """
+    app = _application_data_dict(getattr(tenant, 'application_data', None))
+    employment = app.get('employment') if isinstance(app.get('employment'), dict) else {}
+
+    street = (app.get('currentAddressStreet') or '').strip()
+    city = (app.get('currentAddressCity') or '').strip()
+    state = (app.get('currentAddressState') or '').strip()
+    zip_code = (app.get('currentAddressZip') or '').strip()
+    built_address = ', '.join(p for p in (
+        street,
+        city,
+        f'{state} {zip_code}'.strip(),
+    ) if p).strip(' ,')
+
+    other = (app.get('otherOccupants') or '').strip()
+    if not other and isinstance(app.get('otherOccupantsList'), list):
+        bits = []
+        for o in app['otherOccupantsList']:
+            if not isinstance(o, dict):
+                continue
+            name = (o.get('name') or '').strip()
+            if not name:
+                continue
+            age = (o.get('age') or '').strip()
+            bits.append(f'{name} (age {age})' if age else name)
+        other = ', '.join(bits)
+
+    ec_name = (app.get('emergencyContactName') or '').strip()
+    ec_rel = (app.get('emergencyContactRelationship') or '').strip()
+    ec_phone = (app.get('emergencyContactPhone') or '').strip()
+    if not (ec_name or ec_rel or ec_phone):
+        parsed = _parse_emergency_contact_blob(app.get('emergencyContact'))
+        ec_name, ec_rel, ec_phone = parsed['name'], parsed['relationship'], parsed['phone']
+
+    income = app.get('monthlyIncome')
+    if income in (None, '', []):
+        income = employment.get('monthlyIncome')
+
+    details = {
+        'dateOfBirth': _normalize_profile_dob(
+            app.get('dateOfBirth') or app.get('dob') or app.get('birthDate')
+        ),
+        'currentAddress': (app.get('currentAddress') or built_address or '').strip(),
+        'currentEmployer': (
+            app.get('currentEmployer')
+            or employment.get('employer')
+            or app.get('employer')
+            or ''
+        ).strip(),
+        'jobTitle': (
+            app.get('jobTitle')
+            or employment.get('jobTitle')
+            or app.get('occupation')
+            or ''
+        ).strip(),
+        'monthlyIncome': income if income not in (None, '') else '',
+        'emergencyContactName': ec_name,
+        'emergencyContactRelationship': ec_rel,
+        'emergencyContactPhone': ec_phone,
+        'otherOccupants': other,
+        'hasPets': bool(app.get('hasPets')),
+        'petCount': app.get('petCount') or '',
+        'petsWhich': app.get('petsWhich') or '',
+        'vehicles': app.get('vehicles') or '',
+        'additionalNotes': app.get('additionalNotes') or '',
+    }
+    return details
+
+
 @api_view(['GET', 'POST'])
 @permission_classes([AllowAny])
 @parser_classes([parsers.JSONParser, parsers.MultiPartParser, parsers.FormParser])
 def tenant_profile_by_token(request):
     """
-    GET  /api/tenant-profile/?token=  — resident details staff already entered
+    GET  /api/tenant-profile/?token=  — resident details from application / prior save
     POST /api/tenant-profile/?token=  — resident completes/updates their details
     """
     import json
@@ -4924,8 +5043,11 @@ def tenant_profile_by_token(request):
     except (signing.BadSignature, signing.SignatureExpired, Tenant.DoesNotExist, TypeError, AttributeError):
         return Response({'error': 'This link is invalid or has expired.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    app = dict(tenant.application_data or {})
+    app = _application_data_dict(tenant.application_data)
     if request.method == 'GET':
+        from .serializers import TenantSerializer
+        helper = TenantSerializer(context={'request': request})
+        photo_ids = helper._normalize_file_entries(tenant.id, tenant.photo_id_files)
         return Response({
             'name': tenant.name,
             'email': tenant.email,
@@ -4933,7 +5055,8 @@ def tenant_profile_by_token(request):
             'property_unit': tenant.property_unit,
             'lease_start': tenant.lease_start,
             'lease_end': tenant.lease_end,
-            'details': {k: app.get(k) for k in TENANT_PROFILE_FIELDS},
+            'details': build_tenant_profile_details(tenant),
+            'photo_id_files': photo_ids,
             'completed_at': app.get('profileCompletedAt'),
         })
 

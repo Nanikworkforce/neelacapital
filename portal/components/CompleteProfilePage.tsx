@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Loader2, CheckCircle2, AlertTriangle, Upload, X, FileText } from 'lucide-react';
 import { api } from '../services/api';
@@ -13,9 +13,30 @@ const EMPTY = {
   otherOccupants: '', hasPets: false, petCount: '', petsWhich: '', vehicles: '', additionalNotes: '',
 };
 
-const Row: React.FC<{ label: string; children: React.ReactNode; full?: boolean }> = ({ label, children, full }) => (
+type ExistingFile = { filename?: string; url?: string; path?: string };
+
+const toDateInputValue = (raw: unknown): string => {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const us = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (us) {
+    const [, m, d, y] = us;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+  return '';
+};
+
+const Row: React.FC<{ label: string; children: React.ReactNode; full?: boolean; hint?: string }> = ({
+  label, children, full, hint,
+}) => (
   <div className={full ? 'sm:col-span-2' : ''}>
-    <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
+    <label className="block text-xs font-medium text-slate-600 mb-1">
+      {label}
+      {hint ? <span className="ml-1 font-normal text-slate-400">({hint})</span> : null}
+    </label>
     {children}
   </div>
 );
@@ -28,6 +49,7 @@ const CompleteProfilePage: React.FC = () => {
   const [info, setInfo] = useState<any>(null);
   const [phone, setPhone] = useState('');
   const [d, setD] = useState<typeof EMPTY>(EMPTY);
+  const [existingIds, setExistingIds] = useState<ExistingFile[]>([]);
   const [idFiles, setIdFiles] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -45,16 +67,41 @@ const CompleteProfilePage: React.FC = () => {
         const det = res.details || {};
         setD({
           ...EMPTY,
-          ...Object.fromEntries(Object.entries(det).filter(([, v]) => v !== null && v !== undefined)),
-          monthlyIncome: det.monthlyIncome ? String(det.monthlyIncome) : '',
+          dateOfBirth: toDateInputValue(det.dateOfBirth),
+          currentAddress: String(det.currentAddress || ''),
+          currentEmployer: String(det.currentEmployer || ''),
+          jobTitle: String(det.jobTitle || ''),
+          monthlyIncome: det.monthlyIncome != null && det.monthlyIncome !== '' ? String(det.monthlyIncome) : '',
+          emergencyContactName: String(det.emergencyContactName || ''),
+          emergencyContactRelationship: String(det.emergencyContactRelationship || ''),
+          emergencyContactPhone: String(det.emergencyContactPhone || ''),
+          otherOccupants: String(det.otherOccupants || ''),
           hasPets: !!det.hasPets,
-        } as typeof EMPTY);
+          petCount: String(det.petCount || ''),
+          petsWhich: String(det.petsWhich || ''),
+          vehicles: String(det.vehicles || ''),
+          additionalNotes: String(det.additionalNotes || ''),
+        });
+        setExistingIds(Array.isArray(res.photo_id_files) ? res.photo_id_files : []);
       })
       .catch(e => setError(e instanceof Error ? e.message : 'This link is invalid or has expired.'))
       .finally(() => setLoading(false));
   }, [token]);
 
   const set = (k: keyof typeof EMPTY, v: any) => setD(prev => ({ ...prev, [k]: v }));
+
+  const hasApplicationPrefill = useMemo(() => {
+    if (!info?.details) return false;
+    const det = info.details;
+    return Boolean(
+      det.dateOfBirth ||
+      det.currentEmployer ||
+      det.monthlyIncome ||
+      det.emergencyContactName ||
+      det.currentAddress ||
+      (Array.isArray(info.photo_id_files) && info.photo_id_files.length > 0)
+    );
+  }, [info]);
 
   const submit = async () => {
     setSaving(true);
@@ -101,10 +148,17 @@ const CompleteProfilePage: React.FC = () => {
             </div>
           ) : (
             <>
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Complete your resident details</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
+                {hasApplicationPrefill ? 'Review your resident details' : 'Complete your resident details'}
+              </h1>
               <p className="text-sm text-slate-500 mt-1">
                 {info.name} · {info.property_unit}
               </p>
+              {hasApplicationPrefill && (
+                <p className="mt-3 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  We prefilled this from your application. Update anything that changed, then save.
+                </p>
+              )}
               {error && <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-sm">{error}</div>}
 
               <div className="mt-6 space-y-6">
@@ -114,13 +168,35 @@ const CompleteProfilePage: React.FC = () => {
                     <Row label="Email"><input className={`${inputCls} bg-slate-100`} value={info.email} disabled /></Row>
                     <Row label="Phone"><input type="tel" className={inputCls} value={phone} onChange={e => setPhone(e.target.value)} /></Row>
                     <Row label="Date of birth"><input type="date" className={inputCls} value={d.dateOfBirth} onChange={e => set('dateOfBirth', e.target.value)} /></Row>
+                    <Row label="Current address" full>
+                      <input className={inputCls} value={d.currentAddress} onChange={e => set('currentAddress', e.target.value)} />
+                    </Row>
                   </div>
                 </div>
 
                 <div>
                   <h3 className="text-sm font-bold text-slate-800 mb-3">Photo ID</h3>
+                  {existingIds.length > 0 && (
+                    <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                      <p className="text-xs font-semibold text-emerald-800 mb-2">Already on file from your application</p>
+                      <ul className="space-y-1.5">
+                        {existingIds.map((file, i) => (
+                          <li key={`${file.filename || file.path || i}`} className="flex items-center gap-2 text-sm text-emerald-900">
+                            <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span className="truncate">{file.filename || 'Photo ID'}</span>
+                            {file.url ? (
+                              <a href={file.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-emerald-700 underline shrink-0">
+                                View
+                              </a>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                   <label className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer hover:border-indigo-400 text-sm text-slate-600">
-                    <Upload className="w-4 h-4" /> Upload driver's license or ID
+                    <Upload className="w-4 h-4" />
+                    {existingIds.length > 0 ? 'Upload a replacement / additional ID (optional)' : "Upload driver's license or ID"}
                     <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden"
                       onChange={e => { const l = e.target.files; if (l) setIdFiles(prev => [...prev, ...Array.from(l)].slice(0, 5)); e.target.value = ''; }} />
                   </label>
@@ -141,7 +217,7 @@ const CompleteProfilePage: React.FC = () => {
                   <h3 className="text-sm font-bold text-slate-800 mb-3">Employment & income</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Row label="Employer"><input className={inputCls} value={d.currentEmployer} onChange={e => set('currentEmployer', e.target.value)} /></Row>
-                    <Row label="Job title"><input className={inputCls} value={d.jobTitle} onChange={e => set('jobTitle', e.target.value)} /></Row>
+                    <Row label="Job title" hint="optional"><input className={inputCls} value={d.jobTitle} onChange={e => set('jobTitle', e.target.value)} /></Row>
                     <Row label="Monthly income ($)"><input className={inputCls} value={d.monthlyIncome} onChange={e => set('monthlyIncome', e.target.value)} /></Row>
                   </div>
                 </div>
@@ -167,7 +243,9 @@ const CompleteProfilePage: React.FC = () => {
                     {d.hasPets ? (
                       <Row label="How many / which pets"><input className={inputCls} value={d.petsWhich} onChange={e => set('petsWhich', e.target.value)} /></Row>
                     ) : <div />}
-                    <Row label="Vehicles (make, model, plate)" full><input className={inputCls} value={d.vehicles} onChange={e => set('vehicles', e.target.value)} /></Row>
+                    <Row label="Vehicles (make, model, plate)" hint="optional" full>
+                      <input className={inputCls} value={d.vehicles} onChange={e => set('vehicles', e.target.value)} />
+                    </Row>
                     <Row label="Anything else we should know?" full><textarea rows={3} className={inputCls} value={d.additionalNotes} onChange={e => set('additionalNotes', e.target.value)} /></Row>
                   </div>
                 </div>
