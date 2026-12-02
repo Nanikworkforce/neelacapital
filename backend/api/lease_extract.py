@@ -1,9 +1,10 @@
 """
 Extract tenant/lease fields from an uploaded residential lease PDF.
 
-Strategy:
-1. AcroForm widget values (Neela fillable / Acrobat-filled leases)
-2. Plain-text regex after known Texas lease labels (stamped / flattened PDFs)
+Works for Neela Texas leases and generic leases:
+1. AcroForm / fillable field values (any naming that looks like tenant/rent/dates)
+2. Label-based text extraction (Neela labels + common lease wording)
+3. Loose heuristics for email, phone, money, and date ranges in the body text
 """
 from __future__ import annotations
 
@@ -27,7 +28,20 @@ _DATE_RE = re.compile(
     re.I,
 )
 
-_ACRO_MAP = {
+# Landlord / company emails that should not be treated as the tenant
+_SKIP_EMAIL_PARTS = (
+    'neelarealestatellc',
+    'neelacapital',
+    'noreply',
+    'no-reply',
+    'donotreply',
+    'landlord',
+    'property@',
+    'leasing@',
+    'info@neela',
+)
+
+_ACRO_EXACT = {
     'tenant_name': 'tenant_name',
     'tenant_name_1': 'tenant_name',
     'tenant_email': 'email',
@@ -42,6 +56,63 @@ _ACRO_MAP = {
     'occupants': 'other_occupants',
 }
 
+# Common label variants found across Texas TAR, generic residential, and Neela leases
+_NAME_LABELS = (
+    "Tenant's Name:",
+    'Tenant Name:',
+    'Tenant(s):',
+    'Tenants:',
+    'Lessee Name:',
+    'Lessee:',
+    'Resident Name:',
+    'Resident:',
+    'Renter Name:',
+    'Name of Tenant:',
+)
+_EMAIL_LABELS = (
+    "Tenant's Email:",
+    'Tenant Email:',
+    'Email Address:',
+    'Email:',
+    'Lessee Email:',
+    'Resident Email:',
+)
+_PHONE_LABELS = (
+    "Tenant's Phone:",
+    'Tenant Phone:',
+    'Phone Number:',
+    'Telephone:',
+    'Mobile:',
+    'Cell Phone:',
+    'Lessee Phone:',
+    'Resident Phone:',
+)
+_ADDRESS_LABELS = (
+    'Property Address:',
+    'Premises Address:',
+    'Premises:',
+    'Leased Premises:',
+    'Dwelling Address:',
+    'Address of Premises:',
+    'Property:',
+    'Rental Address:',
+    'Unit Address:',
+)
+_RENT_LABELS = (
+    'Monthly Rent:',
+    'Base Rent:',
+    'Rent Amount:',
+    'Monthly Rental Amount:',
+    'Rent:',
+    'Rental Amount:',
+)
+_OCCUPANT_LABELS = (
+    'Occupants:',
+    'Other Occupants:',
+    'Additional Occupants:',
+    'Authorized Occupants:',
+)
+
 
 def _clean(value: Any) -> str:
     if value is None:
@@ -49,7 +120,6 @@ def _clean(value: Any) -> str:
     s = str(value).strip()
     if not s or s.lower() in ('off', 'yes', 'no', 'true', 'false'):
         return ''
-    # Strip leftover underscore blanks
     s = re.sub(r'_{2,}', ' ', s)
     s = re.sub(r'\s+', ' ', s).strip(' :\t\r\n-')
     return s
@@ -64,7 +134,10 @@ def _parse_money(raw: str) -> str | None:
     if not m:
         return None
     try:
-        return f'{float(m.group(1).replace(",", "")):.2f}'
+        val = float(m.group(1).replace(',', ''))
+        if val <= 0 or val > 100000:
+            return None
+        return f'{val:.2f}'
     except ValueError:
         return None
 
@@ -93,7 +166,6 @@ def _parse_date(raw: str) -> str | None:
             return datetime.strptime(token.replace(',', ''), fmt.replace(',', '')).date().isoformat()
         except ValueError:
             continue
-    # retry with original token for formats that include comma
     for fmt in ('%B %d, %Y', '%b %d, %Y'):
         try:
             return datetime.strptime(token, fmt).date().isoformat()
@@ -106,19 +178,23 @@ def _split_name(full: str) -> tuple[str, str]:
     full = _clean(full)
     if not full:
         return '', ''
-    parts = full.split()
+    # Drop trailing role words
+    full = re.sub(r'\b(tenant|lessee|resident|renter)s?\b', '', full, flags=re.I).strip(' ,')
+    parts = [p for p in full.split() if p]
+    if not parts:
+        return '', ''
     if len(parts) == 1:
         return parts[0], ''
     return parts[0], ' '.join(parts[1:])
 
 
+def _is_skipped_email(email: str) -> bool:
+    e = (email or '').lower()
+    return any(part in e for part in _SKIP_EMAIL_PARTS)
+
+
 def _after_label(text: str, label: str, max_len: int = 120) -> str:
-    """Return text immediately after a label on the same line / nearby."""
-    # Same-line first
-    pat = re.compile(
-        re.escape(label) + r'\s*(.+?)(?:\n|$)',
-        re.I,
-    )
+    pat = re.compile(re.escape(label) + r'\s*(.+?)(?:\n|$)', re.I)
     m = pat.search(text)
     if not m:
         return ''
@@ -128,6 +204,72 @@ def _after_label(text: str, label: str, max_len: int = 120) -> str:
     return val[:max_len]
 
 
+def _first_labeled(text: str, labels: tuple[str, ...], max_len: int = 120) -> str:
+    for label in labels:
+        val = _after_label(text, label, max_len=max_len)
+        if val:
+            return val
+    return ''
+
+
+def _fuzzy_after(text: str, patterns: tuple[str, ...], max_len: int = 160) -> str:
+    """Match flexible label patterns like 'Tenant Name .... value'."""
+    for pat in patterns:
+        m = re.search(pat, text, re.I | re.M)
+        if not m:
+            continue
+        val = _clean(m.group(1) if m.lastindex else m.group(0))
+        if not val or set(val) <= {'_', '-', '.', ' '}:
+            continue
+        return val[:max_len]
+    return ''
+
+
+def _map_acro_field_name(name: str) -> str | None:
+    key = (name or '').strip()
+    if key in _ACRO_EXACT:
+        return _ACRO_EXACT[key]
+    n = re.sub(r'[^a-z0-9]+', '_', key.lower()).strip('_')
+    if not n:
+        return None
+    # Skip landlord-only fields
+    if 'landlord' in n and 'tenant' not in n:
+        return None
+    if any(x in n for x in ('tenant_email', 'lessee_email', 'resident_email', 'renter_email')) or (
+        'email' in n and 'tenant' in n
+    ):
+        return 'email'
+    if any(x in n for x in ('tenant_phone', 'lessee_phone', 'resident_phone', 'renter_phone')) or (
+        'phone' in n and 'tenant' in n
+    ):
+        return 'phone'
+    if any(x in n for x in ('tenant_name', 'lessee_name', 'resident_name', 'renter_name')) or n in (
+        'tenant',
+        'lessee',
+        'resident',
+    ):
+        return 'tenant_name'
+    if any(x in n for x in ('property_address', 'premises', 'unit_address', 'rental_address', 'dwelling')):
+        return 'property_address'
+    if 'address' in n and 'landlord' not in n and 'mail' not in n:
+        return 'property_address'
+    if any(x in n for x in ('rent_amount', 'monthly_rent', 'base_rent')) or n == 'rent':
+        return 'rent_amount'
+    if any(x in n for x in ('deposit_amount', 'security_deposit', 'sec_deposit')) or n == 'deposit':
+        return 'deposit'
+    if any(x in n for x in ('lease_start', 'start_date', 'commencement', 'begin_date')):
+        return 'lease_start'
+    if any(x in n for x in ('lease_end', 'end_date', 'expiration', 'termination_date')):
+        return 'lease_end'
+    if 'occupant' in n:
+        return 'other_occupants'
+    if n.endswith('_email') or n == 'email':
+        return 'email'
+    if n.endswith('_phone') or n in ('phone', 'telephone', 'mobile'):
+        return 'phone'
+    return None
+
+
 def _extract_acroform(doc: fitz.Document) -> dict[str, str]:
     out: dict[str, str] = {}
     for page in doc:
@@ -135,13 +277,12 @@ def _extract_acroform(doc: fitz.Document) -> dict[str, str]:
         if not widgets:
             continue
         for w in widgets:
-            key = _ACRO_MAP.get((w.field_name or '').strip())
+            key = _map_acro_field_name(w.field_name or '')
             if not key:
                 continue
             val = _clean(w.field_value)
             if not val:
                 continue
-            # Prefer first non-empty; lease_start_date_1 only if primary empty
             if key in out and out[key]:
                 continue
             if key in ('rent_amount', 'deposit'):
@@ -152,6 +293,9 @@ def _extract_acroform(doc: fitz.Document) -> dict[str, str]:
                 date = _parse_date(val)
                 if date:
                     out[key] = date
+            elif key == 'email':
+                if not _is_skipped_email(val):
+                    out[key] = val
             else:
                 out[key] = val
     return out
@@ -161,68 +305,124 @@ def _extract_text_patterns(full_text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     t = full_text.replace('\u00a0', ' ')
 
-    name = _after_label(t, "Tenant's Name:")
+    name = _first_labeled(t, _NAME_LABELS)
+    if not name:
+        name = _fuzzy_after(
+            t,
+            (
+                r'(?:tenant|lessee|resident|renter)\s*names?\s*[:\-]\s*([A-Za-z][A-Za-z\'\-\s\.]{1,60})',
+                r'(?:tenant|lessee|resident)\s*\(\s*s\s*\)\s*[:\-]\s*([A-Za-z][A-Za-z\'\-\s\.]{1,60})',
+            ),
+        )
     if name:
         out['tenant_name'] = name
 
-    email = _after_label(t, "Tenant's Email:")
-    if not email:
-        m = _EMAIL_RE.search(t)
-        # Prefer email near Tenant's Email label
-        near = re.search(r"Tenant's Email:.{0,80}", t, re.I | re.S)
+    email = _first_labeled(t, _EMAIL_LABELS)
+    if email:
+        em = _EMAIL_RE.search(email)
+        email = em.group(0) if em else email
+    if not email or _is_skipped_email(email):
+        # Prefer emails near tenant wording
+        near = re.search(
+            r'(?:tenant|lessee|resident).{0,40}?(?:email|e-mail).{0,40}',
+            t,
+            re.I | re.S,
+        )
         if near:
             em = _EMAIL_RE.search(near.group(0))
-            if em:
+            if em and not _is_skipped_email(em.group(0)):
                 email = em.group(0)
-        elif m and 'neelarealestatellc' not in m.group(0).lower():
-            # Avoid picking landlord Zelle email as tenant
-            email = ''
-    if email and 'neelarealestatellc' not in email.lower():
+        if not email or _is_skipped_email(email):
+            for em in _EMAIL_RE.finditer(t):
+                if not _is_skipped_email(em.group(0)):
+                    email = em.group(0)
+                    break
+            else:
+                email = ''
+    if email and not _is_skipped_email(email):
         out['email'] = email.strip()
 
-    phone = _after_label(t, "Tenant's Phone:")
+    phone = _first_labeled(t, _PHONE_LABELS)
     if phone:
         pm = _PHONE_RE.search(phone)
         out['phone'] = pm.group(0) if pm else phone
     else:
-        near = re.search(r"Tenant's Phone:.{0,60}", t, re.I | re.S)
+        near = re.search(
+            r'(?:tenant|lessee|resident).{0,40}?(?:phone|telephone|mobile|cell).{0,40}',
+            t,
+            re.I | re.S,
+        )
         if near:
             pm = _PHONE_RE.search(near.group(0))
             if pm:
                 out['phone'] = pm.group(0)
 
-    addr = _after_label(t, 'Property Address:', max_len=200)
+    addr = _first_labeled(t, _ADDRESS_LABELS, max_len=200)
+    if not addr:
+        addr = _fuzzy_after(
+            t,
+            (
+                r'(?:property|premises|dwelling|rental)\s+address\s*[:\-]\s*(.+)',
+                r'(?:located at|premises at|property at)\s*[:\-]?\s*(.+)',
+            ),
+            max_len=200,
+        )
     if addr:
         out['property_address'] = addr
 
-    rent_line = _after_label(t, 'Monthly Rent:')
+    rent_line = _first_labeled(t, _RENT_LABELS)
     if rent_line:
         money = _parse_money(rent_line)
         if money:
             out['rent_amount'] = money
-    else:
-        m = re.search(r'Monthly Rent:\s*\$?\s*([\d,]+\.?\d*)', t, re.I)
+    if 'rent_amount' not in out:
+        m = re.search(
+            r'(?:monthly\s+)?(?:base\s+)?rent(?:al)?(?:\s+amount)?\s*(?:is|:|of)?\s*\$?\s*([\d,]+\.?\d*)',
+            t,
+            re.I,
+        )
         if m:
             money = _parse_money(m.group(1))
             if money:
                 out['rent_amount'] = money
 
     dep = re.search(
-        r'A security deposit of\s*\$?\s*([\d,]+\.?\d*)',
+        r'(?:security\s+)?deposit(?:\s+of)?\s*(?:is|:|of)?\s*\$?\s*([\d,]+\.?\d*)',
         t,
         re.I,
     )
+    if not dep:
+        dep = re.search(
+            r'A security deposit of\s*\$?\s*([\d,]+\.?\d*)',
+            t,
+            re.I,
+        )
     if dep:
         money = _parse_money(dep.group(1))
         if money:
             out['deposit'] = money
 
-    # Standard lease dates
+    # Date ranges — Neela wording + generic lease term wording
     std = re.search(
         r'start date of\s+([^\n]+?)\s+and an end date of\s+([^\n\.]+)',
         t,
         re.I,
     )
+    if not std:
+        std = re.search(
+            r'(?:commenc(?:e|ing)|begin(?:ning)?|start(?:ing)?)\s*(?:date|on)?\s*(?:of|:)?\s*([^\n,]{4,40}).{0,80}?'
+            r'(?:end(?:ing)?|expir(?:e|ing|ation)|terminat(?:e|ion))\s*(?:date|on)?\s*(?:of|:)?\s*([^\n\.]{4,40})',
+            t,
+            re.I | re.S,
+        )
+    if not std:
+        std = re.search(
+            r'(?:lease\s+term|term\s+of\s+(?:this\s+)?(?:lease|agreement)).{0,60}?'
+            r'(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}).{0,40}?'
+            r'(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})',
+            t,
+            re.I | re.S,
+        )
     if std:
         start = _parse_date(std.group(1))
         end = _parse_date(std.group(2))
@@ -232,16 +432,39 @@ def _extract_text_patterns(full_text: str) -> dict[str, str]:
             out['lease_end'] = end
     else:
         mtm = re.search(
-            r'month-to-month lease with a start date of\s+([^\n]+)',
+            r'(?:month-to-month|month to month).{0,80}?start(?:\s+date)?\s*(?:of|on)?\s*([^\n\.]{4,40})',
             t,
-            re.I,
+            re.I | re.S,
         )
         if mtm:
             start = _parse_date(mtm.group(1))
             if start:
                 out['lease_start'] = start
+        # Lone start / end labels
+        if 'lease_start' not in out:
+            start_l = _fuzzy_after(
+                t,
+                (
+                    r'(?:lease\s+)?start(?:\s+date)?\s*[:\-]\s*([^\n]{4,40})',
+                    r'commencement\s+date\s*[:\-]\s*([^\n]{4,40})',
+                ),
+            )
+            start = _parse_date(start_l)
+            if start:
+                out['lease_start'] = start
+        if 'lease_end' not in out:
+            end_l = _fuzzy_after(
+                t,
+                (
+                    r'(?:lease\s+)?end(?:\s+date)?\s*[:\-]\s*([^\n]{4,40})',
+                    r'expir(?:ation|y)\s+date\s*[:\-]\s*([^\n]{4,40})',
+                ),
+            )
+            end = _parse_date(end_l)
+            if end:
+                out['lease_end'] = end
 
-    occ = _after_label(t, 'Occupants:', max_len=200)
+    occ = _first_labeled(t, _OCCUPANT_LABELS, max_len=200)
     if occ and not re.match(r'^_+$', occ):
         out['other_occupants'] = occ
 
@@ -264,7 +487,6 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             'source': None,
         }
 
-    # Convert image uploads to single-page PDF for text (OCR not available)
     open_bytes = raw
     lower = (filename or '').lower()
     if not raw.startswith(b'%PDF'):
@@ -272,7 +494,7 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             img = fitz.open(stream=raw, filetype=(lower.rsplit('.', 1)[-1] or 'png'))
             open_bytes = img.convert_to_pdf()
             warnings.append(
-                'Image upload converted to PDF. Scanned pages without text cannot be read — use a text PDF or fill fields manually.'
+                'Image upload converted to PDF. Scanned pages without selectable text often cannot be read — use a text PDF when possible, or fill remaining fields manually.'
             )
         except Exception:
             return {
@@ -295,7 +517,6 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
     text_fields = _extract_text_patterns(full_text)
 
     merged: dict[str, str] = {}
-    # Prefer AcroForm when present (typed values), else text
     for key in (
         'tenant_name',
         'email',
@@ -312,15 +533,14 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
     source = 'acroform' if any(acro.values()) else ('text' if any(text_fields.values()) else None)
 
     if not any(merged.values()):
-        # Detect image-only pages
         has_text = bool(full_text.strip())
         if not has_text:
             warnings.append(
-                'No readable text found in this PDF (likely a scan). Type details manually or upload a text-based lease.'
+                'No readable text found in this PDF (likely a scan). Fill details manually, or upload a text-based / fillable lease PDF.'
             )
         else:
             warnings.append(
-                'Could not match lease fields. Confirm this is a Texas / Neela residential lease, or fill manually.'
+                'Could not auto-read enough fields from this lease. Fill the form manually — any lease file can still be saved with the tenant.'
             )
 
     first, last = _split_name(merged.get('tenant_name', ''))
