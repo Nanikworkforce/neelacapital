@@ -133,6 +133,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     setPaymentSubTab,
     selectedPaymentMethod,
     setSelectedPaymentMethod,
+    paymentInfo,
     downloadReceipt,
     submitPaymentWithProof,
   } = usePayments(currentTenant, tenantId);
@@ -759,8 +760,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   );
 
   const renderPaymentInstructionsWrapper = (method: string) => {
-    return renderPaymentInstructions({ method, residentBalance });
-    };
+    return renderPaymentInstructions({ method, residentBalance, paymentInfo });
+  };
 
   if (authBootstrapping) {
     return (
@@ -1529,18 +1530,47 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       <div className="space-y-6 sm:space-y-8">
                         <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8">
                           <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2 sm:mb-3">How to Pay Your Rent</h3>
-                          <p className="text-gray-600 text-sm sm:text-base">Choose a payment method below to see detailed instructions.</p>
+                          <p className="text-gray-600 text-sm sm:text-base">
+                            {paymentInfo?.methods_note
+                              || 'Zelle is the primary method (same details as your lease). Choose another option only if needed.'}
+                          </p>
+                        </div>
+
+                        <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border-2 border-emerald-200 p-5 sm:p-6 lg:p-8" data-onboarding="zelle-primary-section">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPaymentMethod('zelle')}
+                            className={`w-full text-left rounded-xl border-2 p-4 sm:p-5 transition-all ${
+                              selectedPaymentMethod === 'zelle'
+                                ? 'border-emerald-500 bg-emerald-50'
+                                : 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400'
+                            }`}
+                          >
+                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Smartphone className="w-5 h-5 text-emerald-700" />
+                                  <span className="text-lg font-bold text-emerald-950">Zelle</span>
+                                  <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-600 text-white px-2 py-0.5 rounded">Preferred</span>
+                                </div>
+                                <p className="text-sm text-emerald-900">
+                                  Send to <span className="font-mono font-semibold">{paymentInfo?.zelle?.email || 'neelarealestatellc@gmail.com'}</span>
+                                  {' '}— same as your lease.
+                                </p>
+                              </div>
+                              <span className="text-sm font-semibold text-emerald-800 shrink-0">View instructions →</span>
+                            </div>
+                          </button>
                         </div>
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
                           <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8" data-onboarding="digital-payments-section">
                             <h4 className="text-base sm:text-lg font-semibold text-gray-900 mb-4 sm:mb-6 flex items-center">
                               <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3 text-blue-600" />
-                              Digital Payments
+                              Other digital options
                             </h4>
                             <div className="grid grid-cols-2 gap-3 sm:gap-4">
                               {[
-                                { id: 'zelle', label: 'Zelle', desc: 'Bank transfer' },
                                 { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
                                 { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
                                 { id: 'applepay', label: 'Apple Pay', desc: 'Apple device' },
@@ -1610,7 +1640,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
                               </button>
                             </div>
-                            {selectedPaymentMethod && renderPaymentInstructions({ method: selectedPaymentMethod, residentBalance })}
+                            {selectedPaymentMethod && renderPaymentInstructions({ method: selectedPaymentMethod, residentBalance, paymentInfo })}
                             <div className="mt-6 pt-6 border-t border-gray-200">
                               <h5 className="font-semibold text-gray-900 mb-3 flex items-center">
                                 <Upload className="w-4 h-4 mr-2 text-emerald-600" />
