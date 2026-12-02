@@ -1536,18 +1536,20 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           </p>
                         </div>
 
-                        <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border-2 border-emerald-200 p-5 sm:p-6 lg:p-8" data-onboarding="zelle-primary-section">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPaymentMethod('zelle')}
-                            className={`w-full text-left rounded-xl border-2 p-4 sm:p-5 transition-all ${
-                              selectedPaymentMethod === 'zelle'
-                                ? 'border-emerald-500 bg-emerald-50'
-                                : 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400'
-                            }`}
-                          >
-                            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                              <div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8 items-start">
+                          {/* Left: all payment methods — cash under digital */}
+                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 space-y-6" data-onboarding="digital-payments-section">
+                            <div data-onboarding="zelle-primary-section">
+                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Primary — Zelle</h4>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPaymentMethod('zelle')}
+                                className={`w-full text-left rounded-xl border-2 p-4 sm:p-5 transition-all ${
+                                  selectedPaymentMethod === 'zelle'
+                                    ? 'border-emerald-500 bg-emerald-50 shadow-sm'
+                                    : 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400'
+                                }`}
+                              >
                                 <div className="flex items-center gap-2 mb-1">
                                   <Smartphone className="w-5 h-5 text-emerald-700" />
                                   <span className="text-lg font-bold text-emerald-950">Zelle</span>
@@ -1557,157 +1559,157 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                   Send to <span className="font-mono font-semibold">{paymentInfo?.zelle?.email || 'neelarealestatellc@gmail.com'}</span>
                                   {' '}— same as your lease.
                                 </p>
+                              </button>
+                            </div>
+
+                            <div>
+                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center">
+                                <Smartphone className="w-4 h-4 mr-1.5 text-blue-600" />
+                                Other digital options
+                              </h4>
+                              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                                {[
+                                  { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
+                                  { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
+                                  { id: 'applepay', label: 'Apple Pay', desc: 'Apple device' },
+                                  { id: 'ach', label: 'ACH', desc: 'Bank account' },
+                                  { id: 'card', label: 'Card', desc: 'Credit/Debit' },
+                                ].map((method) => (
+                                  <button
+                                    key={method.id}
+                                    type="button"
+                                    onClick={() => setSelectedPaymentMethod(method.id as PaymentMethod)}
+                                    className={`p-3 sm:p-4 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
+                                      selectedPaymentMethod === method.id
+                                        ? 'border-blue-500 bg-blue-50 shadow-sm'
+                                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
+                                    }`}
+                                  >
+                                    <div className="font-semibold text-gray-900 text-sm sm:text-base">{method.label}</div>
+                                    <div className="text-xs text-gray-500 mt-1">{method.desc}</div>
+                                  </button>
+                                ))}
                               </div>
-                              <span className="text-sm font-semibold text-emerald-800 shrink-0">View instructions →</span>
                             </div>
-                          </button>
-                        </div>
 
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
-                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8" data-onboarding="digital-payments-section">
-                            <h4 className="text-base sm:text-lg font-semibold text-gray-900 mb-4 sm:mb-6 flex items-center">
-                              <Smartphone className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3 text-blue-600" />
-                              Other digital options
-                            </h4>
-                            <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                              {[
-                                { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
-                                { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
-                                { id: 'applepay', label: 'Apple Pay', desc: 'Apple device' },
-                                { id: 'ach', label: 'ACH', desc: 'Bank account' },
-                                { id: 'card', label: 'Card', desc: 'Credit/Debit' },
-                              ].map((method) => (
-                                <button
-                                  key={method.id}
-                                  onClick={() => setSelectedPaymentMethod(selectedPaymentMethod === method.id ? null : method.id as PaymentMethod)}
-                                  className={`p-3 sm:p-4 lg:p-5 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
-                                    selectedPaymentMethod === method.id
-                                      ? 'border-blue-500 bg-blue-50 shadow-sm'
-                                      : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
-                                  }`}
-                                >
-                                  <div className="font-semibold text-gray-900 text-sm sm:text-base">{method.label}</div>
-                                  <div className="text-xs text-gray-500 mt-1">{method.desc}</div>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8" data-onboarding="cash-payments-section">
-                            <h4 className="text-base sm:text-lg font-semibold text-gray-900 mb-4 sm:mb-6 flex items-center">
-                              <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3 text-emerald-600" />
-                              Cash Payments
-                            </h4>
-                            <button
-                              onClick={() => setSelectedPaymentMethod(selectedPaymentMethod === 'cash' ? null : 'cash')}
-                              className={`w-full p-5 sm:p-6 lg:p-7 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
-                                selectedPaymentMethod === 'cash'
-                                  ? 'border-emerald-500 bg-emerald-50 shadow-sm'
-                                  : 'border-gray-200 hover:border-emerald-300 hover:bg-gray-50'
-                              }`}
-                            >
-                              <div className="font-semibold text-gray-900 text-base sm:text-lg mb-1 sm:mb-2">Cash</div>
-                              <div className="text-xs sm:text-sm text-gray-500">Physical cash payment instructions</div>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8" data-onboarding="upload-proof-section">
-                          <h4 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-3 flex items-center">
-                            <Upload className="w-5 h-5 sm:w-6 sm:h-6 mr-2 sm:mr-3 text-emerald-600" />
-                            Upload Proof of Payment
-                          </h4>
-                          <p className="text-gray-600 text-sm sm:text-base">After paying by any method above, select the method you used to see instructions and attach a screenshot or receipt. The manager will review and confirm.</p>
-                        </div>
-
-                        {selectedPaymentMethod && (
-                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 animate-fadeIn">
-                            <div className="flex items-start justify-between mb-4 sm:mb-6 gap-3">
-                              <h4 className="text-xl sm:text-2xl font-bold text-gray-900">
-                                {selectedPaymentMethod === 'zelle' && 'Zelle Payment Instructions'}
-                                {selectedPaymentMethod === 'cashapp' && 'CashApp Payment Instructions'}
-                                {selectedPaymentMethod === 'venmo' && 'Venmo Payment Instructions'}
-                                {selectedPaymentMethod === 'applepay' && 'Apple Pay Payment Instructions'}
-                                {selectedPaymentMethod === 'ach' && 'ACH Payment Instructions'}
-                                {selectedPaymentMethod === 'card' && 'Card Payment Instructions'}
-                                {selectedPaymentMethod === 'cash' && 'Cash Payment Instructions'}
+                            <div className="pt-2 border-t border-gray-100" data-onboarding="cash-payments-section">
+                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center">
+                                <DollarSign className="w-4 h-4 mr-1.5 text-emerald-600" />
+                                Cash payments
                               </h4>
                               <button
-                                onClick={() => setSelectedPaymentMethod(null)}
-                                className="text-gray-400 hover:text-gray-600 p-1.5 sm:p-2 hover:bg-gray-100 rounded-lg transition-colors flex-shrink-0"
-                                aria-label="Close instructions"
-                              >
-                                <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                              </button>
-                            </div>
-                            {selectedPaymentMethod && renderPaymentInstructions({ method: selectedPaymentMethod, residentBalance, paymentInfo })}
-                            <div className="mt-6 pt-6 border-t border-gray-200">
-                              <h5 className="font-semibold text-gray-900 mb-3 flex items-center">
-                                <Upload className="w-4 h-4 mr-2 text-emerald-600" />
-                                Upload proof of payment
-                              </h5>
-                              <p className="text-sm text-gray-500 mb-3">Attach screenshots or receipts of your payment</p>
-                              <input
-                                type="file"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                                multiple
-                                onChange={(e) => {
-                                  setProofFilesForMethod(Array.from(e.target.files || []));
-                                  setProofUploadErrorForMethod(null);
-                                  setProofUploadSuccessForMethod(null);
-                                }}
-                                className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-medium hover:file:bg-emerald-100 mb-3"
-                              />
-                              {proofFilesForMethod.length > 0 && (
-                                <p className="text-xs text-gray-500 mb-3">{proofFilesForMethod.length} file(s) selected</p>
-                              )}
-                              <button
                                 type="button"
-                                disabled={!(currentTenant?.id || tenantId) || residentBalance <= 0 || proofFilesForMethod.length === 0 || isSubmittingProofForMethod}
-                                onClick={async () => {
-                                  const tenantIdToUse = currentTenant?.id || tenantId;
-                                  if (!tenantIdToUse || residentBalance <= 0 || proofFilesForMethod.length === 0) return;
-                                  const methodDisplayNames: Record<string, string> = {
-                                    zelle: 'Zelle', cashapp: 'CashApp', venmo: 'Venmo', applepay: 'Apple Pay',
-                                    ach: 'ACH', card: 'Credit/Debit Card', cash: 'Cash',
-                                  };
-                                  const methodName = methodDisplayNames[selectedPaymentMethod!] || selectedPaymentMethod;
-                                  setIsSubmittingProofForMethod(true);
-                                  setProofUploadErrorForMethod(null);
-                                  setProofUploadSuccessForMethod(null);
-                                  try {
-                                    await submitPaymentWithProof({
-                                      amount: residentBalance,
-                                      method: methodName,
-                                      type: 'Rent',
-                                      date: new Date().toISOString().split('T')[0],
-                                      proofFiles: proofFilesForMethod,
-                                    });
-                                    setProofUploadSuccessForMethod('Proof of payment submitted. The property manager will review and confirm.');
-                                    setProofFilesForMethod([]);
-                                    setTimeout(() => setProofUploadSuccessForMethod(null), 5000);
-                                  } catch (e) {
-                                    setProofUploadErrorForMethod(e instanceof Error ? e.message : 'Failed to submit');
-                                  } finally {
-                                    setIsSubmittingProofForMethod(false);
-                                  }
-                                }}
-                                className="w-full py-3 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                onClick={() => setSelectedPaymentMethod('cash')}
+                                className={`w-full p-4 sm:p-5 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
+                                  selectedPaymentMethod === 'cash'
+                                    ? 'border-emerald-500 bg-emerald-50 shadow-sm'
+                                    : 'border-gray-200 hover:border-emerald-300 hover:bg-gray-50'
+                                }`}
                               >
-                                {isSubmittingProofForMethod ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                                {isSubmittingProofForMethod ? 'Submitting...' : 'Submit proof of payment'}
-                              </button>
-                              {proofUploadErrorForMethod && (
-                                <div className="mt-2 p-3 rounded-lg bg-rose-50 border border-rose-200">
-                                  <p className="text-sm font-medium text-rose-800">Something went wrong. Try again.</p>
-                                  <p className="mt-1 text-xs text-rose-600">{proofUploadErrorForMethod}</p>
-                                  <button type="button" onClick={() => setProofUploadErrorForMethod(null)} className="mt-2 text-sm font-medium text-rose-700 hover:text-rose-900 underline">Try again</button>
+                                <div className="font-semibold text-gray-900 text-base sm:text-lg mb-1">Cash</div>
+                                <div className="text-xs sm:text-sm text-gray-500">
+                                  In person at the office — call {(paymentInfo?.office?.phone || '(832) 429-6309')} first
                                 </div>
-                              )}
-                              {proofUploadSuccessForMethod && <p className="mt-2 text-sm text-emerald-600 font-medium">{proofUploadSuccessForMethod}</p>}
+                              </button>
                             </div>
                           </div>
-                        )}
+
+                          {/* Right: instructions for whichever method is selected */}
+                          <div
+                            className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 lg:sticky lg:top-4"
+                            data-onboarding="upload-proof-section"
+                          >
+                            {selectedPaymentMethod ? (
+                              <div className="animate-fadeIn">
+                                <div className="flex items-start justify-between mb-4 sm:mb-6 gap-3">
+                                  <h4 className="text-xl sm:text-2xl font-bold text-gray-900">
+                                    {selectedPaymentMethod === 'zelle' && 'Zelle Payment Instructions'}
+                                    {selectedPaymentMethod === 'cashapp' && 'CashApp Payment Instructions'}
+                                    {selectedPaymentMethod === 'venmo' && 'Venmo Payment Instructions'}
+                                    {selectedPaymentMethod === 'applepay' && 'Apple Pay Payment Instructions'}
+                                    {selectedPaymentMethod === 'ach' && 'ACH Payment Instructions'}
+                                    {selectedPaymentMethod === 'card' && 'Card Payment Instructions'}
+                                    {selectedPaymentMethod === 'cash' && 'Cash Payment Instructions'}
+                                  </h4>
+                                </div>
+                                {renderPaymentInstructions({ method: selectedPaymentMethod, residentBalance, paymentInfo })}
+                                <div className="mt-6 pt-6 border-t border-gray-200">
+                                  <h5 className="font-semibold text-gray-900 mb-3 flex items-center">
+                                    <Upload className="w-4 h-4 mr-2 text-emerald-600" />
+                                    Upload proof of payment
+                                  </h5>
+                                  <p className="text-sm text-gray-500 mb-3">Attach screenshots or receipts of your payment</p>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    multiple
+                                    onChange={(e) => {
+                                      setProofFilesForMethod(Array.from(e.target.files || []));
+                                      setProofUploadErrorForMethod(null);
+                                      setProofUploadSuccessForMethod(null);
+                                    }}
+                                    className="w-full text-sm text-gray-600 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-medium hover:file:bg-emerald-100 mb-3"
+                                  />
+                                  {proofFilesForMethod.length > 0 && (
+                                    <p className="text-xs text-gray-500 mb-3">{proofFilesForMethod.length} file(s) selected</p>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={!(currentTenant?.id || tenantId) || residentBalance <= 0 || proofFilesForMethod.length === 0 || isSubmittingProofForMethod}
+                                    onClick={async () => {
+                                      const tenantIdToUse = currentTenant?.id || tenantId;
+                                      if (!tenantIdToUse || residentBalance <= 0 || proofFilesForMethod.length === 0) return;
+                                      const methodDisplayNames: Record<string, string> = {
+                                        zelle: 'Zelle', cashapp: 'CashApp', venmo: 'Venmo', applepay: 'Apple Pay',
+                                        ach: 'ACH', card: 'Credit/Debit Card', cash: 'Cash',
+                                      };
+                                      const methodName = methodDisplayNames[selectedPaymentMethod!] || selectedPaymentMethod;
+                                      setIsSubmittingProofForMethod(true);
+                                      setProofUploadErrorForMethod(null);
+                                      setProofUploadSuccessForMethod(null);
+                                      try {
+                                        await submitPaymentWithProof({
+                                          amount: residentBalance,
+                                          method: methodName,
+                                          type: 'Rent',
+                                          date: new Date().toISOString().split('T')[0],
+                                          proofFiles: proofFilesForMethod,
+                                        });
+                                        setProofUploadSuccessForMethod('Proof of payment submitted. The property manager will review and confirm.');
+                                        setProofFilesForMethod([]);
+                                        setTimeout(() => setProofUploadSuccessForMethod(null), 5000);
+                                      } catch (e) {
+                                        setProofUploadErrorForMethod(e instanceof Error ? e.message : 'Failed to submit');
+                                      } finally {
+                                        setIsSubmittingProofForMethod(false);
+                                      }
+                                    }}
+                                    className="w-full py-3 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                  >
+                                    {isSubmittingProofForMethod ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                                    {isSubmittingProofForMethod ? 'Submitting...' : 'Submit proof of payment'}
+                                  </button>
+                                  {proofUploadErrorForMethod && (
+                                    <div className="mt-2 p-3 rounded-lg bg-rose-50 border border-rose-200">
+                                      <p className="text-sm font-medium text-rose-800">Something went wrong. Try again.</p>
+                                      <p className="mt-1 text-xs text-rose-600">{proofUploadErrorForMethod}</p>
+                                      <button type="button" onClick={() => setProofUploadErrorForMethod(null)} className="mt-2 text-sm font-medium text-rose-700 hover:text-rose-900 underline">Try again</button>
+                                    </div>
+                                  )}
+                                  {proofUploadSuccessForMethod && <p className="mt-2 text-sm text-emerald-600 font-medium">{proofUploadSuccessForMethod}</p>}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex flex-col items-center justify-center text-center py-12 px-4 min-h-[280px]">
+                                <Smartphone className="w-10 h-10 text-slate-300 mb-3" />
+                                <p className="text-base font-semibold text-gray-800 mb-1">Select a payment method</p>
+                                <p className="text-sm text-gray-500 max-w-xs">
+                                  Choose Zelle, another digital option, or cash on the left — instructions appear here.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>
