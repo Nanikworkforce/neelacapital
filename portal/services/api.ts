@@ -1848,6 +1848,51 @@ export const api = {
     return data;
   },
 
+  /** Download a blob from an authenticated GET and trigger a browser save. */
+  downloadAuthenticatedBlob: async (path: string, fallbackFilename: string): Promise<void> => {
+    const url = path.startsWith('http') ? path : `${API_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+    const response = await fetchWithAuth(url, { headers: getHeaders(false) });
+    if (!response.ok) {
+      let detail = 'Download failed';
+      try {
+        const err = await response.json();
+        detail = err.detail || err.error || detail;
+      } catch {
+        /* ignore */
+      }
+      throw new Error(detail);
+    }
+    const blob = await response.blob();
+    let filename = fallbackFilename;
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    if (match?.[1]) filename = match[1];
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objectUrl;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+  },
+
+  /** CSV roster of tenants in staff scope. */
+  exportTenantsCsv: async (status?: string): Promise<void> => {
+    const q = status ? `?status=${encodeURIComponent(status)}` : '';
+    await api.downloadAuthenticatedBlob(`/tenants/export/${q}`, 'neela_tenants.csv');
+  },
+
+  /** ZIP packet (or CSV) for one tenant. */
+  exportTenantPacket: async (tenantId: string, format: 'zip' | 'csv' = 'zip'): Promise<void> => {
+    const q = format === 'csv' ? '?format=csv' : '';
+    await api.downloadAuthenticatedBlob(
+      `/tenants/${tenantId}/export/${q}`,
+      format === 'csv' ? `neela_tenant_${tenantId}.csv` : `neela_tenant_${tenantId}.zip`,
+    );
+  },
+
   /** Parse a signed lease PDF/photo into Add Existing Tenant autofill fields. */
   extractLeaseForTenant: async (file: File): Promise<{
     first_name?: string;

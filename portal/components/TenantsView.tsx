@@ -109,6 +109,8 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [isAddExistingOpen, setIsAddExistingOpen] = useState(false);
   const [isSendingProfileLink, setIsSendingProfileLink] = useState(false);
+  const [isExportingTenants, setIsExportingTenants] = useState(false);
+  const [isExportingTenant, setIsExportingTenant] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [processingAction, setProcessingAction] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -1222,6 +1224,37 @@ Landlord                            Tenant
   // Demo utility removed for production — use real signing / Resend Link only.
 
   // Add/Edit Resident Handlers
+  const handleExportAllTenants = async () => {
+    setIsExportingTenants(true);
+    setErrorMessage(null);
+    try {
+      await api.exportTenantsCsv(activeTab === 'residents' ? 'Active' : undefined);
+      setSuccessMessage(
+        activeTab === 'residents'
+          ? 'Active residents CSV downloaded.'
+          : 'Tenants CSV downloaded.',
+      );
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : 'Export failed');
+    } finally {
+      setIsExportingTenants(false);
+    }
+  };
+
+  const handleExportSelectedTenant = async () => {
+    if (!selectedApplicant?.id) return;
+    setIsExportingTenant(true);
+    setErrorMessage(null);
+    try {
+      await api.exportTenantPacket(String(selectedApplicant.id), 'zip');
+      setSuccessMessage(`Export packet downloaded for ${selectedApplicant.name}.`);
+    } catch (e) {
+      setErrorMessage(e instanceof Error ? e.message : 'Export failed');
+    } finally {
+      setIsExportingTenant(false);
+    }
+  };
+
   const openAddResidentModal = () => {
     setEditingTenant(null);
     setFormData({
@@ -1375,6 +1408,17 @@ Landlord                            Tenant
                 <span className="hidden sm:inline">Applications </span>({applicants.length})
              </button>
            </div>
+           <button
+             type="button"
+             onClick={() => void handleExportAllTenants()}
+             disabled={isExportingTenants}
+             className="px-3 sm:px-4 py-1.5 sm:py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors text-xs sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap disabled:opacity-50"
+             title={activeTab === 'residents' ? 'Download Active residents as CSV' : 'Download all tenants as CSV'}
+           >
+             {isExportingTenants ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /> : <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
+             <span className="hidden sm:inline">{activeTab === 'residents' ? 'Export residents' : 'Export CSV'}</span>
+             <span className="sm:hidden">Export</span>
+           </button>
            {activeTab === 'residents' && (
              <button
                onClick={() => setIsAddExistingOpen(true)}
@@ -1553,6 +1597,16 @@ Landlord                            Tenant
                                <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> Declining...
                              </>
                            ) : 'Decline'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleExportSelectedTenant()}
+                          disabled={isExportingTenant}
+                          className="w-full py-2 sm:py-2.5 bg-white border border-slate-300 text-slate-700 rounded-lg font-medium hover:bg-slate-50 transition-colors text-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                          title="Download ZIP with profile, payments, and documents"
+                        >
+                          {isExportingTenant ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                          {isExportingTenant ? 'Exporting…' : 'Export tenant file'}
                         </button>
                  </div>
               </div>
@@ -3124,6 +3178,29 @@ Landlord                            Tenant
                 </div>
               )}
               <div className="flex flex-wrap justify-end gap-3">
+              {editingTenant?.id && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsExportingTenant(true);
+                    setErrorMessage(null);
+                    try {
+                      await api.exportTenantPacket(String(editingTenant.id), 'zip');
+                      setSuccessMessage(`Export packet downloaded for ${editingTenant.name}.`);
+                    } catch (e) {
+                      setErrorMessage(e instanceof Error ? e.message : 'Export failed');
+                    } finally {
+                      setIsExportingTenant(false);
+                    }
+                  }}
+                  disabled={isExportingTenant || isSaving}
+                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium flex items-center gap-2 disabled:opacity-50"
+                  title="Download ZIP with profile, payments, and documents"
+                >
+                  {isExportingTenant ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                  {isExportingTenant ? 'Exporting…' : 'Export file'}
+                </button>
+              )}
               <button
                 onClick={() => setIsResidentModalOpen(false)}
                 className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
