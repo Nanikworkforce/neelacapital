@@ -17,7 +17,9 @@ const sourceLabels: Record<string, string> = {
   zillow: 'Zillow',
 };
 
-const InquiriesView: React.FC = () => {
+const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }> = ({
+  onUnreadCountChange,
+}) => {
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,12 +29,18 @@ const InquiriesView: React.FC = () => {
   const [selected, setSelected] = useState<Inquiry | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const reportUnread = (rows: Inquiry[]) => {
+    const count = rows.filter((i) => i.status === 'new').length;
+    onUnreadCountChange?.(count);
+  };
+
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
       const data = await api.getInquiries();
       setInquiries(data);
+      reportUnread(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load inquiries');
     } finally {
@@ -45,7 +53,10 @@ const InquiriesView: React.FC = () => {
   }, []);
 
   useOnLiveChange(['inquiries'], () => {
-    api.getInquiries().then(setInquiries).catch(() => {});
+    api.getInquiries().then((data) => {
+      setInquiries(data);
+      reportUnread(data);
+    }).catch(() => {});
   });
 
   const filtered = inquiries.filter((item) => {
@@ -61,7 +72,11 @@ const InquiriesView: React.FC = () => {
     setError(null);
     try {
       const updated = await api.updateInquiry(id, { status });
-      setInquiries((prev) => prev.map((i) => (i.id === id ? updated : i)));
+      setInquiries((prev) => {
+        const next = prev.map((i) => (i.id === id ? updated : i));
+        reportUnread(next);
+        return next;
+      });
       if (selected?.id === id) setSelected(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to update inquiry');
@@ -74,6 +89,27 @@ const InquiriesView: React.FC = () => {
     setSelected(item);
     if (item.status === 'new') {
       await updateStatus(item.id, 'read');
+    }
+  };
+
+  const markAllRead = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.markAllInquiriesRead();
+      setInquiries((prev) => {
+        const next = prev.map((i) => (i.status === 'new' ? { ...i, status: 'read' as const } : i));
+        reportUnread(next);
+        return next;
+      });
+      if (selected?.status === 'new') {
+        setSelected({ ...selected, status: 'read' });
+      }
+      onUnreadCountChange?.(0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to mark all as read');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -93,6 +129,17 @@ const InquiriesView: React.FC = () => {
             )}
           </p>
         </div>
+        {newCount > 0 && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={markAllRead}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[40px]"
+          >
+            <Eye className="w-4 h-4" />
+            Mark all as read
+          </button>
+        )}
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">

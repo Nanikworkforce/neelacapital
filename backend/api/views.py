@@ -253,6 +253,14 @@ class InquiryViewSet(viewsets.ModelViewSet):
         count = Inquiry.objects.filter(status='new').count()
         return Response({'count': count, 'status': 'new'})
 
+    @action(detail=False, methods=['post'], url_path='mark-all-read')
+    def mark_all_read(self, request):
+        """Clear the sidebar badge by marking every new inquiry as read."""
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Staff only.')
+        updated = Inquiry.objects.filter(status='new').update(status='read')
+        return Response({'updated': updated, 'count': 0})
+
     def create(self, request, *args, **kwargs):
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         first_name = (data.get('first_name') or data.get('firstName') or '').strip()

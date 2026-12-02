@@ -1085,6 +1085,20 @@ export const api = {
     return Number(data.count) || 0;
   },
 
+  markAllInquiriesRead: async (): Promise<number> => {
+    const response = await fetchWithAuth(`${API_URL}/inquiries/mark-all-read/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error || err.detail || 'Failed to mark inquiries as read');
+    }
+    const data = await response.json().catch(() => ({ updated: 0 }));
+    return Number(data.updated) || 0;
+  },
+
   getInquiries: async (): Promise<Inquiry[]> => {
     const response = await fetchWithAuth(`${API_URL}/inquiries/`, {
       headers: getHeaders(false, true),
