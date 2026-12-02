@@ -209,6 +209,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   
   const [proofFilesForMethod, setProofFilesForMethod] = useState<File[]>([]);
   const [isSubmittingProofForMethod, setIsSubmittingProofForMethod] = useState(false);
+  const [isDownloadingStatement, setIsDownloadingStatement] = useState(false);
+  const [statementDownloadError, setStatementDownloadError] = useState<string | null>(null);
   const [proofUploadErrorForMethod, setProofUploadErrorForMethod] = useState<string | null>(null);
   const [proofUploadSuccessForMethod, setProofUploadSuccessForMethod] = useState<string | null>(null);
 
@@ -1501,25 +1503,47 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                               Pay Now
                             </button>
                             {currentTenant?.id && (
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    const blob = await api.downloadAccountStatement(String(currentTenant.id), 'pdf');
-                                    const url = URL.createObjectURL(blob);
-                                    const a = document.createElement('a');
-                                    a.href = url;
-                                    a.download = `statement_${currentTenant.id}.pdf`;
-                                    a.click();
-                                    URL.revokeObjectURL(url);
-                                  } catch (e) {
-                                    console.error(e);
-                                  }
-                                }}
-                                className="w-full mt-3 py-2.5 font-semibold rounded-xl border border-white/40 text-white hover:bg-white/10 text-sm"
-                              >
-                                Download account statement
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isDownloadingStatement}
+                                  onClick={async () => {
+                                    setIsDownloadingStatement(true);
+                                    setStatementDownloadError(null);
+                                    try {
+                                      const blob = await api.downloadAccountStatement(String(currentTenant.id), 'pdf');
+                                      if (!blob || blob.size === 0) {
+                                        throw new Error('Statement file was empty. Try again or contact the office.');
+                                      }
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = `Neela_Account_Statement_${currentTenant.id}.pdf`;
+                                      a.rel = 'noopener';
+                                      document.body.appendChild(a);
+                                      a.click();
+                                      a.remove();
+                                      setTimeout(() => URL.revokeObjectURL(url), 1500);
+                                    } catch (e) {
+                                      console.error(e);
+                                      setStatementDownloadError(
+                                        e instanceof Error ? e.message : 'Could not download statement. Please try again.',
+                                      );
+                                    } finally {
+                                      setIsDownloadingStatement(false);
+                                    }
+                                  }}
+                                  className="w-full mt-3 py-2.5 font-semibold rounded-xl border border-white/40 text-white hover:bg-white/10 text-sm disabled:opacity-60 disabled:cursor-wait flex items-center justify-center gap-2"
+                                >
+                                  {isDownloadingStatement ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                                  {isDownloadingStatement ? 'Preparing PDF…' : 'Download account statement'}
+                                </button>
+                                {statementDownloadError && (
+                                  <p className="mt-2 text-xs text-rose-100 bg-rose-900/40 rounded-lg px-3 py-2">
+                                    {statementDownloadError}
+                                  </p>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>
