@@ -185,6 +185,34 @@ class TenantBalanceUnitTests(TestCase):
         # return rent_due + unpaid_deposit - total_paid + pending = 1000 + 0 - 1450 + 0 = -450
         self.assertEqual(self.tenant.calculate_balance(), Decimal('-450.00'))
 
+    def test_combined_move_in_rent_payment_clears_deposit(self):
+        """One Paid payment covering rent+deposit (typed Rent) satisfies deposit_is_paid."""
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1500.00'),
+            date=date.today(),
+            status='Paid',
+            type='Rent',
+            method='Zelle',
+            confirmed_amount=Decimal('1500.00'),
+        )
+        self.assertTrue(self.tenant.deposit_is_paid())
+        # rent 1000 + deposit 0 - 1500 = -500
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('-500.00'))
+
+    def test_pending_move_in_proof_marks_deposit_pending(self):
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1500.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Zelle',
+            proof_of_payment_files=['proof.png'],
+        )
+        self.assertFalse(self.tenant.deposit_is_paid())
+        self.assertTrue(self.tenant.deposit_payment_pending())
+
 
 class InquiryApiTests(TestCase):
     def setUp(self):

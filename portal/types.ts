@@ -110,6 +110,10 @@ export interface Tenant {
   rentAmount: number;
   deposit: number;
   balance: number;
+  /** Backend: deposit cleared (Deposit payment or combined move-in payment). */
+  depositPaid?: boolean;
+  /** Backend: deposit/move-in proof waiting on admin confirm. */
+  depositPending?: boolean;
   creditScore?: number; // Simulated TransUnion score
   backgroundCheckStatus?: 'Pending' | 'Clear' | 'Flagged';
   applicationData?: ApplicationData;

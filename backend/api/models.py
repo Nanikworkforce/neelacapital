@@ -69,9 +69,8 @@ class Tenant(models.Model):
         for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount'):
             total_paid += (p.confirmed_amount if p.confirmed_amount is not None else p.amount) or Decimal('0')
 
-        # Only confirmed Paid Deposit clears the deposit obligation.
-        deposit_paid = self.payments.filter(status='Paid', type='Deposit').exists()
-        unpaid_deposit = Decimal('0') if deposit_paid else (self.deposit or Decimal('0'))
+        # Deposit cleared by Deposit-type payment OR a combined move-in payment.
+        unpaid_deposit = Decimal('0') if self.deposit_is_paid() else (self.deposit or Decimal('0'))
 
         # Admin invoices / late fees (Pending, no proof yet). Ignore Pending+proof
         # (awaiting admin approval) so they do not affect rent/deposit/income figures.
@@ -88,7 +87,13 @@ class Tenant(models.Model):
         if (self.application_data or {}).get('addedByStaff'):
             return unpaid_deposit + pending_charges
 
-        # Mid-month / verbal deals: use the configured first payment when set.
+        rent_due = self.first_period_rent_due()
+        return rent_due + unpaid_deposit - total_paid + pending_charges
+
+    def first_period_rent_due(self):
+        """Rent obligation used for move-in / balance (honors lease firstMonth override)."""
+        from decimal import Decimal
+
         rent_due = self.rent_amount or Decimal('0')
         try:
             first_pay = (
@@ -101,14 +106,62 @@ class Tenant(models.Model):
                 rent_due = Decimal(str(first_pay).replace('$', '').replace(',', '').strip())
         except Exception:
             rent_due = self.rent_amount or Decimal('0')
+        return rent_due
 
-        return rent_due + unpaid_deposit - total_paid + pending_charges
+    def move_in_total_due(self):
+        """Typical amount due at lease signing: first period rent + security deposit."""
+        from decimal import Decimal
+        return (self.first_period_rent_due() or Decimal('0')) + (self.deposit or Decimal('0'))
+
+    @staticmethod
+    def _collected_amount(payment):
+        from decimal import Decimal
+        amt = payment.confirmed_amount if getattr(payment, 'confirmed_amount', None) is not None else payment.amount
+        return amt or Decimal('0')
 
     def deposit_is_paid(self) -> bool:
-        return self.payments.filter(status='Paid', type='Deposit').exists()
+        """
+        True when deposit obligation is satisfied:
+        - a Paid payment typed Deposit, or
+        - a Paid payment large enough to cover move-in (rent + deposit) — common when
+          residents Zelle one total at lease signing and staff confirm it as Rent.
+        """
+        from decimal import Decimal
+
+        deposit = self.deposit or Decimal('0')
+        if deposit <= 0:
+            return True
+        if self.payments.filter(status='Paid', type='Deposit').exists():
+            return True
+        move_in = self.move_in_total_due()
+        # Small float tolerance for money
+        threshold = move_in - Decimal('0.01')
+        for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount', 'type'):
+            if self._collected_amount(p) >= threshold:
+                return True
+        return False
 
     def deposit_payment_pending(self) -> bool:
-        return self.payments.filter(status='Pending', type='Deposit').exists()
+        """Pending deposit proof — typed Deposit, or a pending move-in total with proof attached."""
+        from decimal import Decimal
+
+        if self.deposit_is_paid():
+            return False
+        deposit = self.deposit or Decimal('0')
+        if deposit <= 0:
+            return False
+        if self.payments.filter(status='Pending', type='Deposit').exists():
+            return True
+        move_in = self.move_in_total_due()
+        threshold = move_in - Decimal('0.01')
+        for p in self.payments.filter(status='Pending').only('amount', 'type', 'proof_of_payment_files'):
+            if not p.proof_of_payment_files:
+                continue
+            amt = p.amount or Decimal('0')
+            # Pending proof for the full move-in total (rent + deposit in one Zelle)
+            if amt >= threshold:
+                return True
+        return False
     
     def update_balance(self):
         """Update the balance field with the calculated value"""

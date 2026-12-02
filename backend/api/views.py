@@ -1740,6 +1740,46 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 'status', 'confirmed_amount', 'confirmed_by', 'confirmed_at',
                 'variance_notes', 'rejection_reason',
             ])
+
+            # Move-in Zelle/total: if this Rent (or other) payment covers rent+deposit,
+            # allocate a Paid Deposit row so the tenant dashboard clears "Deposit required".
+            tenant = payment.tenant
+            deposit_amt = tenant.deposit or Decimal('0')
+            if (
+                deposit_amt > 0
+                and (payment.type or '') != 'Deposit'
+                and not tenant.payments.filter(status='Paid', type='Deposit').exclude(pk=payment.pk).exists()
+            ):
+                move_in = tenant.move_in_total_due()
+                if confirmed + Decimal('0.01') >= move_in:
+                    rent_portion = confirmed - deposit_amt
+                    if rent_portion < 0:
+                        rent_portion = Decimal('0')
+                    payment.confirmed_amount = rent_portion
+                    if variance_notes:
+                        payment.variance_notes = (
+                            f'{variance_notes} | Split move-in: ${deposit_amt} marked Deposit.'
+                        )
+                    else:
+                        payment.variance_notes = (
+                            f'Split move-in confirmation: ${rent_portion} rent / ${deposit_amt} deposit.'
+                        )
+                    payment.save(update_fields=['confirmed_amount', 'variance_notes'])
+                    Payment.objects.create(
+                        tenant=tenant,
+                        amount=deposit_amt,
+                        confirmed_amount=deposit_amt,
+                        date=payment.date,
+                        status='Paid',
+                        type='Deposit',
+                        method=payment.method or 'Zelle',
+                        reference=(payment.reference or f'Split from payment #{payment.id}')[:100],
+                        proof_of_payment_files=payment.proof_of_payment_files or [],
+                        confirmed_by=request.user,
+                        confirmed_at=timezone.now(),
+                        variance_notes=f'Auto-allocated from move-in payment #{payment.id}.',
+                    )
+
             payment.tenant.update_balance()
 
         log_activity(
@@ -1750,8 +1790,8 @@ class PaymentViewSet(viewsets.ModelViewSet):
             metadata={
                 'payment_id': payment.id,
                 'amount': str(payment.amount),
-                'confirmed_amount': str(confirmed),
-                'variance_notes': variance_notes,
+                'confirmed_amount': str(payment.confirmed_amount or confirmed),
+                'variance_notes': payment.variance_notes or variance_notes,
             },
         )
         notify_tenant_user(
