@@ -6,7 +6,7 @@ import { getAuthHeader } from '../services/auth';
 import { 
   Search, UserPlus, MoreVertical, CheckCircle, AlertCircle, Clock, 
   FileText, X, Briefcase, Shield, MessageSquare, Download, ChevronRight, Loader2,
-  Check, Sparkles, Send, PenTool, Printer, Edit, Trash2, Save, RefreshCw, Eye
+  Check, Sparkles, Send, PenTool, Printer, Edit, Trash2, Save, RefreshCw, Eye, Upload
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
@@ -17,6 +17,7 @@ import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
 import LeaseExtraOptions from './LeaseExtraOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
+import DocumentFieldPlacer from './DocumentFieldPlacer';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
   const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
@@ -73,6 +74,18 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const leasePdfBlobUrlRef = useRef<string | null>(null);
   const [leaseOptions, setLeaseOptions] = useState<LeaseOptions>(mergeLeaseOptions());
   const [isSavingLeaseOptions, setIsSavingLeaseOptions] = useState(false);
+  const [isUploadingLeasePdf, setIsUploadingLeasePdf] = useState(false);
+  const [fieldPlacer, setFieldPlacer] = useState<{ templateId: number; versionId: number } | null>(null);
+  const [activityFeed, setActivityFeed] = useState<any[]>([]);
+  const [expiringLeases, setExpiringLeases] = useState<any[]>([]);
+  const [moveOutModal, setMoveOutModal] = useState<{
+    open: boolean;
+    date: string;
+    reason: string;
+    inspectionNotes: string;
+    depositNotes: string;
+  }>({ open: false, date: '', reason: '', inspectionNotes: '', depositNotes: '' });
+  const uploadLeaseInputRef = useRef<HTMLInputElement>(null);
 
   // Add/Edit Resident Modal State
   const [isResidentModalOpen, setIsResidentModalOpen] = useState(false);
@@ -109,6 +122,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const residents = tenants.filter(t =>
     t.status === TenantStatus.ACTIVE ||
     t.status === TenantStatus.PAST ||
+    t.status === TenantStatus.MOVING_OUT ||
     t.status === TenantStatus.EVICTION_PENDING
   );
   // Keep Approved in Applications until Finalize Move-In (Active)
@@ -326,8 +340,27 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     }
   };
 
+  const checklistReadyForLease = () => {
+    const c = selectedApplicant?.applicationData?.reviewChecklist || {};
+    return Boolean(c.idVerified && c.incomeVerified && c.docsComplete && c.readyForLease);
+  };
+
+  const moveInChecklistReady = () => {
+    const c = selectedApplicant?.applicationData?.reviewChecklist || {};
+    return Boolean(
+      c.leaseFullySigned &&
+      c.depositReceived &&
+      c.keysReady &&
+      c.walkthroughDone,
+    );
+  };
+
   const handleApproveApplication = async () => {
     if (!selectedApplicant) return;
+    if (!checklistReadyForLease()) {
+      setErrorMessage('Mark ID, income, docs complete, and ready for lease on the review checklist before approving.');
+      return;
+    }
     
     setIsSaving(true);
     setProcessingAction('approve');
@@ -391,6 +424,14 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
 
   const handleFinalizeMoveIn = async () => {
     if (!selectedApplicant) return;
+    if (leaseStatus !== 'Signed') {
+      setErrorMessage('Lease must be fully signed before Finalize Move-In.');
+      return;
+    }
+    if (!moveInChecklistReady()) {
+      setErrorMessage('Complete move-in checklist (signed lease, deposit, keys, walkthrough) first.');
+      return;
+    }
     
     setIsSaving(true);
     setErrorMessage(null);
@@ -537,7 +578,13 @@ Landlord                            Tenant
       if (leaseDocs.length > 0) {
         // Prefer newest by id when available
         const leaseDoc = [...leaseDocs].sort((a: any, b: any) => Number(b.id) - Number(a.id))[0];
-        setGeneratedLeaseDoc(leaseDoc);
+        setGeneratedLeaseDoc({
+          ...leaseDoc,
+          templateId: leaseDoc.template_id || leaseDoc.templateId,
+          templateVersionId: leaseDoc.template_version || leaseDoc.template_version_id || leaseDoc.templateVersionId,
+          pdfUrl: leaseDoc.pdf_url || leaseDoc.pdfUrl,
+          generatedContent: leaseDoc.generated_content || leaseDoc.generatedContent,
+        });
         setLeaseStatus(leaseDoc.status || 'Draft');
 
         const content = leaseDoc.generatedContent || leaseDoc.generated_content || '';
@@ -704,6 +751,7 @@ Landlord                            Tenant
     setSelectedApplicant(applicant);
     setInternalNotes(applicant.applicationData?.internalNotes || '');
     setApplicantModalTab('overview');
+    void loadActivity(applicant.id);
 
     const app = (applicant.applicationData || {}) as Record<string, unknown>;
     const merged = mergeLeaseOptions(app.leaseOptions as Record<string, unknown> | undefined);
@@ -920,6 +968,180 @@ Landlord                            Tenant
     }
   };
 
+  const handleUploadLeasePdf = async (file: File | null) => {
+    if (!file || !selectedApplicant?.id) return;
+    setIsUploadingLeasePdf(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const doc = await api.uploadLeaseForSigning(selectedApplicant.id, file);
+      setGeneratedLeaseDoc({
+        ...doc,
+        id: String(doc.id),
+        generatedContent: doc.generated_content || doc.generatedContent || '',
+        pdfUrl: doc.pdf_url || doc.pdfUrl,
+        templateId: doc.template_id,
+        templateVersionId: doc.template_version_id,
+      });
+      setGeneratedLease(doc.generated_content || '(Uploaded lease PDF ready)');
+      setLeaseStatus(doc.status || 'Draft');
+      if (doc.template_id && doc.template_version_id) {
+        setFieldPlacer({ templateId: Number(doc.template_id), versionId: Number(doc.template_version_id) });
+      }
+      setSuccessMessage('PDF uploaded. Place signature fields, save, then Send Lease.');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to upload lease PDF');
+    } finally {
+      setIsUploadingLeasePdf(false);
+      if (uploadLeaseInputRef.current) uploadLeaseInputRef.current.value = '';
+    }
+  };
+
+  const handleToggleChecklist = async (key: string, value: boolean) => {
+    if (!selectedApplicant?.id) return;
+    try {
+      const nextChecklist = {
+        ...(selectedApplicant.applicationData?.reviewChecklist || {}),
+        [key]: value,
+      };
+      const updated = await api.updateReviewChecklist(selectedApplicant.id, {
+        checklist: nextChecklist,
+      });
+      const appData = updated.application_data || updated.applicationData || {
+        ...selectedApplicant.applicationData,
+        reviewChecklist: nextChecklist,
+      };
+      setSelectedApplicant({
+        ...selectedApplicant,
+        applicationData: {
+          ...appData,
+          reviewChecklist: appData.reviewChecklist || nextChecklist,
+        },
+      });
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to update checklist');
+    }
+  };
+
+  const handleCreateRenewal = async () => {
+    if (!generatedLeaseDoc?.id || !selectedApplicant) return;
+    try {
+      const start = selectedApplicant.leaseEnd || new Date().toISOString().slice(0, 10);
+      const doc = await api.createLeaseRenewal(String(generatedLeaseDoc.id), {
+        lease_start: start,
+        rent_amount: selectedApplicant.rentAmount,
+      });
+      setGeneratedLeaseDoc({
+        ...doc,
+        id: String(doc.id),
+        generatedContent: doc.generated_content || '',
+        pdfUrl: doc.pdf_url || doc.pdfUrl,
+      });
+      setGeneratedLease(doc.generated_content || '(Renewal draft ready)');
+      setLeaseStatus('Draft');
+      setSuccessMessage('Renewal draft created. Review and send for signature.');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to create renewal');
+    }
+  };
+
+  const handleCreateAmendment = async () => {
+    if (!generatedLeaseDoc?.id) return;
+    const note = window.prompt('Describe the amendment (rent change, occupant, etc.)');
+    if (!note?.trim()) return;
+    try {
+      const doc = await api.createLeaseAmendment(String(generatedLeaseDoc.id), note.trim());
+      setGeneratedLeaseDoc({
+        ...doc,
+        id: String(doc.id),
+        generatedContent: doc.generated_content || '',
+        pdfUrl: doc.pdf_url || doc.pdfUrl,
+      });
+      setGeneratedLease(doc.generated_content || '(Amendment draft ready)');
+      setLeaseStatus('Draft');
+      setSuccessMessage('Amendment draft created. Review and send for signature.');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to create amendment');
+    }
+  };
+
+  const openMoveOutModal = () => {
+    if (!selectedApplicant) return;
+    setMoveOutModal({
+      open: true,
+      date: selectedApplicant.leaseEnd || new Date().toISOString().slice(0, 10),
+      reason: '',
+      inspectionNotes: '',
+      depositNotes: '',
+    });
+  };
+
+  const handleStartMoveOut = async () => {
+    if (!selectedApplicant?.id) return;
+    try {
+      const updated = await api.startMoveOut(selectedApplicant.id, {
+        move_out_date: moveOutModal.date,
+        reason: moveOutModal.reason,
+        inspection_notes: moveOutModal.inspectionNotes,
+        deposit_notes: moveOutModal.depositNotes,
+      });
+      setSelectedApplicant({
+        ...selectedApplicant,
+        status: updated.status || TenantStatus.MOVING_OUT,
+        applicationData: updated.application_data || updated.applicationData || selectedApplicant.applicationData,
+      });
+      setMoveOutModal({ open: false, date: '', reason: '', inspectionNotes: '', depositNotes: '' });
+      setSuccessMessage('Move-out started (status: Moving Out).');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to start move-out');
+    }
+  };
+
+  const handleCompleteMoveOut = async () => {
+    if (!selectedApplicant?.id) return;
+    try {
+      const updated = await api.completeMoveOut(selectedApplicant.id, {
+        inspection_notes: moveOutModal.inspectionNotes || undefined,
+        deposit_notes: moveOutModal.depositNotes || undefined,
+      });
+      setSelectedApplicant({
+        ...selectedApplicant,
+        status: updated.status || TenantStatus.PAST,
+        applicationData: updated.application_data || updated.applicationData || selectedApplicant.applicationData,
+      });
+      setSuccessMessage('Move-out completed. Unit vacated; deposit ledger opened when applicable.');
+      onTenantsChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to complete move-out');
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getExpiringLeases(90)
+      .then((data) => {
+        if (!cancelled) setExpiringLeases(Array.isArray(data?.results) ? data.results : []);
+      })
+      .catch(() => {
+        if (!cancelled) setExpiringLeases([]);
+      });
+    return () => { cancelled = true; };
+  }, [tenants]);
+
+  const loadActivity = async (tenantId: string) => {
+    try {
+      const rows = await api.getActivityLogs(tenantId);
+      setActivityFeed(rows || []);
+    } catch {
+      setActivityFeed([]);
+    }
+  };
+
   const handleSendLease = async () => {
     if (!generatedLeaseDoc?.id) {
       setErrorMessage('No lease document available. Please generate the lease first.');
@@ -929,6 +1151,11 @@ Landlord                            Tenant
     const recipientEmail = (selectedApplicant?.email || '').trim();
     if (!recipientEmail) {
       setErrorMessage('This applicant has no email on file. Update their email, then try Send Lease again.');
+      return;
+    }
+
+    if (selectedApplicant?.status === TenantStatus.APPLICANT && !checklistReadyForLease()) {
+      setErrorMessage('Complete the review checklist (ID, income, docs, ready for lease) before sending.');
       return;
     }
 
@@ -1130,6 +1357,23 @@ Landlord                            Tenant
            )}
         </div>
       </div>
+
+      {activeTab === 'residents' && expiringLeases.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+          <p className="text-sm font-semibold text-amber-900">
+            {expiringLeases.length} lease{expiringLeases.length === 1 ? '' : 's'} ending within 90 days
+          </p>
+          <ul className="mt-2 space-y-1 max-h-28 overflow-y-auto">
+            {expiringLeases.slice(0, 8).map((t: any) => (
+              <li key={t.id} className="text-xs text-amber-800 flex flex-wrap gap-x-2">
+                <span className="font-medium">{t.name}</span>
+                <span>· ends {t.lease_end || t.leaseEnd}</span>
+                <span className="text-amber-700/80">{t.property_unit || t.propertyUnit || ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* APPLICATION REVIEW MODAL */}
       {selectedApplicant && (
@@ -1334,6 +1578,64 @@ Landlord                            Tenant
                                 <p className="text-slate-800">{selectedApplicant.applicationData?.bathroomsDesired && selectedApplicant.applicationData.bathroomsDesired.length > 0 ? selectedApplicant.applicationData.bathroomsDesired.join(', ') : 'N/A'}</p>
                              </div>
                           </div>
+                       </div>
+
+                       <div>
+                          <h4 className="font-bold text-slate-800 mb-3">Review checklist</h4>
+                          <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                             {[
+                               ['idVerified', 'Photo ID verified'],
+                               ['incomeVerified', 'Income verified'],
+                               ['backgroundClear', 'Background clear'],
+                               ['docsComplete', 'Documents complete'],
+                               ['readyForLease', 'Ready for lease'],
+                               ['depositReceived', 'Deposit received'],
+                               ['keysReady', 'Keys ready'],
+                               ['walkthroughDone', 'Walkthrough done'],
+                               ['utilitiesConfirmed', 'Utilities confirmed'],
+                               ['leaseFullySigned', 'Lease fully signed'],
+                             ].map(([key, label]) => {
+                               const checked = Boolean((selectedApplicant.applicationData?.reviewChecklist as any)?.[key]);
+                               return (
+                                 <label key={key} className="flex items-center gap-2 cursor-pointer">
+                                   <input
+                                     type="checkbox"
+                                     checked={checked}
+                                     onChange={(e) => handleToggleChecklist(key, e.target.checked)}
+                                     className="rounded border-slate-300 text-indigo-600"
+                                   />
+                                   <span className="text-slate-700">{label}</span>
+                                 </label>
+                               );
+                             })}
+                          </div>
+                          {activityFeed.length > 0 && (
+                            <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-40 overflow-auto space-y-1">
+                              <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Recent activity</p>
+                              {activityFeed.slice(0, 8).map((row) => (
+                                <p key={row.id} className="text-xs text-slate-600">
+                                  {row.created_at ? formatDateTimeUTC(row.created_at) : ''} — {row.summary || row.action}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                          {(selectedApplicant.status === TenantStatus.ACTIVE
+                            || selectedApplicant.status === TenantStatus.MOVING_OUT
+                            || selectedApplicant.status === TenantStatus.EVICTION_PENDING) && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              {selectedApplicant.status === TenantStatus.ACTIVE && (
+                                <button type="button" onClick={openMoveOutModal} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100">
+                                  Start move-out
+                                </button>
+                              )}
+                              {(selectedApplicant.status === TenantStatus.MOVING_OUT
+                                || selectedApplicant.status === TenantStatus.EVICTION_PENDING) && (
+                                <button type="button" onClick={handleCompleteMoveOut} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100">
+                                  Complete move-out
+                                </button>
+                              )}
+                            </div>
+                          )}
                        </div>
 
                        {/* Personal Information */}
@@ -2069,6 +2371,24 @@ Landlord                            Tenant
                                 {isGeneratingLease ? <Loader2 className="animate-spin w-4 h-4"/> : <Sparkles className="w-4 h-4"/>}
                                 {isGeneratingLease ? 'Generating Lease PDF...' : 'Generate Lease PDF'}
                              </button>
+                             <div className="relative">
+                               <input
+                                 ref={uploadLeaseInputRef}
+                                 type="file"
+                                 accept="application/pdf"
+                                 className="hidden"
+                                 onChange={(e) => handleUploadLeasePdf(e.target.files?.[0] || null)}
+                               />
+                               <button
+                                 type="button"
+                                 disabled={isUploadingLeasePdf}
+                                 onClick={() => uploadLeaseInputRef.current?.click()}
+                                 className="w-full mt-2 py-3 bg-white border-2 border-dashed border-indigo-300 text-indigo-700 font-bold rounded-lg hover:bg-indigo-50 disabled:opacity-50 flex items-center justify-center gap-2"
+                               >
+                                 {isUploadingLeasePdf ? <Loader2 className="animate-spin w-4 h-4"/> : <Upload className="w-4 h-4"/>}
+                                 {isUploadingLeasePdf ? 'Uploading…' : 'Upload existing PDF for signing'}
+                               </button>
+                             </div>
                           </div>
                        ) : (
                           <div className="flex items-center gap-2 mb-4">
@@ -2110,14 +2430,45 @@ Landlord                            Tenant
                              )}
                              <div className="flex-1"></div>
                              {leaseStatus === 'Draft' && !isEditingLease && (
-                               <button
-                                 onClick={handleSendLease}
-                                  disabled={isSending || !(selectedApplicant.email || '').trim()}
-                                  className="px-4 py-2 text-white rounded-lg text-sm font-bold flex items-center gap-2 shadow-lg bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200 disabled:bg-indigo-400 disabled:cursor-not-allowed"
-                               >
-                                  {isSending ? <Loader2 className="animate-spin w-4 h-4"/> : <Send className="w-4 h-4"/>}
-                                  {isSending ? 'Sending...' : 'Send Lease'}
-                               </button>
+                               <>
+                                 {(() => {
+                                   const templateId = Number(
+                                     generatedLeaseDoc?.templateId
+                                     || generatedLeaseDoc?.template_id
+                                     || 0,
+                                   );
+                                   const versionId = Number(
+                                     generatedLeaseDoc?.templateVersionId
+                                     || generatedLeaseDoc?.template_version_id
+                                     || generatedLeaseDoc?.template_version
+                                     || 0,
+                                   );
+                                   if (!templateId || !versionId) return null;
+                                   return (
+                                     <button
+                                       type="button"
+                                       onClick={() => setFieldPlacer({ templateId, versionId })}
+                                       className="px-3 py-2 bg-white border border-indigo-300 text-indigo-700 rounded-lg text-sm font-medium hover:bg-indigo-50"
+                                     >
+                                       Place fields
+                                     </button>
+                                   );
+                                 })()}
+                                 <button
+                                   onClick={handleSendLease}
+                                    disabled={isSending || !(selectedApplicant.email || '').trim()}
+                                    className="px-4 py-2 text-white rounded-lg text-sm font-bold flex items-center gap-2 shadow-lg bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200 disabled:bg-indigo-400 disabled:cursor-not-allowed"
+                                 >
+                                    {isSending ? <Loader2 className="animate-spin w-4 h-4"/> : <Send className="w-4 h-4"/>}
+                                    {isSending ? 'Sending...' : 'Send Lease'}
+                                 </button>
+                               </>
+                             )}
+                             {leaseStatus === 'Signed' && (
+                               <div className="flex flex-wrap gap-2">
+                                 <button type="button" onClick={handleCreateRenewal} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50">Create renewal</button>
+                                 <button type="button" onClick={handleCreateAmendment} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50">Create amendment</button>
+                               </div>
                              )}
                              {leaseStatus === 'Sent' && (
                                 <p className="text-xs text-slate-500 px-2">
@@ -2294,6 +2645,15 @@ Landlord                            Tenant
                               setIsSharingPaymentDetails(false);
                               setSuccessMessage(msg);
                             }}
+                          />
+                       )}
+                       {fieldPlacer && (
+                          <DocumentFieldPlacer
+                            templateId={fieldPlacer.templateId}
+                            versionId={fieldPlacer.versionId}
+                            title="Place fields on uploaded lease"
+                            onClose={() => setFieldPlacer(null)}
+                            onSaved={() => setSuccessMessage('Signature fields saved. You can Send Lease now.')}
                           />
                        )}
 
@@ -2494,6 +2854,7 @@ Landlord                            Tenant
                         <option value={TenantStatus.APPLICANT}>Applicant</option>
                         <option value={TenantStatus.APPROVED}>Approved</option>
                         <option value={TenantStatus.PAST}>Past</option>
+                        <option value={TenantStatus.MOVING_OUT}>Moving Out</option>
                         <option value={TenantStatus.EVICTION_PENDING}>Eviction Pending</option>
                       </select>
                     </div>
@@ -2855,6 +3216,37 @@ Landlord                            Tenant
           </div>
         </div>
       </div>
+
+      {moveOutModal.open && selectedApplicant && (
+        <ViewportPortal>
+          <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <h3 className="text-lg font-bold text-slate-900">Start move-out</h3>
+              <p className="text-sm text-slate-600">{selectedApplicant.name} — sets status to Moving Out (not eviction).</p>
+              <label className="block text-xs font-semibold text-slate-500">
+                Move-out date
+                <input type="date" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.date} onChange={(e) => setMoveOutModal((m) => ({ ...m, date: e.target.value }))} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Reason
+                <input className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.reason} onChange={(e) => setMoveOutModal((m) => ({ ...m, reason: e.target.value }))} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Inspection notes
+                <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.inspectionNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, inspectionNotes: e.target.value }))} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-500">
+                Deposit notes
+                <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.depositNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, depositNotes: e.target.value }))} />
+              </label>
+              <div className="flex gap-2 justify-end pt-1">
+                <button type="button" className="px-3 py-2 text-sm font-semibold text-slate-600" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>Cancel</button>
+                <button type="button" className="px-3 py-2 text-sm font-bold rounded-lg bg-amber-600 text-white" onClick={handleStartMoveOut}>Start move-out</button>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
 
       {/* Confirmation Modal */}
       <Modal

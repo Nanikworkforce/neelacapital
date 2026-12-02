@@ -1,5 +1,11 @@
 from rest_framework import serializers
-from .models import Tenant, Payment, MaintenanceRequest, LegalDocument, Listing, Property, LeaseTemplate, DocumentTemplateVersion, DocumentField, ShortStayBooking, ShortStayBlockedDate, OperatingExpense, PropertyUnit, PropertyFinancials, PropertyManagerProfile, PropertyMonthInput, Inquiry
+from .models import (
+    Tenant, Payment, MaintenanceRequest, LegalDocument, Listing, Property, LeaseTemplate,
+    DocumentTemplateVersion, DocumentField, ShortStayBooking, ShortStayBlockedDate,
+    OperatingExpense, PropertyUnit, PropertyFinancials, PropertyManagerProfile,
+    PropertyMonthInput, Inquiry, ShortStayGuest, ShortStayGuestMessage,
+    ShortStayCleaningTask, ShortStayGuestFeedback,
+)
 from .permissions import (
     is_admin_user,
     is_property_manager,
@@ -19,6 +25,7 @@ class TenantListSerializer(serializers.ModelSerializer):
         model = Tenant
         fields = [
             'id', 'name', 'email', 'phone', 'status', 'property_unit',
+            'property', 'unit',
             'lease_start', 'lease_end', 'rent_amount', 'deposit', 'balance',
             'credit_score', 'background_check_status', 'lease_status',
             'signed_lease_url', 'application_data',
@@ -337,6 +344,8 @@ class PaymentSerializer(serializers.ModelSerializer):
         return payment
 
 class MaintenanceRequestSerializer(serializers.ModelSerializer):
+    vendor_name = serializers.CharField(source='vendor.name', read_only=True, default='')
+
     class Meta:
         model = MaintenanceRequest
         fields = '__all__'
@@ -585,16 +594,28 @@ class LeaseTemplateSerializer(serializers.ModelSerializer):
 
 class LegalDocumentSerializer(serializers.ModelSerializer):
     pdf_url = serializers.SerializerMethodField()
-    
+    template_id = serializers.SerializerMethodField()
+
     class Meta:
         model = LegalDocument
-        fields = '__all__'
-    
+        fields = [
+            'id', 'tenant', 'type', 'generated_content', 'created_at', 'status',
+            'delivery_method', 'tracking_number', 'pdf_file', 'signed_pdf_url',
+            'signed_at', 'signing_audit', 'template_version', 'kind', 'parent_document',
+            'pdf_url', 'template_id',
+        ]
+
     def get_pdf_url(self, obj):
         request = self.context.get('request')
         if not request:
             return None
         return request.build_absolute_uri(f"/api/legal-documents/{obj.id}/pdf/")
+
+    def get_template_id(self, obj):
+        tv = getattr(obj, 'template_version', None)
+        if tv is not None:
+            return tv.lease_template_id
+        return None
 
 class ListingSerializer(serializers.ModelSerializer):
     class Meta:
@@ -685,7 +706,7 @@ def _short_stay_discount_percent(nights: int) -> float:
     return 0.0
 
 
-ACTIVE_SHORT_STAY_STATUSES = ('pending_payment', 'proof_submitted', 'confirmed')
+ACTIVE_SHORT_STAY_STATUSES = ('pending_payment', 'proof_submitted', 'confirmed', 'checked_in')
 
 
 def check_short_stay_availability(property_obj, check_in, check_out, exclude_booking_id=None):
@@ -712,7 +733,8 @@ def check_short_stay_availability(property_obj, check_in, check_out, exclude_boo
     )
     if blocked.exists():
         block = blocked.first()
-        return False, f'Dates are admin-blocked ({block.start_date} to {block.end_date}).'
+        label = block.get_block_type_display() if hasattr(block, 'get_block_type_display') else 'blocked'
+        return False, f'Dates are {label.lower()} ({block.start_date} to {block.end_date}).'
     return True, ''
 
 
@@ -757,6 +779,10 @@ def calculate_short_stay_quote(property_obj, nights: int, num_guests: int = 1) -
 class ShortStayBookingSerializer(serializers.ModelSerializer):
     property_name = serializers.CharField(source='property.name', read_only=True)
     property_address = serializers.SerializerMethodField()
+    guest_profile_id = serializers.IntegerField(source='guest_id', read_only=True)
+    pin_valid = serializers.SerializerMethodField()
+    has_cleaning_task = serializers.SerializerMethodField()
+    has_feedback = serializers.SerializerMethodField()
     proof_of_payment_files_upload = serializers.ListField(
         child=serializers.FileField(max_length=100000, allow_empty_file=False),
         write_only=True,
@@ -775,12 +801,34 @@ class ShortStayBookingSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = (
             'nights', 'nightly_rate', 'discount_percent', 'cleaning_fee', 'total_amount',
-            'proof_of_payment_files', 'guest_id_files', 'access_pin', 'created_at', 'updated_at',
+            'proof_of_payment_files', 'guest_id_files', 'access_pin', 'guest',
+            'pin_delivered_at', 'pin_revoked_at', 'pin_active',
+            'checked_in_at', 'checked_out_at', 'feedback_requested_at',
+            'created_at', 'updated_at',
         )
 
     def get_property_address(self, obj):
         p = obj.property
         return f"{p.address}, {p.city}, {p.state}"
+
+    def get_pin_valid(self, obj):
+        from .short_stay_ops import pin_is_valid_for_access
+        ok, _ = pin_is_valid_for_access(obj)
+        return ok
+
+    def get_has_cleaning_task(self, obj):
+        from django.core.exceptions import ObjectDoesNotExist
+        try:
+            return obj.cleaning_task_id is not None or obj.cleaning_task is not None
+        except (ObjectDoesNotExist, AttributeError):
+            return False
+
+    def get_has_feedback(self, obj):
+        from django.core.exceptions import ObjectDoesNotExist
+        try:
+            return obj.feedback_id is not None or obj.feedback is not None
+        except (ObjectDoesNotExist, AttributeError):
+            return False
 
     def validate(self, data):
         check_in = data.get('check_in') or getattr(self.instance, 'check_in', None)
@@ -822,12 +870,21 @@ class ShortStayBookingSerializer(serializers.ModelSerializer):
         booking = super().update(instance, validated_data)
 
         if old_status != 'confirmed' and booking.status == 'confirmed':
-            from .guest_portal import generate_short_stay_access_pin
             from .email_service import run_async, send_short_stay_confirmation_to_guest
+            from .short_stay_ops import activate_pin_on_confirm, upsert_guest_from_booking
+            from .activity import log_activity
 
-            if not booking.access_pin:
-                booking.access_pin = generate_short_stay_access_pin()
-                booking.save(update_fields=['access_pin'])
+            activate_pin_on_confirm(booking)
+            upsert_guest_from_booking(booking)
+            request = self.context.get('request')
+            actor = getattr(request, 'user', None) if request else None
+            log_activity(
+                action='short_stay_confirmed',
+                summary=f'Confirmed stay for {booking.guest_name} at {booking.property.name}',
+                actor=actor if getattr(actor, 'is_authenticated', False) else None,
+                property_obj=booking.property,
+                metadata={'booking_id': booking.id},
+            )
             try:
                 run_async(send_short_stay_confirmation_to_guest, booking.id)
             except Exception as e:
@@ -853,6 +910,7 @@ class ShortStayBookingSerializer(serializers.ModelSerializer):
         validated_data['discount_percent'] = quote['discount_percent']
         validated_data['cleaning_fee'] = quote['cleaning_fee']
         validated_data['total_amount'] = quote['total_amount']
+        validated_data.setdefault('booking_source', 'portal')
 
         booking = ShortStayBooking.objects.create(**validated_data)
 
@@ -880,6 +938,9 @@ class ShortStayBookingSerializer(serializers.ModelSerializer):
         if update_fields:
             booking.save(update_fields=update_fields)
 
+        from .short_stay_ops import upsert_guest_from_booking
+        upsert_guest_from_booking(booking)
+
         return booking
 
 
@@ -896,4 +957,50 @@ class ShortStayBlockedDateSerializer(serializers.ModelSerializer):
         end = data.get('end_date') or getattr(self.instance, 'end_date', None)
         if start and end and end <= start:
             raise serializers.ValidationError({'end_date': 'End date must be after start date.'})
+        return data
+
+
+class ShortStayGuestSerializer(serializers.ModelSerializer):
+    booking_count = serializers.IntegerField(source='stay_count', read_only=True)
+
+    class Meta:
+        model = ShortStayGuest
+        fields = '__all__'
+        read_only_fields = ('stay_count', 'created_at', 'updated_at')
+
+
+class ShortStayGuestMessageSerializer(serializers.ModelSerializer):
+    created_by_email = serializers.EmailField(source='created_by.email', read_only=True, default='')
+
+    class Meta:
+        model = ShortStayGuestMessage
+        fields = '__all__'
+        read_only_fields = ('created_by', 'created_at', 'guest')
+
+
+class ShortStayCleaningTaskSerializer(serializers.ModelSerializer):
+    property_name = serializers.CharField(source='property.name', read_only=True)
+    guest_name = serializers.CharField(source='booking.guest_name', read_only=True)
+    booking_status = serializers.CharField(source='booking.status', read_only=True)
+
+    class Meta:
+        model = ShortStayCleaningTask
+        fields = '__all__'
+        read_only_fields = ('booking', 'property', 'checkout_date', 'created_at', 'updated_at', 'verified_at', 'completed_at')
+
+
+class ShortStayGuestFeedbackSerializer(serializers.ModelSerializer):
+    guest_name = serializers.CharField(source='booking.guest_name', read_only=True)
+    property_name = serializers.CharField(source='booking.property.name', read_only=True)
+
+    class Meta:
+        model = ShortStayGuestFeedback
+        fields = '__all__'
+        read_only_fields = ('created_at', 'guest')
+
+    def validate(self, data):
+        for field in ('cleanliness_rating', 'condition_rating', 'communication_rating', 'overall_rating'):
+            val = data.get(field)
+            if val is not None and (val < 0 or val > 5):
+                raise serializers.ValidationError({field: 'Rating must be 0–5.'})
         return data

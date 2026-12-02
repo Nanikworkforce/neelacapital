@@ -25,6 +25,8 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
   onDataChange
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'invoices' | 'transactions' | 'pending-proof'>('overview');
+  const [aging, setAging] = useState<any | null>(null);
+  const [agingError, setAgingError] = useState<string | null>(null);
   
   // Mutable State for Demo
   const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
@@ -191,6 +193,31 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         isOpen: true,
         title: 'Confirm Failed',
         message: error instanceof Error ? error.message : 'Failed to confirm payment',
+        type: 'error',
+      });
+    } finally {
+      setConfirmingPaymentId(null);
+    }
+  };
+
+  const handleRejectProof = async (paymentId: string) => {
+    const reason = window.prompt('Reason for rejecting this proof', 'Proof could not be verified.') || '';
+    if (!reason.trim()) return;
+    setConfirmingPaymentId(paymentId);
+    try {
+      await api.rejectPaymentProof(paymentId, reason.trim());
+      setModalState({
+        isOpen: true,
+        title: 'Proof Rejected',
+        message: 'The tenant was notified. They can upload a clearer proof.',
+        type: 'info',
+      });
+      if (onDataChange) await onDataChange();
+    } catch (error) {
+      setModalState({
+        isOpen: true,
+        title: 'Reject Failed',
+        message: error instanceof Error ? error.message : 'Failed to reject proof',
         type: 'error',
       });
     } finally {
@@ -400,6 +427,14 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     console.log('PaymentsView - Overdue tenants:', overdueTenants.length);
   }, [initialTenants]);
 
+  useEffect(() => {
+    let cancelled = false;
+    api.getRentAging()
+      .then((data) => { if (!cancelled) setAging(data); })
+      .catch((e) => { if (!cancelled) setAgingError(e instanceof Error ? e.message : 'Aging unavailable'); });
+    return () => { cancelled = true; };
+  }, [initialTenants, initialPayments]);
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
@@ -423,6 +458,32 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {(aging || agingError) && (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">Receivables aging</h3>
+              <p className="text-xs text-slate-500">
+                Open balances by age{aging?.as_of ? ` · as of ${aging.as_of}` : ''}
+                {aging ? ` · ${aging.total_count} tenants · $${Number(aging.total_amount || 0).toLocaleString()}` : ''}
+              </p>
+            </div>
+          </div>
+          {agingError && <p className="text-sm text-rose-600">{agingError}</p>}
+          {aging?.buckets && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {Object.entries(aging.buckets).map(([key, bucket]: [string, any]) => (
+                <div key={key} className="rounded-lg border border-slate-100 bg-slate-50/80 p-3">
+                  <p className="text-[11px] font-semibold uppercase text-slate-500">{bucket.label}</p>
+                  <p className="text-lg font-bold text-slate-900 mt-1">${Number(bucket.amount || 0).toLocaleString()}</p>
+                  <p className="text-xs text-slate-500">{bucket.count} tenant{bucket.count === 1 ? '' : 's'}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -781,7 +842,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                ))}
                              </div>
                           </td>
-                          <td className="px-6 py-4 text-right">
+                          <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">
                              <button
                                onClick={() => handleConfirmPayment(pay.id)}
                                disabled={confirmingPaymentId === pay.id}
@@ -793,6 +854,13 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                  <CheckCircle className="w-3.5 h-3.5" />
                                )}
                                Confirm
+                             </button>
+                             <button
+                               onClick={() => handleRejectProof(pay.id)}
+                               disabled={confirmingPaymentId === pay.id}
+                               className="inline-flex items-center gap-1.5 bg-white border border-red-300 text-red-700 hover:bg-red-50 px-3 py-1.5 rounded text-xs font-bold disabled:opacity-50"
+                             >
+                               Reject
                              </button>
                           </td>
                        </tr>

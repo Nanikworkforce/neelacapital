@@ -31,6 +31,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isMobileMenu
     { id: 'payments', label: 'Rent & Payments', icon: CreditCard },
     { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText },
     { id: 'maintenance', label: 'Maintenance', icon: Wrench },
+    { id: 'operations', label: 'Operations', icon: CalendarDays },
     { id: 'legal', label: 'Legal & Compliance', icon: Gavel },
     { id: 'settings', label: 'Setup & Config', icon: Settings },
   ];

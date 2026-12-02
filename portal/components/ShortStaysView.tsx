@@ -1,10 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Property, ShortStayBooking, ShortStayBookingStatus } from '../types';
+import {
+  Property, ShortStayBooking, ShortStayBookingStatus, ShortStayCleaningTask,
+  ShortStayGuest, ShortStayGuestFeedback, ShortStayGuestMessage, ShortStayPricingRecommendation,
+} from '../types';
 import { api } from '../services/api';
 import {
   Loader2, Calendar, Users, CheckCircle, XCircle, Clock, Bell, AlertTriangle,
   DollarSign, ToggleLeft, ToggleRight, ChevronLeft, ChevronRight, Eye, Download,
-  Ban, RefreshCw, X, Filter, Home, Trash2
+  Ban, RefreshCw, X, Filter, Home, Trash2, KeyRound, Sparkles, MessageSquare, Star
 } from 'lucide-react';
 import { useOnLiveChange } from '../utils/useLiveChanges';
 import {
@@ -13,12 +16,14 @@ import {
   sortPropertiesForPortfolioDisplay,
 } from '../utils/propertyGrouping';
 
-type TabId = 'requests' | 'calendar' | 'pricing';
+type TabId = 'requests' | 'calendar' | 'pricing' | 'turnover' | 'guests' | 'feedback';
 
 const STATUS_LABEL: Record<ShortStayBookingStatus, string> = {
   pending_payment: 'Pending',
   proof_submitted: 'Paid',
   confirmed: 'Approved',
+  checked_in: 'Checked in',
+  checked_out: 'Checked out',
   cancelled: 'Cancelled',
 };
 
@@ -26,6 +31,8 @@ const STATUS_COLOR: Record<ShortStayBookingStatus, string> = {
   pending_payment: 'bg-amber-100 text-amber-800',
   proof_submitted: 'bg-blue-100 text-blue-800',
   confirmed: 'bg-emerald-100 text-emerald-800',
+  checked_in: 'bg-teal-100 text-teal-800',
+  checked_out: 'bg-violet-100 text-violet-800',
   cancelled: 'bg-slate-100 text-slate-600',
 };
 
@@ -34,6 +41,8 @@ const STATUS_FILTERS: { id: 'all' | ShortStayBookingStatus; label: string }[] = 
   { id: 'pending_payment', label: 'Pending' },
   { id: 'proof_submitted', label: 'Paid' },
   { id: 'confirmed', label: 'Approved' },
+  { id: 'checked_in', label: 'Checked in' },
+  { id: 'checked_out', label: 'Checked out' },
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
@@ -52,7 +61,7 @@ const AdminCalendar: React.FC<{
   month: Date;
   onMonthChange: (d: Date) => void;
   bookings: { checkIn: string; checkOut: string; status: string; guestName?: string }[];
-  blocked: { startDate: string; endDate: string; reason?: string }[];
+  blocked: { startDate: string; endDate: string; reason?: string; blockType?: string }[];
 }> = ({ month, onMonthChange, bookings, blocked }) => {
   const year = month.getFullYear();
   const m = month.getMonth();
@@ -62,9 +71,19 @@ const AdminCalendar: React.FC<{
 
   const getDayState = (dateStr: string) => {
     const block = blocked.find((b) => isDateInRange(dateStr, b.startDate, b.endDate));
-    if (block) return { type: 'blocked' as const, label: block.reason || 'Blocked' };
+    if (block) {
+      const t = block.blockType || 'blocked';
+      if (t === 'cleaning') return { type: 'cleaning' as const, label: block.reason || 'Cleaning' };
+      if (t === 'maintenance') return { type: 'maintenance' as const, label: block.reason || 'Maintenance' };
+      return { type: 'blocked' as const, label: block.reason || 'Blocked' };
+    }
     const booking = bookings.find((b) => isDateInRange(dateStr, b.checkIn, b.checkOut));
-    if (booking) return { type: 'booked' as const, label: booking.guestName || booking.status };
+    if (booking) {
+      if (booking.status === 'pending_payment' || booking.status === 'proof_submitted') {
+        return { type: 'pending' as const, label: booking.guestName || booking.status };
+      }
+      return { type: 'booked' as const, label: booking.guestName || booking.status };
+    }
     return { type: 'free' as const, label: '' };
   };
 
@@ -79,6 +98,9 @@ const AdminCalendar: React.FC<{
         title={state.label}
         className={`aspect-square flex flex-col items-center justify-center rounded-lg text-xs font-medium border ${
           state.type === 'blocked' ? 'bg-slate-200 border-slate-400 text-slate-700' :
+          state.type === 'cleaning' ? 'bg-amber-100 border-amber-300 text-amber-900' :
+          state.type === 'maintenance' ? 'bg-orange-100 border-orange-300 text-orange-900' :
+          state.type === 'pending' ? 'bg-blue-100 border-blue-300 text-blue-800' :
           state.type === 'booked' ? 'bg-rose-100 border-rose-300 text-rose-800' :
           'bg-emerald-50 border-emerald-200 text-emerald-800'
         }`}
@@ -105,7 +127,9 @@ const AdminCalendar: React.FC<{
       <div className="grid grid-cols-7 gap-1">{cells}</div>
       <div className="flex flex-wrap gap-4 mt-4 text-xs text-slate-600">
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-200" /> Available</span>
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-100 border border-rose-300" /> Booked</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-100 border border-blue-300" /> Pending</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-100 border border-rose-300" /> Confirmed</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-100 border border-amber-300" /> Cleaning</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-slate-200 border border-slate-400" /> Blocked</span>
       </div>
     </div>
@@ -126,14 +150,25 @@ const ShortStaysView: React.FC = () => {
   const [calendarPropertyId, setCalendarPropertyId] = useState('');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [calendarBookings, setCalendarBookings] = useState<{ checkIn: string; checkOut: string; status: string; guestName?: string }[]>([]);
-  const [calendarBlocked, setCalendarBlocked] = useState<{ id: number; startDate: string; endDate: string; reason: string }[]>([]);
+  const [calendarBlocked, setCalendarBlocked] = useState<{ id: number; startDate: string; endDate: string; reason: string; blockType?: string }[]>([]);
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockReason, setBlockReason] = useState('');
+  const [blockType, setBlockType] = useState<'blocked' | 'cleaning' | 'maintenance'>('blocked');
   const [blocking, setBlocking] = useState(false);
 
   const [pricingEdits, setPricingEdits] = useState<Record<string, Partial<Property>>>({});
   const [savingPropertyId, setSavingPropertyId] = useState<string | null>(null);
+  const [cleaningTasks, setCleaningTasks] = useState<ShortStayCleaningTask[]>([]);
+  const [guests, setGuests] = useState<ShortStayGuest[]>([]);
+  const [guestQuery, setGuestQuery] = useState('');
+  const [feedbackList, setFeedbackList] = useState<ShortStayGuestFeedback[]>([]);
+  const [messages, setMessages] = useState<ShortStayGuestMessage[]>([]);
+  const [messageDraft, setMessageDraft] = useState('');
+  const [pricingTip, setPricingTip] = useState<ShortStayPricingRecommendation | null>(null);
+  const [tipPropertyId, setTipPropertyId] = useState('');
+  const [tipCheckIn, setTipCheckIn] = useState('');
+  const [tipCheckOut, setTipCheckOut] = useState('');
 
   const displayProperties = useMemo(
     () => sortPropertiesForPortfolioDisplay(propertiesForPortfolioDisplay(properties)),
@@ -172,8 +207,40 @@ const ShortStaysView: React.FC = () => {
     setProperties(propertyData);
   }, []);
 
+  const loadOpsPanels = useCallback(async () => {
+    try {
+      const [tasks, guestRows, feedback] = await Promise.all([
+        api.getShortStayCleaningTasks(),
+        api.getShortStayGuests(guestQuery || undefined),
+        api.getShortStayFeedback(),
+      ]);
+      setCleaningTasks(tasks);
+      setGuests(guestRows);
+      setFeedbackList(feedback);
+    } catch {
+      /* panels optional until staff opens them */
+    }
+  }, [guestQuery]);
+
+  useEffect(() => {
+    if (tab === 'turnover' || tab === 'guests' || tab === 'feedback') {
+      loadOpsPanels().catch(() => {});
+    }
+  }, [tab, loadOpsPanels]);
+
+  useEffect(() => {
+    if (!selectedBooking) {
+      setMessages([]);
+      return;
+    }
+    api.getShortStayMessages(selectedBooking.id).then(setMessages).catch(() => setMessages([]));
+  }, [selectedBooking?.id]);
+
   useOnLiveChange(['short_stays', 'properties'], () => {
-    if (!loading) silentRefresh().catch(() => {});
+    if (!loading) {
+      silentRefresh().catch(() => {});
+      if (tab === 'turnover' || tab === 'guests' || tab === 'feedback') loadOpsPanels().catch(() => {});
+    }
   });
 
   const loadCalendar = useCallback(async () => {
@@ -205,7 +272,7 @@ const ShortStaysView: React.FC = () => {
     bookings.filter((b) => b.status === 'pending_payment').forEach((b) => {
       items.push({ id: `pending-${b.id}`, type: 'new', title: 'New booking request', subtitle: `${b.guestName} — ${formatDate(b.checkIn)}`, bookingId: b.id });
     });
-    const active = bookings.filter((b) => ['pending_payment', 'proof_submitted', 'confirmed'].includes(b.status));
+    const active = bookings.filter((b) => ['pending_payment', 'proof_submitted', 'confirmed', 'checked_in'].includes(b.status));
     for (let i = 0; i < active.length; i++) {
       for (let j = i + 1; j < active.length; j++) {
         const a = active[i];
@@ -231,8 +298,14 @@ const ShortStaysView: React.FC = () => {
     cancelled: bookings.filter((b) => b.status === 'cancelled').length,
   }), [bookings]);
 
+  const applyBooking = (patch: ShortStayBooking) => {
+    setBookings((prev) => prev.map((b) => (b.id === patch.id ? { ...b, ...patch } : b)));
+    if (selectedBooking?.id === patch.id) setSelectedBooking((prev) => (prev ? { ...prev, ...patch } : prev));
+  };
+
   const mergeBookingUpdate = (prev: ShortStayBooking, patch: Partial<ShortStayBooking> & { id: string }): ShortStayBooking => ({
     ...prev,
+    ...patch,
     status: patch.status ?? prev.status,
     accessPin: patch.accessPin !== undefined ? patch.accessPin : prev.accessPin,
     notes: patch.notes !== undefined ? patch.notes : prev.notes,
@@ -257,6 +330,39 @@ const ShortStaysView: React.FC = () => {
     }
   };
 
+  const runBookingAction = async (id: string, action: 'checkin' | 'checkout' | 'revoke' | 'replace') => {
+    setUpdatingId(id);
+    setActionError(null);
+    try {
+      const patch =
+        action === 'checkin' ? await api.shortStayCheckIn(id) :
+        action === 'checkout' ? await api.shortStayCheckOut(id) :
+        action === 'revoke' ? await api.shortStayRevokePin(id) :
+        await api.shortStayReplacePin(id);
+      applyBooking(patch);
+      if (tab === 'calendar') loadCalendar();
+      if (action === 'checkout') loadOpsPanels().catch(() => {});
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Action failed');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const sendMessage = async () => {
+    if (!selectedBooking || !messageDraft.trim()) return;
+    setUpdatingId(selectedBooking.id);
+    try {
+      const msg = await api.postShortStayMessage(selectedBooking.id, messageDraft.trim());
+      setMessages((prev) => [...prev, msg]);
+      setMessageDraft('');
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Failed to save message');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const handleBlockDates = async () => {
     if (!calendarPropertyId || !blockStart || !blockEnd) return;
     setBlocking(true);
@@ -267,10 +373,12 @@ const ShortStaysView: React.FC = () => {
         startDate: blockStart,
         endDate: blockEnd,
         reason: blockReason,
+        blockType,
       });
       setBlockStart('');
       setBlockEnd('');
       setBlockReason('');
+      setBlockType('blocked');
       await loadCalendar();
     } catch (e) {
       setActionError(e instanceof Error ? e.message : 'Failed to block dates');
@@ -335,6 +443,9 @@ const ShortStaysView: React.FC = () => {
   const tabs: { id: TabId; label: string }[] = [
     { id: 'requests', label: 'Booking Requests' },
     { id: 'calendar', label: 'Calendar Manager' },
+    { id: 'turnover', label: 'Turnover' },
+    { id: 'guests', label: 'Guests' },
+    { id: 'feedback', label: 'Feedback' },
     { id: 'pricing', label: 'Pricing & Availability' },
   ];
 
@@ -350,7 +461,25 @@ const ShortStaysView: React.FC = () => {
           Approve
         </button>
       )}
-      {b.status !== 'cancelled' && b.status !== 'confirmed' && (
+      {b.status === 'confirmed' && (
+        <button
+          disabled={updatingId === b.id}
+          onClick={() => runBookingAction(b.id, 'checkin')}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 bg-teal-600 text-white text-xs font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50`}
+        >
+          Check in
+        </button>
+      )}
+      {(b.status === 'confirmed' || b.status === 'checked_in') && (
+        <button
+          disabled={updatingId === b.id}
+          onClick={() => runBookingAction(b.id, 'checkout')}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 disabled:opacity-50`}
+        >
+          Check out
+        </button>
+      )}
+      {b.status !== 'cancelled' && !['confirmed', 'checked_in', 'checked_out'].includes(b.status) && (
         <button
           disabled={updatingId === b.id}
           onClick={() => updateStatus(b.id, 'cancelled')}
@@ -370,6 +499,22 @@ const ShortStaysView: React.FC = () => {
           <p className="text-slate-500">Manage booking requests, calendar blocks, pricing, and payment proof.</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+            title="Revoke PINs for stays past checkout that were never checked out"
+            onClick={async () => {
+              try {
+                const res = await api.expireStaleShortStayPins();
+                await load();
+                window.alert(`Expired ${res.expired} stale access code(s).`);
+              } catch (e) {
+                window.alert(e instanceof Error ? e.message : 'Failed to expire PINs');
+              }
+            }}
+          >
+            Expire stale PINs
+          </button>
           <button type="button" onClick={() => load()} className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50" title="Refresh">
             <RefreshCw className="w-4 h-4 text-slate-600" />
           </button>
@@ -647,19 +792,52 @@ const ShortStaysView: React.FC = () => {
                   </div>
                 )}
 
-                {selectedBooking.status === 'confirmed' && selectedBooking.accessPin && (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Guest portal code</p>
+                {selectedBooking.accessPin && ['confirmed', 'checked_in', 'checked_out'].includes(selectedBooking.status) && (
+                  <div className={`rounded-xl border p-4 text-center ${selectedBooking.pinActive ? 'border-emerald-200 bg-emerald-50' : 'border-slate-200 bg-slate-50'}`}>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 flex items-center justify-center gap-1">
+                      <KeyRound className="w-3 h-3" /> Guest portal code
+                    </p>
                     <p className="mt-1 text-3xl font-bold tracking-[0.35em] text-emerald-800">{selectedBooking.accessPin}</p>
-                    <p className="mt-2 text-xs text-emerald-700/80">Emailed to guest · used on in-home iPad portal</p>
+                    <p className="mt-2 text-xs text-slate-600">
+                      Window {formatDate(selectedBooking.checkIn)} → {formatDate(selectedBooking.checkOut)}
+                      {' · '}
+                      {selectedBooking.pinValid ? 'Valid now' : selectedBooking.pinActive ? 'Outside stay window' : 'Revoked / inactive'}
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-500">Replace emails a PIN-only update (Wi‑Fi password follows the new code).</p>
+                    {(selectedBooking.status === 'confirmed' || selectedBooking.status === 'checked_in') && (
+                      <div className="mt-3 flex gap-2 justify-center">
+                        <button type="button" disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'replace')} className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white border border-emerald-300 text-emerald-800">Replace PIN</button>
+                        <button type="button" disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'revoke')} className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white border border-rose-300 text-rose-700">Revoke</button>
+                      </div>
+                    )}
                   </div>
+                )}
+
+                {selectedBooking.specialRequests && (
+                  <p className="text-sm text-slate-600 bg-amber-50 border border-amber-100 p-3 rounded-lg"><span className="font-semibold">Requests:</span> {selectedBooking.specialRequests}</p>
                 )}
 
                 {selectedBooking.notes && (
                   <p className="text-sm text-slate-600 bg-slate-50 p-3 rounded-lg">{selectedBooking.notes}</p>
                 )}
 
-                <div className="flex gap-2 pt-2">
+                <div className="border-t border-slate-100 pt-3 space-y-2">
+                  <p className="text-sm font-semibold text-slate-700 flex items-center gap-1"><MessageSquare className="w-4 h-4" /> Guest notes</p>
+                  <div className="max-h-40 overflow-y-auto space-y-2">
+                    {messages.length === 0 ? (
+                      <p className="text-xs text-slate-500">No messages yet.</p>
+                    ) : messages.map((m) => (
+                      <div key={m.id} className="text-xs bg-slate-50 rounded-lg p-2">
+                        <p className="font-semibold text-slate-700">{m.direction}{m.createdByEmail ? ` · ${m.createdByEmail}` : ''}</p>
+                        <p className="text-slate-600 whitespace-pre-wrap">{m.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <textarea value={messageDraft} onChange={(e) => setMessageDraft(e.target.value)} rows={2} placeholder="Log a staff note / message…" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                  <button type="button" disabled={!messageDraft.trim() || updatingId === selectedBooking.id} onClick={sendMessage} className="w-full py-2 text-sm font-bold rounded-lg bg-slate-800 text-white disabled:opacity-50">Save note</button>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-2">
                   {(selectedBooking.status === 'proof_submitted' || selectedBooking.status === 'pending_payment') && (
                     <>
                       <button
@@ -678,6 +856,29 @@ const ShortStaysView: React.FC = () => {
                         <XCircle className="w-4 h-4" /> Reject
                       </button>
                     </>
+                  )}
+                  {selectedBooking.status === 'confirmed' && (
+                    <button disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'checkin')} className="flex-1 px-3 py-2 bg-teal-600 text-white text-sm font-bold rounded-lg disabled:opacity-50">Check in</button>
+                  )}
+                  {(selectedBooking.status === 'confirmed' || selectedBooking.status === 'checked_in') && (
+                    <button disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'checkout')} className="flex-1 px-3 py-2 bg-violet-600 text-white text-sm font-bold rounded-lg disabled:opacity-50">Check out</button>
+                  )}
+                  {selectedBooking.status === 'checked_out' && (
+                    <button
+                      type="button"
+                      disabled={updatingId === selectedBooking.id}
+                      onClick={async () => {
+                        try {
+                          await api.requestShortStayFeedback(selectedBooking.id);
+                          setActionError(null);
+                        } catch (e) {
+                          setActionError(e instanceof Error ? e.message : 'Failed');
+                        }
+                      }}
+                      className="flex-1 px-3 py-2 border border-violet-300 text-violet-800 text-sm font-bold rounded-lg"
+                    >
+                      Request feedback
+                    </button>
                   )}
                 </div>
               </div>
@@ -719,6 +920,11 @@ const ShortStaysView: React.FC = () => {
                     <input type="date" value={blockEnd} min={blockStart} onChange={(e) => setBlockEnd(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
                   </div>
                 </div>
+                <select value={blockType} onChange={(e) => setBlockType(e.target.value as typeof blockType)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                  <option value="blocked">Blocked</option>
+                  <option value="cleaning">Cleaning / turnover</option>
+                  <option value="maintenance">Maintenance</option>
+                </select>
                 <input
                   type="text"
                   placeholder="Reason (optional)"
@@ -748,7 +954,7 @@ const ShortStaysView: React.FC = () => {
                     <li key={b.id} className="flex items-center justify-between gap-2 text-sm p-3 bg-slate-50 rounded-lg">
                       <div>
                         <p className="font-medium text-slate-800">{formatDate(b.startDate)} → {formatDate(b.endDate)}</p>
-                        {b.reason && <p className="text-xs text-slate-500">{b.reason}</p>}
+                        <p className="text-xs text-slate-500 capitalize">{b.blockType || 'blocked'}{b.reason ? ` · ${b.reason}` : ''}</p>
                       </div>
                       <button type="button" onClick={() => handleUnblock(b.id)} className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg" title="Unblock">
                         <Trash2 className="w-4 h-4" />
@@ -776,8 +982,130 @@ const ShortStaysView: React.FC = () => {
             </div>
           </div>
         </div>
+      ) : tab === 'turnover' ? (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500 flex items-center gap-2"><Sparkles className="w-4 h-4" /> Cleaning tasks created on checkout. Mark verified when the unit is ready for the next guest.</p>
+          {cleaningTasks.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No turnover tasks yet.</div>
+          ) : cleaningTasks.map((t) => (
+            <div key={t.id} className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <p className="font-bold text-slate-800">{t.propertyName || t.property}</p>
+                <p className="text-sm text-slate-600">{t.guestName} · checkout {formatDate(t.checkoutDate)}</p>
+                <p className="text-xs text-slate-500 mt-1">Status: {t.status}{t.assignedTo ? ` · ${t.assignedTo}` : ''}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(['assigned', 'in_progress', 'completed', 'verified'] as const).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const updated = await api.updateShortStayCleaningTask(t.id, { status: s });
+                        setCleaningTasks((prev) => prev.map((x) => (x.id === t.id ? updated : x)));
+                        if (s === 'verified') loadCalendar();
+                      } catch (e) {
+                        setActionError(e instanceof Error ? e.message : 'Update failed');
+                      }
+                    }}
+                    className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border ${t.status === s ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}
+                  >
+                    {s.replace('_', ' ')}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : tab === 'guests' ? (
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            <input value={guestQuery} onChange={(e) => setGuestQuery(e.target.value)} placeholder="Search guests…" className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+            <button type="button" onClick={() => loadOpsPanels()} className="px-4 py-2 bg-slate-800 text-white text-sm font-bold rounded-lg">Search</button>
+          </div>
+          {guests.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No guest profiles yet.</div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-slate-500 text-left">
+                  <tr>
+                    <th className="px-4 py-3">Guest</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Stays</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {guests.map((g) => (
+                    <tr key={g.id} className="border-t border-slate-100">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-slate-800">{g.fullName || '—'}</p>
+                        <p className="text-xs text-slate-500">{g.email}</p>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600">{g.phone || '—'}</td>
+                      <td className="px-4 py-3 font-bold">{g.stayCount}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : tab === 'feedback' ? (
+        <div className="space-y-4">
+          {feedbackList.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No guest feedback yet.</div>
+          ) : feedbackList.map((f) => (
+            <div key={f.id} className="bg-white border border-slate-200 rounded-xl p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-bold text-slate-800">{f.guestName}</p>
+                  <p className="text-sm text-slate-500">{f.propertyName}</p>
+                </div>
+                <p className="inline-flex items-center gap-1 text-amber-600 font-bold"><Star className="w-4 h-4 fill-current" /> {f.overallRating}/5</p>
+              </div>
+              <p className="text-xs text-slate-500 mt-2">Clean {f.cleanlinessRating} · Condition {f.conditionRating} · Comms {f.communicationRating}</p>
+              {f.comments && <p className="text-sm text-slate-700 mt-3">{f.comments}</p>}
+            </div>
+          ))}
+        </div>
       ) : (
         <div className="space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <h3 className="font-bold text-slate-800 flex items-center gap-2"><DollarSign className="w-4 h-4" /> Pricing recommendation</h3>
+            <p className="text-xs text-slate-500">Suggests an uplift for weekends / peak season / demand. Staff still set the final rate.</p>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <select value={tipPropertyId} onChange={(e) => setTipPropertyId(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                <option value="">Property</option>
+                {displayProperties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <input type="date" value={tipCheckIn} onChange={(e) => setTipCheckIn(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <input type="date" value={tipCheckOut} min={tipCheckIn} onChange={(e) => setTipCheckOut(e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+              <button
+                type="button"
+                disabled={!tipPropertyId || !tipCheckIn || !tipCheckOut}
+                onClick={async () => {
+                  try {
+                    setPricingTip(await api.getShortStayPricingRecommendation(tipPropertyId, tipCheckIn, tipCheckOut));
+                  } catch (e) {
+                    setActionError(e instanceof Error ? e.message : 'Tip failed');
+                  }
+                }}
+                className="px-3 py-2 bg-indigo-600 text-white text-sm font-bold rounded-lg disabled:opacity-50"
+              >
+                Get tip
+              </button>
+            </div>
+            {pricingTip && (
+              <div className="rounded-lg bg-indigo-50 border border-indigo-100 p-4 text-sm text-slate-700 space-y-1">
+                <p>Base ${pricingTip.baseNightlyRate}/night → suggested <span className="font-bold">${pricingTip.suggestedNightlyRate}/night</span> (+{pricingTip.upliftPercent}%)</p>
+                <p>Suggested total ~ ${pricingTip.suggestedTotal.toLocaleString()} (base ${pricingTip.baseTotal.toLocaleString()})</p>
+                <ul className="list-disc pl-5 text-xs text-slate-600">
+                  {pricingTip.reasons.map((r) => <li key={r}>{r}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
           <p className="text-sm text-slate-500">Set monthly rates, cleaning fees, and toggle short-stay availability per property. Shorter stays are prorated from the monthly rate.</p>
           {displayProperties.map((p, idx) => {
             const groupKey = getPropertyGroupKeyFromProperty(p);

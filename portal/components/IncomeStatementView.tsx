@@ -2329,7 +2329,52 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
                   <p className="text-xs text-slate-500 break-words">
                     {formatDateMMDDYYYY(e.date)}
                     {formatExpenseNote(e.notes) ? ` - ${formatExpenseNote(e.notes)}` : ''}
+                    {e.createdByIsManager ? ` · ${e.createdByName || 'Manager'}` : ''}
                   </p>
+                  {e.approvalStatus === 'pending' && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        Awaiting approval
+                      </span>
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                        onClick={async () => {
+                          try {
+                            const updated = await api.approveExpense(e.id, 'approved');
+                            const mapped = api.mapOperatingExpense(updated);
+                            setExpenses((prev) => prev.map((row) => (row.id === e.id ? mapped : row)));
+                            setExpenseFeedback(`Approved ${formatMoney(e.amount)} expense.`);
+                          } catch (err) {
+                            setExpenseFeedback(err instanceof Error ? err.message : 'Could not approve expense.');
+                          }
+                        }}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-rose-600 hover:text-rose-800"
+                        onClick={async () => {
+                          try {
+                            const updated = await api.approveExpense(e.id, 'rejected');
+                            const mapped = api.mapOperatingExpense(updated);
+                            setExpenses((prev) => prev.map((row) => (row.id === e.id ? mapped : row)));
+                            setExpenseFeedback(`Rejected ${formatMoney(e.amount)} expense.`);
+                          } catch (err) {
+                            setExpenseFeedback(err instanceof Error ? err.message : 'Could not reject expense.');
+                          }
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                  {e.approvalStatus === 'rejected' && (
+                    <span className="mt-1 inline-flex text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                      Rejected
+                    </span>
+                  )}
                 </div>
                 <p className="font-bold text-sm text-rose-700 ml-1 sm:ml-3 flex-shrink-0 tabular-nums">{formatMoney(e.amount)}</p>
               </div>

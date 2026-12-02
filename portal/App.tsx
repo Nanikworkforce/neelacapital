@@ -22,6 +22,7 @@ const PaymentsView = lazy(() => import('./components/PaymentsView'));
 const ShortStaysView = lazy(() => import('./components/ShortStaysView'));
 const IncomeStatementView = lazy(() => import('./components/IncomeStatementView'));
 const InquiriesView = lazy(() => import('./components/InquiriesView'));
+const OperationsView = lazy(() => import('./components/OperationsView'));
 
 const PROPERTIES_CACHE_KEY = 'neela_portal_properties_v1';
 const PROPERTIES_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -385,6 +386,8 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
         return <MaintenanceView requests={maintenance} tenants={tenants} onMaintenanceChange={refreshMaintenance} />;
       case 'inquiries':
         return <InquiriesView />;
+      case 'operations':
+        return <OperationsView properties={properties} tenants={tenants} />;
       case 'legal':
         return <LegalComplianceView tenants={tenants} />;
       case 'settings':

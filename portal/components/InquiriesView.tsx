@@ -250,6 +250,90 @@ const InquiriesView: React.FC = () => {
               )}
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Message</p>
               <p className="text-slate-700 whitespace-pre-wrap leading-relaxed">{selected.message}</p>
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-xs font-semibold text-slate-500">
+                  Lead stage
+                  <select
+                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    value={selected.stage || 'new'}
+                    disabled={saving}
+                    onChange={async (e) => {
+                      setSaving(true);
+                      try {
+                        const updated = await api.updateInquiry(selected.id, { stage: e.target.value });
+                        setInquiries((prev) => prev.map((i) => (i.id === selected.id ? updated : i)));
+                        setSelected(updated);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  >
+                    {['new', 'assigned', 'contacted', 'qualified', 'follow_up', 'proposal', 'converted', 'lost'].map((s) => (
+                      <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-500">
+                  Category
+                  <select
+                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    value={selected.leadCategory || 'rental'}
+                    disabled={saving}
+                    onChange={async (e) => {
+                      setSaving(true);
+                      try {
+                        const updated = await api.updateInquiry(selected.id, { leadCategory: e.target.value });
+                        setInquiries((prev) => prev.map((i) => (i.id === selected.id ? updated : i)));
+                        setSelected(updated);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  >
+                    {['rental', 'application', 'management', 'owner', 'investor', 'short_stay', 'general'].map((s) => (
+                      <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
+                  Next action
+                  <input
+                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    defaultValue={selected.nextAction || ''}
+                    onBlur={async (e) => {
+                      const val = e.target.value;
+                      if (val === (selected.nextAction || '')) return;
+                      setSaving(true);
+                      try {
+                        const updated = await api.updateInquiry(selected.id, { nextAction: val });
+                        setInquiries((prev) => prev.map((i) => (i.id === selected.id ? updated : i)));
+                        setSelected(updated);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </label>
+                <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
+                  Follow-up date
+                  <input
+                    type="datetime-local"
+                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    defaultValue={selected.followUpAt ? selected.followUpAt.slice(0, 16) : ''}
+                    onBlur={async (e) => {
+                      const val = e.target.value ? new Date(e.target.value).toISOString() : '';
+                      setSaving(true);
+                      try {
+                        const updated = await api.updateInquiry(selected.id, { followUpAt: val });
+                        setInquiries((prev) => prev.map((i) => (i.id === selected.id ? updated : i)));
+                        setSelected(updated);
+                      } finally {
+                        setSaving(false);
+                      }
+                    }}
+                  />
+                </label>
+              </div>
               <p className="text-xs text-slate-400 mt-4">
                 Received {formatDateTime(selected.createdAt)}
               </p>

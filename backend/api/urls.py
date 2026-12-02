@@ -6,8 +6,13 @@ from .views import (
     OperatingExpenseViewSet, PropertyUnitViewSet,
     ShortStayBookingViewSet,
     ShortStayBlockedDateViewSet,
+    ShortStayGuestViewSet,
+    ShortStayCleaningTaskViewSet,
+    ShortStayGuestFeedbackViewSet,
     EmailTestViewSet,
     InquiryViewSet,
+    ActivityLogViewSet,
+    PortalNotificationViewSet,
     contact_manager,
     sign_lease_by_token,
     tenant_profile_by_token,
@@ -18,6 +23,17 @@ from .views import (
     PropertyManagerViewSet,
     PropertyMonthInputViewSet,
 )
+from .phase2_views import (
+    VendorViewSet,
+    BudgetLineViewSet,
+    DepositRecordViewSet,
+    PreventiveScheduleViewSet,
+    InspectionViewSet,
+    StaffTaskViewSet,
+    CalendarEventViewSet,
+    unified_calendar,
+)
+from .phase4_views import AcquisitionDealViewSet, RehabProjectViewSet
 
 router = DefaultRouter()
 router.register(r'tenants', TenantViewSet, basename='tenant')
@@ -31,10 +47,24 @@ router.register(r'operating-expenses', OperatingExpenseViewSet, basename='operat
 router.register(r'property-units', PropertyUnitViewSet, basename='property-unit')
 router.register(r'short-stay-bookings', ShortStayBookingViewSet, basename='short-stay-booking')
 router.register(r'short-stay-blocks', ShortStayBlockedDateViewSet, basename='short-stay-block')
+router.register(r'short-stay-guests', ShortStayGuestViewSet, basename='short-stay-guest')
+router.register(r'short-stay-cleaning-tasks', ShortStayCleaningTaskViewSet, basename='short-stay-cleaning-task')
+router.register(r'short-stay-feedback', ShortStayGuestFeedbackViewSet, basename='short-stay-feedback')
 router.register(r'email-test', EmailTestViewSet, basename='email-test')
 router.register(r'property-managers', PropertyManagerViewSet, basename='property-manager')
 router.register(r'property-month-inputs', PropertyMonthInputViewSet, basename='property-month-input')
 router.register(r'inquiries', InquiryViewSet, basename='inquiry')
+router.register(r'activity-logs', ActivityLogViewSet, basename='activity-log')
+router.register(r'notifications', PortalNotificationViewSet, basename='notification')
+router.register(r'vendors', VendorViewSet, basename='vendor')
+router.register(r'budget-lines', BudgetLineViewSet, basename='budget-line')
+router.register(r'deposit-records', DepositRecordViewSet, basename='deposit-record')
+router.register(r'preventive-schedules', PreventiveScheduleViewSet, basename='preventive-schedule')
+router.register(r'inspections', InspectionViewSet, basename='inspection')
+router.register(r'staff-tasks', StaffTaskViewSet, basename='staff-task')
+router.register(r'calendar-events', CalendarEventViewSet, basename='calendar-event')
+router.register(r'acquisition-deals', AcquisitionDealViewSet, basename='acquisition-deal')
+router.register(r'rehab-projects', RehabProjectViewSet, basename='rehab-project')
 
 urlpatterns = [
     path('', include(router.urls)),
@@ -45,4 +75,5 @@ urlpatterns = [
     path('landlord-signature/', landlord_signature, name='landlord-signature'),
     path('live-changes/', live_changes, name='live-changes'),
     path('site-settings/', site_settings, name='site-settings'),
+    path('calendar/', unified_calendar, name='unified-calendar'),
 ]

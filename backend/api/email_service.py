@@ -2627,6 +2627,81 @@ def send_short_stay_confirmation_to_guest(booking_id):
     _send_short_stay_confirmation_to_guest(booking_id)
 
 
+def _send_short_stay_pin_update_to_guest(booking_id):
+    """PIN-only notice after staff replaces an access code (not a full confirmation)."""
+    from .models import ShortStayBooking
+    from .guest_portal import build_guest_property_payload
+
+    try:
+        booking = ShortStayBooking.objects.select_related('property').get(id=booking_id)
+    except ShortStayBooking.DoesNotExist:
+        logger.error(f"ShortStayBooking {booking_id} not found for PIN update email.")
+        return
+
+    if not booking.access_pin or not booking.pin_active:
+        logger.warning(f"Booking {booking_id} missing active PIN; skipping PIN update email.")
+        return
+
+    guest_portal_url = getattr(
+        settings, 'NEELAGUEST_URL',
+        getattr(settings, 'FRONTEND_URL', 'http://localhost:3000'),
+    ).rstrip('/')
+    prop = booking.property
+    wifi = build_guest_property_payload(prop, booking)
+
+    subject = f'Updated access code for your stay at {prop.name}'
+    plain_message = f"""
+Hi {booking.guest_name},
+
+Your guest access code for {prop.name} has been updated.
+
+YOUR NEW ACCESS CODE: {booking.access_pin}
+
+Valid: {booking.check_in} through {booking.check_out}
+Guest portal: {guest_portal_url}
+
+WiFi network: {wifi['wifi_name']}
+WiFi password: {wifi['wifi_password']}
+
+(The previous code no longer works.)
+— Neela Capital Investments
+"""
+    html_message = f"""
+<div style="font-family: Georgia, serif; max-width: 560px; margin: 0 auto; color: #1a2332;">
+  <div style="background: #037582; padding: 24px; border-radius: 16px 16px 0 0; text-align: center;">
+    <h1 style="color: white; margin: 0; font-size: 22px; font-weight: normal;">Access code updated</h1>
+  </div>
+  <div style="background: #faf8f5; padding: 28px; border-radius: 0 0 16px 16px; border: 1px solid #e8e4df;">
+    <p>Hi <strong>{booking.guest_name}</strong>,</p>
+    <p>Staff issued a new access code for <strong>{prop.name}</strong>.</p>
+    <div style="text-align: center; margin: 24px 0; padding: 20px; background: white; border-radius: 12px; border: 2px dashed #0496a6;">
+      <p style="margin: 0 0 8px; font-size: 12px; color: #666;">NEW ACCESS CODE</p>
+      <p style="margin: 0; font-size: 40px; font-weight: bold; letter-spacing: 10px; color: #0496a6;">{booking.access_pin}</p>
+      <p style="margin: 10px 0 0; font-size: 12px; color: #888;">{booking.check_in} → {booking.check_out}</p>
+    </div>
+    <p style="font-size: 13px; color: #666;">WiFi: <strong>{wifi['wifi_name']}</strong> / <strong>{wifi['wifi_password']}</strong></p>
+    <p style="text-align: center; margin-top: 16px;">
+      <a href="{guest_portal_url}" style="display:inline-block;background:#0496a6;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold;">Open Guest Portal</a>
+    </p>
+  </div>
+</div>
+"""
+    send_email_with_logging(
+        subject=subject,
+        message=plain_message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[booking.guest_email],
+        html_message=html_message,
+        email_type=f"short stay PIN update (booking {booking.id})",
+    )
+
+
+@shared_task
+def send_short_stay_pin_update_to_guest(booking_id):
+    logger.info(f"Sending short-stay PIN update email for booking {booking_id}")
+    _send_short_stay_pin_update_to_guest(booking_id)
+
+
 def _send_manager_signup_notification_to_admin(profile_id):
     from .models import PropertyManagerProfile
 

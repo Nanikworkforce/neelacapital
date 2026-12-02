@@ -33,6 +33,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
   // Modal State
   const [commentText, setCommentText] = useState('');
   const [assigneeName, setAssigneeName] = useState('');
+  const [vendors, setVendors] = useState<{ id: number | string; name: string; trade?: string }[]>([]);
   const [alertModal, setAlertModal] = useState({
     isOpen: false,
     title: '',
@@ -46,6 +47,10 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
   useEffect(() => {
     setRequests(initialRequests);
   }, [initialRequests]);
+
+  useEffect(() => {
+    api.getVendors().then(setVendors).catch(() => setVendors([]));
+  }, []);
 
   // Filtering Logic
   const filteredRequests = requests.filter(req => {
@@ -212,11 +217,21 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
 
   const getStatusColor = (s: string) => {
     switch (s) {
-      case 'Open': return 'text-rose-600 bg-rose-50';
-      case 'In Progress': return 'text-amber-600 bg-amber-50';
-      case 'Resolved': return 'text-emerald-600 bg-emerald-50';
-      case 'Closed': return 'text-slate-600 bg-slate-100';
-      default: return 'text-slate-600';
+      case 'Open':
+      case 'Under Review':
+        return 'text-rose-600 bg-rose-50';
+      case 'Assigned':
+      case 'Scheduled':
+      case 'In Progress':
+      case 'Awaiting Parts':
+        return 'text-amber-600 bg-amber-50';
+      case 'Completed':
+      case 'Resolved':
+        return 'text-emerald-600 bg-emerald-50';
+      case 'Closed':
+        return 'text-slate-600 bg-slate-100';
+      default:
+        return 'text-slate-600';
     }
   };
 
@@ -269,7 +284,12 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
           >
             <option value="All">All Statuses</option>
             <option value="Open">Open</option>
+            <option value="Under Review">Under Review</option>
+            <option value="Assigned">Assigned</option>
+            <option value="Scheduled">Scheduled</option>
             <option value="In Progress">In Progress</option>
+            <option value="Awaiting Parts">Awaiting Parts</option>
+            <option value="Completed">Completed</option>
             <option value="Resolved">Resolved</option>
             <option value="Closed">Closed</option>
           </select>
@@ -365,7 +385,12 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                        className={`text-sm font-bold border-none rounded focus:ring-0 cursor-pointer bg-transparent ${getStatusColor(selectedTicket.status)}`}
                      >
                         <option value={MaintenanceStatus.OPEN}>Open</option>
+                        <option value={MaintenanceStatus.UNDER_REVIEW}>Under Review</option>
+                        <option value={MaintenanceStatus.ASSIGNED}>Assigned</option>
+                        <option value={MaintenanceStatus.SCHEDULED}>Scheduled</option>
                         <option value={MaintenanceStatus.IN_PROGRESS}>In Progress</option>
+                        <option value={MaintenanceStatus.AWAITING_PARTS}>Awaiting Parts</option>
+                        <option value={MaintenanceStatus.COMPLETED}>Completed</option>
                         <option value={MaintenanceStatus.RESOLVED}>Resolved</option>
                         <option value={MaintenanceStatus.CLOSED}>Closed</option>
                      </select>
@@ -379,6 +404,145 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                      </p>
                   </div>
 
+                  {/* Work order */}
+                  <div className="space-y-3 border border-slate-200 rounded-lg p-3 bg-slate-50/60">
+                     <h4 className="text-xs font-bold text-slate-500 uppercase">Work order</h4>
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label className="text-xs font-semibold text-slate-500">
+                          WO #
+                          <input
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            defaultValue={selectedTicket.workOrderNumber || ''}
+                            onBlur={async (e) => {
+                              const val = e.target.value.trim();
+                              if (val === (selectedTicket.workOrderNumber || '')) return;
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, { workOrderNumber: val });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500">
+                          Scheduled
+                          <input
+                            type="datetime-local"
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            defaultValue={selectedTicket.scheduledFor ? selectedTicket.scheduledFor.slice(0, 16) : ''}
+                            onBlur={async (e) => {
+                              const val = e.target.value ? new Date(e.target.value).toISOString() : '';
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, {
+                                  scheduledFor: val,
+                                  status: val ? MaintenanceStatus.SCHEDULED : selectedTicket.status,
+                                });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500">
+                          Est. cost
+                          <input
+                            type="number"
+                            step="0.01"
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            defaultValue={selectedTicket.estimatedCost ?? ''}
+                            onBlur={async (e) => {
+                              const n = e.target.value === '' ? null : Number(e.target.value);
+                              if (n === (selectedTicket.estimatedCost ?? null)) return;
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, { estimatedCost: n });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500">
+                          Actual cost
+                          <input
+                            type="number"
+                            step="0.01"
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            defaultValue={selectedTicket.actualCost ?? ''}
+                            onBlur={async (e) => {
+                              const n = e.target.value === '' ? null : Number(e.target.value);
+                              if (n === (selectedTicket.actualCost ?? null)) return;
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, { actualCost: n });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
+                          Vendor directory
+                          <select
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            value={selectedTicket.vendorId || ''}
+                            onChange={async (e) => {
+                              const vendorId = e.target.value || null;
+                              const vendor = vendors.find((v) => String(v.id) === String(vendorId));
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, {
+                                  vendorId,
+                                  assignedTo: vendor?.name || selectedTicket.assignedTo,
+                                  status: vendorId ? MaintenanceStatus.ASSIGNED : selectedTicket.status,
+                                });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          >
+                            <option value="">Select vendor…</option>
+                            {vendors.map((v) => (
+                              <option key={v.id} value={String(v.id)}>
+                                {v.name}{v.trade ? ` (${v.trade})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
+                          Scope of work
+                          <textarea
+                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white min-h-[64px]"
+                            defaultValue={selectedTicket.scopeOfWork || ''}
+                            onBlur={async (e) => {
+                              const val = e.target.value;
+                              if (val === (selectedTicket.scopeOfWork || '')) return;
+                              setIsSaving(true);
+                              try {
+                                const updated = await api.updateMaintenanceRequest(selectedTicket.id, { scopeOfWork: val });
+                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setSelectedTicket(updated);
+                              } finally {
+                                setIsSaving(false);
+                              }
+                            }}
+                          />
+                        </label>
+                     </div>
+                  </div>
+
                   {/* Assignment */}
                   <div>
                      <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Assignment</h4>
@@ -390,7 +554,9 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                               </div>
                               <div>
                                  <p className="text-sm font-bold text-indigo-900">{selectedTicket.assignedTo}</p>
-                                 <p className="text-xs text-indigo-600">Assigned Vendor</p>
+                                 <p className="text-xs text-indigo-600">
+                                   {selectedTicket.vendorName ? 'Directory vendor' : 'Assigned Vendor'}
+                                 </p>
                               </div>
                            </div>
                            <button onClick={() => updateTicketStatus(selectedTicket.id, MaintenanceStatus.OPEN)} className="text-xs text-indigo-500 hover:text-indigo-700">Reassign</button>
