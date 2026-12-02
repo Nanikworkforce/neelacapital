@@ -17,7 +17,7 @@ import LeaseSigningOverlay from './LeaseSigningOverlay';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
-import { filterDocumentsForTenantPortal, pickPrimaryLeaseDocument } from '../utils/leaseDocument';
+import { buildLeaseDownloadFilename, filterDocumentsForTenantPortal, pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import { 
   MapPin, BedDouble, Bath, Maximize, Check, ArrowLeft, 
@@ -945,7 +945,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       {pdfBlobUrl ? (
                         <a
                           href={pdfBlobUrl}
-                          download="Signed_Lease.pdf"
+                          download={buildLeaseDownloadFilename({
+                            tenantName: currentTenant?.name || `${formData.firstName || ''} ${formData.lastName || ''}`.trim(),
+                            propertyUnit: (currentTenant as any)?.propertyUnit || (currentTenant as any)?.property_unit,
+                            signedAt: leaseDocument?.signedAt || leaseDocument?.signed_at,
+                            prefix: 'Signed_Lease',
+                          })}
                         className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-blue-200 transition-all duration-300 text-center mb-3 flex items-center justify-center"
                         >
                         <Download className="w-4 h-4 mr-2" />
@@ -2091,8 +2096,18 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                            try {
                                              const blob = await api.getLegalDocumentPdfAsBlob(doc.id);
                                              const url = URL.createObjectURL(blob);
-                                             window.open(url, '_blank', 'noopener,noreferrer');
-                                             setTimeout(() => URL.revokeObjectURL(url), 30000);
+                                             const a = document.createElement('a');
+                                             a.href = url;
+                                             a.download = buildLeaseDownloadFilename({
+                                               tenantName: currentTenant?.name,
+                                               propertyUnit: (currentTenant as any)?.propertyUnit || (currentTenant as any)?.property_unit,
+                                               signedAt: doc.signedAt || doc.signed_at || doc.createdAt || doc.created_at,
+                                               prefix: isSigned || String(doc.type || '') === 'Lease Agreement' ? (isSigned ? 'Signed_Lease' : 'Lease') : 'Document',
+                                             });
+                                             document.body.appendChild(a);
+                                             a.click();
+                                             a.remove();
+                                             setTimeout(() => URL.revokeObjectURL(url), 30_000);
                                            } catch {
                                              setDocumentOpenError('Could not load document.');
                                            } finally {
