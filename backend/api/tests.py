@@ -289,6 +289,60 @@ class TenantBalanceUnitTests(TestCase):
         self.assertEqual(self.tenant.calculate_balance(), Decimal('0.00'))
 
 
+class AccountStatementApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            email='resident@neela.test',
+            password='pass12345',
+            first_name='Res',
+            last_name='Ident',
+            role='tenant',
+        )
+        self.tenant = Tenant.objects.create(
+            name='Res Ident',
+            email='resident@neela.test',
+            phone='555',
+            status='Active',
+            property_unit='Unit 1',
+            lease_start=date.today(),
+            lease_end=date.today(),
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            balance=Decimal('0.00'),
+        )
+
+    def test_my_account_statement_pdf(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.get('/api/tenants/my-account-statement/?export=pdf')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+        self.assertGreater(len(resp.content), 100)
+
+    def test_account_statement_wrong_pk_still_works_for_own_tenant_mismatch_denied(self):
+        other = Tenant.objects.create(
+            name='Other',
+            email='other@neela.test',
+            phone='555',
+            status='Active',
+            property_unit='Unit 2',
+            lease_start=date.today(),
+            lease_end=date.today(),
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            balance=Decimal('0.00'),
+        )
+        self.client.force_authenticate(self.user)
+        resp = self.client.get(f'/api/tenants/{other.id}/account-statement/?export=pdf')
+        self.assertEqual(resp.status_code, 403)
+
+    def test_account_statement_own_pk(self):
+        self.client.force_authenticate(self.user)
+        resp = self.client.get(f'/api/tenants/{self.tenant.id}/account-statement/?export=pdf')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+
+
 class InquiryApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
