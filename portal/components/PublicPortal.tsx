@@ -1611,7 +1611,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2 sm:mb-3">How to Pay Your Rent</h3>
                           <p className="text-gray-600 text-sm sm:text-base">
                             {paymentInfo?.methods_note
-                              || 'Zelle is the primary method (same details as your lease). Choose another option only if needed.'}
+                              || 'Zelle is the preferred payment method. Choose another option only if needed.'}
                           </p>
                         </div>
 
@@ -1636,7 +1636,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 </div>
                                 <p className="text-sm text-emerald-900">
                                   Send to <span className="font-mono font-semibold">{paymentInfo?.zelle?.email || 'neelarealestatellc@gmail.com'}</span>
-                                  {' '}— same as your lease.
                                 </p>
                               </button>
                             </div>

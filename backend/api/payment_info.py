@@ -64,7 +64,6 @@ def rent_payment_instructions_public() -> dict:
             'hours': DEFAULT_OFFICE_HOURS,
         },
         'methods_note': (
-            f'Primary payment method is Zelle to {email} '
-            f'(same details as your lease).'
+            f'Preferred payment method is Zelle to {email}.'
         ),
     }
