@@ -35,6 +35,9 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [exportTo, setExportTo] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
+  const [isRecordingPayment, setIsRecordingPayment] = useState(false);
+  const [recordMethod, setRecordMethod] = useState('Check');
+  const [recordReference, setRecordReference] = useState('');
   
   // Mutable State for Demo
   const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
@@ -349,27 +352,46 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
 
   const handleRecordPayment = async () => {
     if (!selectedTenantId || !amount) return;
-    
+    const paymentAmount = Number(amount);
+    if (Number.isNaN(paymentAmount) || paymentAmount <= 0) {
+      setModalState({
+        isOpen: true,
+        title: 'Validation Error',
+        message: 'Please enter a valid positive amount.',
+        type: 'error',
+      });
+      return;
+    }
+
+    setIsRecordingPayment(true);
     try {
       const newPayment: Partial<Payment> = {
         tenantId: selectedTenantId,
-        amount: Number(amount),
+        amount: paymentAmount,
         date: new Date().toISOString().split('T')[0],
         status: 'Paid',
-        type: 'Rent', // Simplification
-        method: 'Check', // Simplification
+        type: 'Rent',
+        method: recordMethod as Payment['method'],
+        reference: recordReference.trim() || undefined,
       };
-      
-      // Save payment to the backend
+
       await api.createPayment(newPayment);
-      
-      // Refresh data to get updated tenant balances
-      if (onDataChange) {
-        await onDataChange();
-      }
-      
+
+      const tenantName = tenantsMap[selectedTenantId]?.name ?? 'tenant';
       setShowRecordPayment(false);
+      setRecordMethod('Check');
+      setRecordReference('');
       resetForms();
+      setModalState({
+        isOpen: true,
+        title: 'Payment Recorded',
+        message: `$${paymentAmount.toLocaleString()} recorded for ${tenantName}. Receipt email is being sent.`,
+        type: 'success',
+      });
+
+      if (onDataChange) {
+        void onDataChange().catch((err) => console.error('Refresh after record payment failed:', err));
+      }
     } catch (error) {
       console.error('Error recording payment:', error);
       setModalState({
@@ -378,6 +400,8 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         message: error instanceof Error ? error.message : 'Failed to record payment',
         type: 'error',
       });
+    } finally {
+      setIsRecordingPayment(false);
     }
   };
 
@@ -1368,11 +1392,17 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                  <div className="grid grid-cols-2 gap-4">
                     <div>
                        <label className="block text-sm font-medium text-slate-700 mb-1">Method</label>
-                       <select className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900">
+                       <select
+                         className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900"
+                         value={recordMethod}
+                         onChange={(e) => setRecordMethod(e.target.value)}
+                         disabled={isRecordingPayment}
+                       >
                           <option>Check</option>
                           <option>Cash</option>
+                          <option>Zelle</option>
                           <option>Money Order</option>
-                          <option>Bank Transfer</option>
+                          <option value="Stripe (ACH)">Bank Transfer</option>
                        </select>
                     </div>
                     <div>
@@ -1383,16 +1413,39 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                           placeholder="0.00"
                           value={amount}
                           onChange={(e) => setAmount(e.target.value)}
+                          disabled={isRecordingPayment}
                        />
                     </div>
                  </div>
                  <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">Reference / Check #</label>
-                    <input type="text" className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900" placeholder="Optional" />
+                    <input
+                      type="text"
+                      className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900"
+                      placeholder="Optional"
+                      value={recordReference}
+                      onChange={(e) => setRecordReference(e.target.value)}
+                      disabled={isRecordingPayment}
+                    />
                  </div>
                  <div className="flex justify-end gap-3 mt-6">
-                    <button onClick={() => setShowRecordPayment(false)} className="px-4 py-2 text-slate-500 hover:text-slate-700">Cancel</button>
-                    <button onClick={handleRecordPayment} className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium">Record Payment</button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRecordPayment(false)}
+                      disabled={isRecordingPayment}
+                      className="px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRecordPayment()}
+                      disabled={isRecordingPayment || !selectedTenantId || !amount}
+                      className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium disabled:opacity-50 inline-flex items-center gap-2"
+                    >
+                      {isRecordingPayment ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      {isRecordingPayment ? 'Recording…' : 'Record Payment'}
+                    </button>
                  </div>
               </div>
            </div>
