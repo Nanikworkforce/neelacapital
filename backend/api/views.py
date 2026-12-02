@@ -1115,6 +1115,11 @@ class TenantViewSet(viewsets.ModelViewSet):
                     {'error': 'No tenant found for this user'},
                     status=status.HTTP_404_NOT_FOUND
                 )
+            # Clear leftover invoices already covered by Paid rows (fixes stale overview owed)
+            try:
+                tenant.update_balance()
+            except Exception:
+                pass
             serializer = self.get_serializer(tenant)
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -1466,6 +1471,26 @@ class PaymentViewSet(viewsets.ModelViewSet):
             return PaymentListSerializer
         return PaymentSerializer
 
+    def list(self, request, *args, **kwargs):
+        # Opportunistically clear duplicate open invoices already covered by Paid rows
+        # so the ledger/overview stop showing false "Submitted" move-in charges.
+        if is_staff_portal_user(request.user):
+            try:
+                from .models import Tenant
+                from .payment_reconcile import reconcile_tenant_payments
+                qs = self.filter_queryset(self.get_queryset())
+                tenant_ids = list(qs.values_list('tenant_id', flat=True).distinct()[:40])
+                for tid in tenant_ids:
+                    tenant = Tenant.objects.filter(pk=tid).first()
+                    if not tenant:
+                        continue
+                    if reconcile_tenant_payments(tenant):
+                        tenant.balance = tenant.calculate_balance()
+                        tenant.save(update_fields=['balance'])
+            except Exception as e:
+                logger.warning('payment list reconcile skipped: %s', e)
+        return super().list(request, *args, **kwargs)
+
     def _deny_manager_write(self):
         if is_property_manager(self.request.user):
             raise PermissionDenied('Property managers can view payments but not record or edit them.')
@@ -1520,6 +1545,42 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     data.setlist('proof_of_payment_files_upload', proof_files)
                 else:
                     data['proof_of_payment_files_upload'] = proof_files
+
+            # Prefer attaching proof to an existing open invoice / pending charge
+            # so Create Invoice + Pay Now do not create two $X Rent rows.
+            from decimal import Decimal, InvalidOperation
+            from .payment_reconcile import attach_proof_to_existing_charge
+
+            try:
+                amount = Decimal(str(data.get('amount') or 0))
+            except (InvalidOperation, TypeError, ValueError):
+                amount = Decimal('0')
+            attached = None
+            if proof_files and amount > 0:
+                try:
+                    attached = attach_proof_to_existing_charge(
+                        own,
+                        amount,
+                        proof_files,
+                        method=data.get('method'),
+                        type_=data.get('type'),
+                        reference=data.get('reference'),
+                    )
+                except Exception as e:
+                    logger.warning(f'attach_proof_to_existing_charge failed: {e}')
+                    attached = None
+            if attached is not None:
+                try:
+                    run_async(send_proof_of_payment_notification_to_admin, attached.id)
+                except Exception:
+                    try:
+                        send_proof_of_payment_notification_to_admin(attached.id)
+                    except Exception as e:
+                        logger.error(f"Failed to send proof-of-payment admin notification: {e}")
+                response_data = dict(PaymentSerializer(attached, context={'request': request}).data)
+                headers = self.get_success_headers(response_data)
+                return Response(response_data, status=status.HTTP_200_OK, headers=headers)
+
             serializer = self.get_serializer(data=data)
             serializer.is_valid(raise_exception=True)
             payment = serializer.save()
@@ -1567,6 +1628,15 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
         # Recorded Paid payment: confirmation / receipt only (not the invoice path above).
         if payment.status == 'Paid' and method:
+            try:
+                from .payment_reconcile import clear_charges_covered_by_payment
+                clear_charges_covered_by_payment(payment.tenant, payment, actor=request.user)
+            except Exception as e:
+                logger.warning('clear_charges_covered_by_payment on create failed: %s', e)
+            try:
+                payment.tenant.update_balance()
+            except Exception:
+                pass
             try:
                 run_async(send_payment_confirmation_to_tenant, payment.id)
                 logger.info(
@@ -1771,6 +1841,13 @@ class PaymentViewSet(viewsets.ModelViewSet):
                         confirmed_at=timezone.now(),
                         variance_notes=f'Auto-allocated from move-in payment #{payment.id}.',
                     )
+
+            # Close leftover Create Invoice / duplicate proof rows for the same money
+            from .payment_reconcile import clear_charges_covered_by_payment
+            try:
+                clear_charges_covered_by_payment(payment.tenant, payment, actor=request.user)
+            except Exception as e:
+                logger.warning('clear_charges_covered_by_payment failed: %s', e)
 
             payment.tenant.update_balance()
 

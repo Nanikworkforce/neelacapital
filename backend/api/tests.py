@@ -213,6 +213,47 @@ class TenantBalanceUnitTests(TestCase):
         self.assertFalse(self.tenant.deposit_is_paid())
         self.assertTrue(self.tenant.deposit_payment_pending())
 
+    def test_move_in_invoice_does_not_double_balance(self):
+        """Create Invoice for rent+deposit must not stack on top of baseline obligation."""
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1500.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Invoice',
+            reference='Manual Invoice',
+        )
+        # Baseline still 1500 (1000 rent + 500 deposit), invoice restates it
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('1500.00'))
+
+    def test_confirm_clears_duplicate_open_invoice(self):
+        from api.payment_reconcile import clear_charges_covered_by_payment
+
+        invoice = Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1500.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Invoice',
+        )
+        paid = Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1500.00'),
+            date=date.today(),
+            status='Paid',
+            type='Rent',
+            method='Zelle',
+            confirmed_amount=Decimal('1500.00'),
+            proof_of_payment_files=[{'filename': 'p.png'}],
+        )
+        cleared = clear_charges_covered_by_payment(self.tenant, paid)
+        self.assertGreaterEqual(cleared, 1)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'Failed')
+        self.assertTrue((invoice.rejection_reason or '').startswith('Cleared'))
+
 
 class InquiryApiTests(TestCase):
     def setUp(self):
