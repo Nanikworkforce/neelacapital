@@ -48,13 +48,35 @@ jobs:
 
       - name: Assemble Hostinger dist (main + portal + htaccess)
         run: |
-          rm -rf website/dist/portal
+          rm -rf website/dist/portal website/dist/admin website/dist/manager
           mkdir -p website/dist/portal
           cp -R portal/dist/. website/dist/portal/
           cp website/public/.htaccess website/dist/.htaccess
           if [ -f portal/public/.htaccess ]; then
             cp portal/public/.htaccess website/dist/portal/.htaccess
           fi
+          # Hostinger often ignores root SPA rewrites for bare paths like /admin.
+          # Ship real directories that load the portal SPA (assets stay under /portal/).
+          mkdir -p \
+            website/dist/admin \
+            website/dist/manager \
+            website/dist/manager/login \
+            website/dist/manager/signup
+          cp website/dist/portal/index.html website/dist/admin/index.html
+          cp website/dist/portal/index.html website/dist/manager/index.html
+          cp website/dist/portal/index.html website/dist/manager/login/index.html
+          cp website/dist/portal/index.html website/dist/manager/signup/index.html
+          # Empty DirectoryIndex fallbacks so /admin and /manager resolve without rewrite
+          printf '%s\n' 'Options -Indexes' > website/dist/admin/.htaccess
+          printf '%s\n' 'DirectoryIndex index.html' >> website/dist/admin/.htaccess
+          printf '%s\n' 'Options -Indexes' > website/dist/manager/.htaccess
+          printf '%s\n' 'DirectoryIndex index.html' >> website/dist/manager/.htaccess
+          printf '%s\n' 'Options -Indexes' > website/dist/manager/login/.htaccess
+          printf '%s\n' 'DirectoryIndex index.html' >> website/dist/manager/login/.htaccess
+          printf '%s\n' 'Options -Indexes' > website/dist/manager/signup/.htaccess
+          printf '%s\n' 'DirectoryIndex index.html' >> website/dist/manager/signup/.htaccess
+          echo "Dist entrypoints:"
+          ls -la website/dist/.htaccess website/dist/admin website/dist/manager website/dist/portal/index.html
 
       - name: Upload to Hostinger (wipe old site files, then upload fresh)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
@@ -65,3 +87,8 @@ jobs:
           local-dir: ./website/dist/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
           dangerous-clean-slate: true
+          # Ensure dotfiles (.htaccess) are included in the upload
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
