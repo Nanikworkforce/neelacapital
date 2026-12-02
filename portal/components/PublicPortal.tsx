@@ -480,14 +480,20 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     };
   }, [view, leaseDocument?.id]);
 
-  // Fetch signing metadata for in-house e-sign when lease is draft.
+  // signed_pdf_url is set after each party stamps — only status/signedAt mean fully executed
+  const leaseIsSigned = Boolean(
+    leaseDocument && (
+      String(leaseDocument.status || '').toLowerCase() === 'signed'
+      || leaseDocument.signedAt
+      || leaseDocument.signed_at
+    ),
+  );
+
+  // Fetch signing metadata for in-house e-sign when lease still needs a signature.
   useEffect(() => {
-    if (
-      view !== 'lease_signing' ||
-      !leaseDocument?.id ||
-      leaseDocument?.status === 'Signed'
-    ) {
+    if (view !== 'lease_signing' || !leaseDocument?.id || leaseIsSigned) {
       setLeaseSigningMetadata(null);
+      setLoadingSigningMetadata(false);
       return;
     }
     let cancelled = false;
@@ -504,9 +510,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       });
     return () => {
       cancelled = true;
-      setLeaseSigningMetadata(null);
     };
-  }, [view, leaseDocument?.id, leaseDocument?.status]);
+  }, [view, leaseDocument?.id, leaseDocument?.status, leaseIsSigned]);
 
   const refreshLeaseDocument = async () => {
     const tenantIdToUse = currentTenant?.id || tenantId;
@@ -868,14 +873,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         <p className="text-gray-600">Loading PDF...</p>
                       </div>
                     </div>
-                  ) : loadingSigningMetadata && leaseDocument?.status !== 'Signed' ? (
+                  ) : loadingSigningMetadata && !leaseIsSigned ? (
                     <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
                       <div className="text-center">
                         <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600 mb-4" />
                         <p className="text-gray-600">Preparing signing form...</p>
                       </div>
                     </div>
-                  ) : leaseSigningMetadata && (pdfBlobUrl || leaseSigningMetadata.pdfUrl) ? (
+                  ) : !leaseIsSigned && leaseSigningMetadata && (pdfBlobUrl || leaseSigningMetadata.pdfUrl) ? (
                     <div className="bg-white shadow-lg rounded-xl overflow-hidden min-h-[45vh] md:min-h-[55vh] p-3 sm:p-4">
                       <LeaseSigningOverlay
                         metadata={leaseSigningMetadata}
@@ -911,32 +916,52 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                </div>
               <div className="w-full md:w-96 bg-white p-5 sm:p-6 md:p-8 flex flex-col border-t md:border-t-0">
                 <h3 className="font-bold text-gray-900 text-lg mb-6">Action Required</h3>
-                  {leaseDocument?.status === 'Signed' ? (
+                  {leaseIsSigned ? (
                     <>
                     <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
                       <div className="flex items-center gap-3">
                         <CheckCircle className="w-5 h-5 text-emerald-600" />
                         <div>
                           <p className="text-emerald-800 font-semibold">✓ Lease Signed</p>
-                        {leaseDocument.signedAt && (
-                          <p className="text-emerald-600 text-xs mt-1">Signed on {formatDateMMDDYYYY(leaseDocument.signedAt)}</p>
+                        {(leaseDocument?.signedAt || leaseDocument?.signed_at) && (
+                          <p className="text-emerald-600 text-xs mt-1">Signed on {formatDateMMDDYYYY(leaseDocument.signedAt || leaseDocument.signed_at)}</p>
                         )}
                         </div>
                       </div>
                       </div>
-                      {(leaseDocument.signedPdfUrl || leaseDocument.pdfUrl) && (
+                      {pdfBlobUrl ? (
                         <a
-                          href={leaseDocument.signedPdfUrl || leaseDocument.pdfUrl}
-                          download
+                          href={pdfBlobUrl}
+                          download="Signed_Lease.pdf"
                         className="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white font-bold rounded-xl hover:shadow-lg hover:shadow-blue-200 transition-all duration-300 text-center mb-3 flex items-center justify-center"
                         >
                         <Download className="w-4 h-4 mr-2" />
                           Download Signed Lease
                         </a>
-                      )}
+                      ) : null}
+                      <p className="text-sm text-gray-500">Your signed lease is shown on the left. You can download a copy anytime.</p>
                     </>
+                  ) : (loadingLease || loadingPdfBlob || loadingSigningMetadata) ? (
+                    <div className="flex items-center gap-3 text-sm text-gray-600">
+                      <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+                      Preparing your lease…
+                    </div>
                   ) : leaseSigningMetadata ? (
                     <p className="text-sm text-gray-600">Complete all required fields on the document and click <strong>Complete & Sign</strong> below.</p>
+                  ) : pdfBlobUrl ? (
+                    <>
+                      <p className="text-sm text-gray-600 mb-4">
+                        Your lease is ready to view on the left.
+                        {leaseDocument?.status === 'Sent' || leaseDocument?.status === 'AwaitingOccupant' || leaseDocument?.status === 'AwaitingLandlord'
+                          ? ' If you still need to sign, use the signing link from your email or refresh this page.'
+                          : null}
+                      </p>
+                      {leaseDocument?.status === 'Draft' ? (
+                        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                          This lease is still being prepared. Signatures will appear after everyone has signed.
+                        </p>
+                      ) : null}
+                    </>
                   ) : (
                     <p className="text-sm text-gray-600">Your lease document is loading. Please wait a moment.</p>
                   )}
