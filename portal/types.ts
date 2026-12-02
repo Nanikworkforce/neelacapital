@@ -131,6 +131,8 @@ export interface Payment {
   method: 'Stripe (ACH)' | 'Credit Card' | 'Cash' | 'Zelle' | 'Venmo' | 'CashApp' | 'Apple Pay' | 'Check';
   reference?: string;
   proofOfPaymentFiles?: { filename: string; path: string; size?: number }[];
+  /** True when proof was uploaded and is waiting for staff confirmation */
+  hasProof?: boolean;
   confirmedByName?: string;
   confirmedAt?: string;
   varianceNotes?: string;

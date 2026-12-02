@@ -262,20 +262,26 @@ class TenantSerializer(serializers.ModelSerializer):
         return data
 
 class PaymentListSerializer(serializers.ModelSerializer):
-    """List payments without heavy proof-of-payment file metadata."""
+    """List payments for the admin/tenant portals (includes proof metadata for the Proof queue)."""
     tenant_name = serializers.CharField(source='tenant.name', read_only=True)
     tenant_property_unit = serializers.CharField(source='tenant.property_unit', read_only=True)
     confirmed_by_name = serializers.SerializerMethodField()
     review_label = serializers.SerializerMethodField()
+    has_proof = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
         fields = [
             'id', 'tenant', 'tenant_name', 'tenant_property_unit',
             'amount', 'confirmed_amount', 'date', 'status', 'type', 'method', 'reference',
+            'proof_of_payment_files', 'has_proof',
             'confirmed_by', 'confirmed_by_name', 'confirmed_at', 'variance_notes',
             'rejection_reason', 'review_label',
         ]
+
+    def get_has_proof(self, obj):
+        files = obj.proof_of_payment_files
+        return bool(files) and len(files) > 0
 
     def get_confirmed_by_name(self, obj):
         user = getattr(obj, 'confirmed_by', None)
@@ -289,7 +295,8 @@ class PaymentListSerializer(serializers.ModelSerializer):
             return 'confirmed'
         if obj.status == 'Failed':
             return 'rejected'
-        if obj.status == 'Pending' and obj.proof_of_payment_files:
+        has_proof = bool(obj.proof_of_payment_files)
+        if has_proof and obj.status in ('Pending', 'Overdue'):
             return 'under_review'
         if obj.status == 'Pending':
             return 'submitted'
@@ -305,6 +312,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     )
     confirmed_by_name = serializers.SerializerMethodField()
     review_label = serializers.SerializerMethodField()
+    has_proof = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -314,6 +322,10 @@ class PaymentSerializer(serializers.ModelSerializer):
             'confirmed_by': {'read_only': True},
             'confirmed_at': {'read_only': True},
         }
+
+    def get_has_proof(self, obj):
+        files = obj.proof_of_payment_files
+        return bool(files) and len(files) > 0
 
     def get_confirmed_by_name(self, obj):
         user = getattr(obj, 'confirmed_by', None)
@@ -327,7 +339,8 @@ class PaymentSerializer(serializers.ModelSerializer):
             return 'confirmed'
         if obj.status == 'Failed':
             return 'rejected'
-        if obj.status == 'Pending' and obj.proof_of_payment_files:
+        has_proof = bool(obj.proof_of_payment_files)
+        if has_proof and obj.status in ('Pending', 'Overdue'):
             return 'under_review'
         if obj.status == 'Pending':
             return 'submitted'
