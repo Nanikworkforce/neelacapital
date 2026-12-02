@@ -109,8 +109,37 @@ export function addMonthsToDateString(rawDate: string | null | undefined, months
 }
 
 /**
- * Prefer saved lease_start/end; otherwise derive from application desiredMoveInDate
- * + desiredLeaseMonths (default 12).
+ * Agreement start for prefills: saved lease_start, else approved early move-in,
+ * else desired move-in.
+ */
+export function resolveAgreementStartDate(input: {
+  leaseStart?: string | null;
+  applicationData?: Record<string, unknown> | null;
+}): string {
+  const app = (input.applicationData || {}) as Record<string, unknown>;
+  const opts = (app.leaseOptions && typeof app.leaseOptions === 'object')
+    ? (app.leaseOptions as Record<string, unknown>)
+    : {};
+
+  const saved = toDateInputValue(input.leaseStart);
+  if (saved) return saved;
+
+  // Staff-approved early move-in becomes the lease/agreement start
+  if (opts.earlyMoveInAllowed === true) {
+    const early = toDateInputValue(opts.earlyMoveInDate as string | undefined);
+    if (early) return early;
+  }
+
+  return (
+    toDateInputValue(app.desiredMoveInDate as string | undefined)
+    || toDateInputValue(app.earlyMoveInDate as string | undefined)
+    || ''
+  );
+}
+
+/**
+ * Prefer saved lease_start/end; otherwise derive from approved early move-in /
+ * desiredMoveInDate + desiredLeaseMonths (default 12).
  */
 export function resolveLeaseDatesFromApplication(input: {
   leaseStart?: string | null;
@@ -118,9 +147,7 @@ export function resolveLeaseDatesFromApplication(input: {
   applicationData?: Record<string, unknown> | null;
 }): { leaseStart: string; leaseEnd: string } {
   const app = (input.applicationData || {}) as Record<string, unknown>;
-  const start =
-    toDateInputValue(input.leaseStart) ||
-    toDateInputValue(app.desiredMoveInDate as string | undefined);
+  const start = resolveAgreementStartDate(input);
   let months = 12;
   try {
     months = Math.max(1, Math.min(60, parseInt(String(app.desiredLeaseMonths ?? 12), 10) || 12));
