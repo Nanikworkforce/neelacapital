@@ -526,6 +526,79 @@ class PlaceFieldsPdfFallbackTests(TestCase):
         self.assertGreater(len(resp.content), 1000)
 
 
+class TenantProfilePrefillTests(TestCase):
+    def test_build_details_maps_application_aliases_and_files(self):
+        from api.views import build_tenant_profile_details, _normalize_profile_dob
+
+        self.assertEqual(_normalize_profile_dob('1990-05-04T12:00:00Z'), '1990-05-04')
+        self.assertEqual(_normalize_profile_dob('05/04/1990'), '1990-05-04')
+
+        tenant = Tenant.objects.create(
+            name='Syca Jess',
+            email='mansyca42@gmail.com',
+            phone='555123854',
+            property_unit='6707 Sherman St — Unit 5',
+            rent_amount=Decimal('1200.00'),
+            deposit=Decimal('600.00'),
+            status='Approved',
+            application_data={
+                'dateOfBirth': '1990-05-04T00:00:00.000Z',
+                'currentAddressStreet': '123 Main',
+                'currentAddressCity': 'Houston',
+                'currentAddressState': 'TX',
+                'currentAddressZip': '77002',
+                'currentEmployer': 'Acme Corp',
+                'monthlyIncome': 4500,
+                'emergencyContact': 'Pat Jess, Sister, 5559990000',
+                'otherOccupantsList': [{'name': 'Kid One', 'age': '8'}],
+                'hasPets': True,
+                'petsWhich': '1 cat',
+            },
+            photo_id_files=[{'filename': 'license.pdf', 'path': 'tenants/1/license.pdf'}],
+        )
+        details = build_tenant_profile_details(tenant)
+        self.assertEqual(details['dateOfBirth'], '1990-05-04')
+        self.assertIn('123 Main', details['currentAddress'])
+        self.assertEqual(details['currentEmployer'], 'Acme Corp')
+        self.assertEqual(details['monthlyIncome'], 4500)
+        self.assertEqual(details['emergencyContactName'], 'Pat Jess')
+        self.assertEqual(details['emergencyContactRelationship'], 'Sister')
+        self.assertEqual(details['emergencyContactPhone'], '5559990000')
+        self.assertIn('Kid One', details['otherOccupants'])
+        self.assertTrue(details['hasPets'])
+
+    def test_profile_get_returns_prefilled_details_and_photo_ids(self):
+        from django.core import signing
+
+        tenant = Tenant.objects.create(
+            name='Prefill Tenant',
+            email='prefill@example.com',
+            phone='5551112222',
+            property_unit='Unit 9',
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            status='Approved',
+            application_data={
+                'dateOfBirth': '1988-01-15',
+                'currentEmployer': 'Neela',
+                'monthlyIncome': 5000,
+                'emergencyContactName': 'Sam',
+                'emergencyContactRelationship': 'Friend',
+                'emergencyContactPhone': '5550001111',
+            },
+            photo_id_files=[{'filename': 'id.png', 'path': 'tenants/x/id.png'}],
+        )
+        token = signing.dumps({'t': tenant.id}, salt='tenant-profile')
+        client = APIClient()
+        resp = client.get(f'/api/tenant-profile/?token={token}')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['details']['currentEmployer'], 'Neela')
+        self.assertEqual(resp.data['details']['dateOfBirth'], '1988-01-15')
+        self.assertEqual(resp.data['details']['emergencyContactName'], 'Sam')
+        self.assertTrue(len(resp.data['photo_id_files']) >= 1)
+        self.assertEqual(resp.data['photo_id_files'][0]['filename'], 'id.png')
+
+
 class DualSignApprovesAndRemindsFinalizeTests(TestCase):
     def setUp(self):
         self.staff = User.objects.create_user(
