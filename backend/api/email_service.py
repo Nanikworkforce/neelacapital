@@ -128,7 +128,38 @@ def validate_email_config():
     return True, None
 
 
-def send_email_with_logging(subject, message, from_email, recipient_list, html_message=None, email_type="email", raise_on_failure=False):
+def _record_email_delivery(*, email_type, subject, recipient_list, status, error_message='', related_model='', related_id=None, tenant=None):
+    try:
+        from .models import EmailDeliveryLog
+        for recipient in recipient_list or []:
+            if not recipient:
+                continue
+            EmailDeliveryLog.objects.create(
+                email_type=(email_type or 'email')[:80],
+                subject=(subject or '')[:255],
+                recipient=str(recipient)[:254],
+                status=status,
+                error_message=(error_message or '')[:500],
+                related_model=(related_model or '')[:40],
+                related_id=related_id,
+                tenant=tenant,
+            )
+    except Exception as e:
+        logger.warning('Could not write EmailDeliveryLog: %s', e)
+
+
+def send_email_with_logging(
+    subject,
+    message,
+    from_email,
+    recipient_list,
+    html_message=None,
+    email_type="email",
+    raise_on_failure=False,
+    related_model='',
+    related_id=None,
+    tenant=None,
+):
     """
     Wrapper around send_mail with proper logging, validation, and error handling.
     Falls back to console backend if SMTP fails in DEBUG mode.
@@ -149,6 +180,11 @@ def send_email_with_logging(subject, message, from_email, recipient_list, html_m
     is_valid, error_msg = validate_email_config()
     if not is_valid:
         logger.error(f"Cannot send {email_type}: {error_msg}")
+        _record_email_delivery(
+            email_type=email_type, subject=subject, recipient_list=recipient_list,
+            status='failed', error_message=error_msg, related_model=related_model,
+            related_id=related_id, tenant=tenant,
+        )
         if raise_on_failure:
             raise RuntimeError(error_msg)
         return 0
@@ -165,6 +201,11 @@ def send_email_with_logging(subject, message, from_email, recipient_list, html_m
             "Set a working SENDGRID_API_KEY on Render."
         )
         logger.error(f"Cannot send {email_type}: {msg}")
+        _record_email_delivery(
+            email_type=email_type, subject=subject, recipient_list=recipient_list,
+            status='failed', error_message=msg, related_model=related_model,
+            related_id=related_id, tenant=tenant,
+        )
         if raise_on_failure:
             raise RuntimeError(msg)
         return 0
@@ -185,8 +226,17 @@ def send_email_with_logging(subject, message, from_email, recipient_list, html_m
         
         if result > 0:
             logger.info(f"{email_type} sent successfully to {recipient_list} (sent {result} email(s))")
+            _record_email_delivery(
+                email_type=email_type, subject=subject, recipient_list=recipient_list,
+                status='sent', related_model=related_model, related_id=related_id, tenant=tenant,
+            )
         else:
             logger.error(f"Failed to send {email_type}: send_mail returned {result} (0 indicates failure)")
+            _record_email_delivery(
+                email_type=email_type, subject=subject, recipient_list=recipient_list,
+                status='failed', error_message=f'send_mail returned {result}',
+                related_model=related_model, related_id=related_id, tenant=tenant,
+            )
             if raise_on_failure:
                 raise RuntimeError(
                     f"Email could not be sent to {', '.join(recipient_list)}. "
@@ -234,6 +284,10 @@ def send_email_with_logging(subject, message, from_email, recipient_list, html_m
                     result = console_connection.send_messages([email_message])
                     if result > 0:
                         logger.info(f"{email_type} sent via console backend fallback (sent {result} email(s))")
+                        _record_email_delivery(
+                            email_type=email_type, subject=subject, recipient_list=recipient_list,
+                            status='sent', related_model=related_model, related_id=related_id, tenant=tenant,
+                        )
                         return result
                 except Exception as fallback_error:
                     logger.error(f"Console backend fallback also failed: {fallback_error}", exc_info=True)
@@ -248,6 +302,11 @@ def send_email_with_logging(subject, message, from_email, recipient_list, html_m
         else:
             logger.error(f"Error sending {email_type}: {error_type}: {error_msg}", exc_info=True)
         
+        _record_email_delivery(
+            email_type=email_type, subject=subject, recipient_list=recipient_list,
+            status='failed', error_message=error_msg, related_model=related_model,
+            related_id=related_id, tenant=tenant,
+        )
         if raise_on_failure:
             hint = "Check SendGrid/SMTP configuration."
             low = error_msg.lower()
@@ -1110,7 +1169,10 @@ def _send_payment_invoice_to_tenant(payment_id):
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[payment.tenant.email],
         html_message=html_message,
-        email_type=f"payment invoice email (payment {payment.id})"
+        email_type=f"payment invoice email (payment {payment.id})",
+        related_model='payment',
+        related_id=payment.id,
+        tenant=payment.tenant,
     )
 
 
@@ -1193,7 +1255,10 @@ def _send_payment_reminder_to_tenant(payment_id):
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[payment.tenant.email],
         html_message=html_message,
-        email_type=f"payment reminder email (payment {payment.id})"
+        email_type=f"payment reminder email (payment {payment.id})",
+        related_model='payment',
+        related_id=payment.id,
+        tenant=payment.tenant,
     )
 
 
@@ -1268,7 +1333,10 @@ def _send_payment_receipt_to_tenant(payment_id):
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[payment.tenant.email],
         html_message=html_message,
-        email_type=f"payment receipt email (payment {payment.id})"
+        email_type=f"payment receipt email (payment {payment.id})",
+        related_model='payment',
+        related_id=payment.id,
+        tenant=payment.tenant,
     )
 
 
@@ -2326,7 +2394,10 @@ def _send_lease_renewal_reminder(tenant_id, days_remaining):
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[tenant.email],
         html_message=html_message,
-        email_type=f"lease renewal reminder (tenant {tenant.id}, {days_remaining} days)"
+        email_type=f"lease renewal reminder (tenant {tenant.id}, {days_remaining} days)",
+        related_model='tenant',
+        related_id=tenant.id,
+        tenant=tenant,
     )
 
 

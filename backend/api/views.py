@@ -1131,22 +1131,39 @@ class TenantViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Move-out can only start for Active/Approved tenants.'}, status=status.HTTP_400_BAD_REQUEST)
         move_out_date = (request.data.get('move_out_date') or '').strip()
         reason = (request.data.get('reason') or '').strip()
+        termination_kind = (request.data.get('termination_kind') or 'voluntary').strip().lower()
+        if termination_kind not in ('voluntary', 'expiry', 'eviction'):
+            termination_kind = 'voluntary'
+        checklist = request.data.get('inspection_checklist') or {}
+        if not isinstance(checklist, dict):
+            checklist = {}
+        photos = request.data.get('inspection_photos') or []
+        if not isinstance(photos, list):
+            photos = []
         app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
         app['moveOut'] = {
             'status': 'in_progress',
             'moveOutDate': move_out_date,
             'reason': reason,
+            'terminationKind': termination_kind,
             'startedAt': timezone.now().isoformat(),
             'inspectionNotes': (request.data.get('inspection_notes') or ''),
             'depositNotes': (request.data.get('deposit_notes') or ''),
+            'inspectionChecklist': checklist,
+            'inspectionPhotos': photos,
+            # Completing move-out does NOT refund deposit — reconcile separately.
+            'depositReconcileRequired': True,
         }
         tenant.application_data = app
-        # Voluntary move-out is not a legal eviction.
-        tenant.status = 'Moving Out'
+        # Eviction stays on Eviction Pending; expiry/voluntary use Moving Out.
+        if termination_kind == 'eviction':
+            tenant.status = 'Eviction Pending'
+        else:
+            tenant.status = 'Moving Out'
         tenant.save(update_fields=['application_data', 'status'])
         log_activity(
             action='move_out_started',
-            summary=f'Move-out started for {tenant.name}',
+            summary=f'Move-out started ({termination_kind}) for {tenant.name}',
             actor=request.user,
             tenant=tenant,
             metadata=app['moveOut'],
@@ -1156,6 +1173,39 @@ class TenantViewSet(viewsets.ModelViewSet):
             title='Move-out started',
             body=f'Your move-out is in progress. Target date: {move_out_date or "TBD"}.',
             category='move_out',
+        )
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='renewal-decision')
+    def renewal_decision(self, request, pk=None):
+        """Record tenant/staff renewal intent: renew | not_renew | undecided."""
+        from .activity import log_activity
+
+        tenant = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to this tenant.')
+        decision = (request.data.get('decision') or '').strip().lower()
+        if decision not in ('renew', 'not_renew', 'undecided'):
+            return Response(
+                {'error': 'decision must be renew, not_renew, or undecided.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        notes = (request.data.get('notes') or '').strip()[:1000]
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        app['renewalDecision'] = {
+            'decision': decision,
+            'notes': notes,
+            'recordedAt': timezone.now().isoformat(),
+            'recordedBy': getattr(request.user, 'email', '') or str(request.user.pk),
+        }
+        tenant.application_data = app
+        tenant.save(update_fields=['application_data'])
+        log_activity(
+            action='renewal_decision',
+            summary=f'Renewal decision ({decision}) for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            metadata=app['renewalDecision'],
         )
         return Response(TenantSerializer(tenant, context={'request': request}).data)
 
@@ -1256,7 +1306,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return filter_payments_for_user(
-            Payment.objects.select_related('tenant').order_by('-date', '-id'),
+            Payment.objects.select_related('tenant', 'confirmed_by').order_by('-date', '-id'),
             self.request.user,
         )
 
@@ -1300,6 +1350,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
             serializer.is_valid(raise_exception=True)
             payment = serializer.save()
             payment.tenant.update_balance()
+            self._log_adjustment_if_needed(payment)
             response_data = dict(serializer.data)
             headers = self.get_success_headers(serializer.data)
             return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
@@ -1344,6 +1395,7 @@ class PaymentViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=data)
         serializer.is_valid(raise_exception=True)
         payment = serializer.save()
+        self._log_adjustment_if_needed(payment)
         invoice_email_sent = False
 
         # Pending proof / invoices are not collected income until admin marks Paid.
@@ -1394,6 +1446,26 @@ class PaymentViewSet(viewsets.ModelViewSet):
         headers = self.get_success_headers(serializer.data)
         return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
     
+    def _log_adjustment_if_needed(self, payment):
+        if (payment.method or '') == 'Adjustment' or (payment.reference or '').startswith('Adjustment:'):
+            try:
+                from .activity import log_activity
+                log_activity(
+                    action='balance_adjusted',
+                    summary=f'Balance adjustment ${payment.amount} ({payment.status}) for {payment.tenant.name}',
+                    actor=self.request.user,
+                    tenant=payment.tenant,
+                    metadata={
+                        'payment_id': payment.id,
+                        'amount': str(payment.amount),
+                        'status': payment.status,
+                        'reference': payment.reference or '',
+                        'type': payment.type,
+                    },
+                )
+            except Exception:
+                pass
+
     def perform_update(self, serializer):
         if is_property_manager(self.request.user):
             self._validate_manager_payment_data(
@@ -1411,8 +1483,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
         payment = serializer.save()
         new_status = payment.status
         
-        # If status changed to 'Paid', send receipt email
+        # If status changed to 'Paid', stamp confirm metadata + send receipt
         if old_status != 'Paid' and new_status == 'Paid':
+            if payment.confirmed_amount is None:
+                payment.confirmed_amount = payment.amount
+            payment.confirmed_by = self.request.user
+            payment.confirmed_at = timezone.now()
+            payment.save(update_fields=['confirmed_amount', 'confirmed_by', 'confirmed_at'])
+            payment.tenant.update_balance()
             try:
                 from .activity import log_activity, notify_tenant_user
                 log_activity(
@@ -1420,12 +1498,16 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     summary=f'Payment #{payment.id} confirmed for {payment.tenant.name}',
                     actor=self.request.user,
                     tenant=payment.tenant,
-                    metadata={'payment_id': payment.id, 'amount': str(payment.amount)},
+                    metadata={
+                        'payment_id': payment.id,
+                        'amount': str(payment.amount),
+                        'confirmed_amount': str(payment.confirmed_amount),
+                    },
                 )
                 notify_tenant_user(
                     payment.tenant,
                     title='Payment confirmed',
-                    body=f'Your payment of ${payment.amount} was confirmed.',
+                    body=f'Your payment of ${payment.confirmed_amount} was confirmed.',
                     category='payment',
                 )
             except Exception:
@@ -1442,14 +1524,114 @@ class PaymentViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('Only admin or property manager can delete payments.')
         instance.delete()
 
+    @action(detail=True, methods=['post'], url_path='confirm', permission_classes=[IsAuthenticated])
+    def confirm_payment(self, request, pk=None):
+        """Idempotent confirm: marks Paid once, stores confirmed amount + actor."""
+        from decimal import Decimal, InvalidOperation
+        from django.db import transaction
+        from .activity import log_activity, notify_tenant_user
+
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can confirm payments.')
+
+        with transaction.atomic():
+            payment = (
+                Payment.objects.select_for_update()
+                .select_related('tenant')
+                .filter(pk=pk)
+                .first()
+            )
+            if not payment:
+                return Response({'error': 'Payment not found.'}, status=status.HTTP_404_NOT_FOUND)
+            # Ensure staff can only confirm payments in their scope
+            if not filter_payments_for_user(Payment.objects.filter(pk=payment.pk), request.user).exists():
+                raise PermissionDenied('You cannot confirm this payment.')
+
+            if payment.status == 'Paid':
+                return Response(
+                    {
+                        'error': 'This payment is already confirmed.',
+                        'payment': PaymentSerializer(payment, context={'request': request}).data,
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if payment.status == 'Failed':
+                return Response(
+                    {'error': 'Rejected payments cannot be confirmed. Create a new payment or restore proof first.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            raw_amount = request.data.get('confirmed_amount', None)
+            if raw_amount is None or raw_amount == '':
+                confirmed = payment.amount
+            else:
+                try:
+                    confirmed = Decimal(str(raw_amount))
+                except (InvalidOperation, TypeError, ValueError):
+                    return Response({'error': 'Invalid confirmed_amount.'}, status=status.HTTP_400_BAD_REQUEST)
+            if confirmed < 0:
+                return Response({'error': 'confirmed_amount cannot be negative.'}, status=status.HTTP_400_BAD_REQUEST)
+
+            variance_notes = (request.data.get('variance_notes') or '').strip()
+            if confirmed != payment.amount and not variance_notes:
+                return Response(
+                    {'error': 'variance_notes is required when confirmed amount differs from the invoice amount.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            payment.status = 'Paid'
+            payment.confirmed_amount = confirmed
+            payment.confirmed_by = request.user
+            payment.confirmed_at = timezone.now()
+            payment.variance_notes = variance_notes
+            payment.rejection_reason = ''
+            payment.save(update_fields=[
+                'status', 'confirmed_amount', 'confirmed_by', 'confirmed_at',
+                'variance_notes', 'rejection_reason',
+            ])
+            payment.tenant.update_balance()
+
+        log_activity(
+            action='payment_confirmed',
+            summary=f'Payment #{payment.id} confirmed (${confirmed}) for {payment.tenant.name}',
+            actor=request.user,
+            tenant=payment.tenant,
+            metadata={
+                'payment_id': payment.id,
+                'amount': str(payment.amount),
+                'confirmed_amount': str(confirmed),
+                'variance_notes': variance_notes,
+            },
+        )
+        notify_tenant_user(
+            payment.tenant,
+            title='Payment confirmed',
+            body=f'Your payment of ${confirmed} was confirmed.',
+            category='payment',
+        )
+        try:
+            run_async(send_payment_receipt_to_tenant, payment.id)
+        except Exception:
+            try:
+                send_payment_receipt_to_tenant(payment.id)
+            except Exception as e:
+                logger.warning('confirm receipt email failed: %s', e)
+
+        return Response(PaymentSerializer(payment, context={'request': request}).data)
+
     @action(detail=True, methods=['post'], url_path='reject-proof', permission_classes=[IsAuthenticated])
     def reject_proof(self, request, pk=None):
-        """Reject pending proof-of-payment; clears proof and notifies tenant."""
+        """Reject pending proof-of-payment; clears proof and notifies tenant. Does not count as paid."""
         from .activity import log_activity, notify_tenant_user
 
         if not is_staff_portal_user(request.user):
             raise PermissionDenied('Only staff can reject payment proof.')
         payment = self.get_object()
+        if payment.status == 'Paid':
+            return Response(
+                {'error': 'Cannot reject a confirmed payment. Reverse it with an adjustment instead.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if payment.status != 'Pending' or not payment.proof_of_payment_files:
             return Response(
                 {'error': 'Only Pending payments with proof can be rejected.'},
@@ -1458,9 +1640,16 @@ class PaymentViewSet(viewsets.ModelViewSet):
         reason = (request.data.get('reason') or '').strip() or 'Proof could not be verified.'
         payment.proof_of_payment_files = []
         payment.reference = ((payment.reference or '') + f' | Rejected: {reason}').strip(' |')
-        # Keep as Pending invoice/charge without proof, or Failed for clarity
+        payment.rejection_reason = reason[:500]
+        payment.confirmed_amount = None
+        payment.confirmed_by = None
+        payment.confirmed_at = None
+        # Failed = rejected; never counts toward paid balance
         payment.status = 'Failed'
-        payment.save(update_fields=['proof_of_payment_files', 'reference', 'status'])
+        payment.save(update_fields=[
+            'proof_of_payment_files', 'reference', 'status', 'rejection_reason',
+            'confirmed_amount', 'confirmed_by', 'confirmed_at',
+        ])
         payment.tenant.update_balance()
         log_activity(
             action='payment_proof_rejected',

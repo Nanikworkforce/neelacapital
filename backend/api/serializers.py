@@ -265,13 +265,35 @@ class PaymentListSerializer(serializers.ModelSerializer):
     """List payments without heavy proof-of-payment file metadata."""
     tenant_name = serializers.CharField(source='tenant.name', read_only=True)
     tenant_property_unit = serializers.CharField(source='tenant.property_unit', read_only=True)
+    confirmed_by_name = serializers.SerializerMethodField()
+    review_label = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
         fields = [
             'id', 'tenant', 'tenant_name', 'tenant_property_unit',
-            'amount', 'date', 'status', 'type', 'method', 'reference',
+            'amount', 'confirmed_amount', 'date', 'status', 'type', 'method', 'reference',
+            'confirmed_by', 'confirmed_by_name', 'confirmed_at', 'variance_notes',
+            'rejection_reason', 'review_label',
         ]
+
+    def get_confirmed_by_name(self, obj):
+        user = getattr(obj, 'confirmed_by', None)
+        if not user:
+            return ''
+        name = f'{user.first_name or ""} {user.last_name or ""}'.strip()
+        return name or user.email or str(user.pk)
+
+    def get_review_label(self, obj):
+        if obj.status == 'Paid':
+            return 'confirmed'
+        if obj.status == 'Failed':
+            return 'rejected'
+        if obj.status == 'Pending' and obj.proof_of_payment_files:
+            return 'under_review'
+        if obj.status == 'Pending':
+            return 'submitted'
+        return (obj.status or '').lower()
 
 
 class PaymentSerializer(serializers.ModelSerializer):
@@ -281,13 +303,35 @@ class PaymentSerializer(serializers.ModelSerializer):
         required=False,
         allow_empty=True
     )
-    
+    confirmed_by_name = serializers.SerializerMethodField()
+    review_label = serializers.SerializerMethodField()
+
     class Meta:
         model = Payment
         fields = '__all__'
         extra_kwargs = {
             'proof_of_payment_files': {'read_only': True},
+            'confirmed_by': {'read_only': True},
+            'confirmed_at': {'read_only': True},
         }
+
+    def get_confirmed_by_name(self, obj):
+        user = getattr(obj, 'confirmed_by', None)
+        if not user:
+            return ''
+        name = f'{user.first_name or ""} {user.last_name or ""}'.strip()
+        return name or user.email or str(user.pk)
+
+    def get_review_label(self, obj):
+        if obj.status == 'Paid':
+            return 'confirmed'
+        if obj.status == 'Failed':
+            return 'rejected'
+        if obj.status == 'Pending' and obj.proof_of_payment_files:
+            return 'under_review'
+        if obj.status == 'Pending':
+            return 'submitted'
+        return (obj.status or '').lower()
     
     def create(self, validated_data):
         """Override create to auto-update tenant balance after payment"""

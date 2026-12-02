@@ -84,7 +84,23 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     reason: string;
     inspectionNotes: string;
     depositNotes: string;
-  }>({ open: false, date: '', reason: '', inspectionNotes: '', depositNotes: '' });
+    terminationKind: 'voluntary' | 'expiry' | 'eviction';
+    checklist: Record<string, boolean>;
+  }>({
+    open: false,
+    date: '',
+    reason: '',
+    inspectionNotes: '',
+    depositNotes: '',
+    terminationKind: 'voluntary',
+    checklist: {
+      keys_returned: false,
+      unit_cleaned: false,
+      photos_taken: false,
+      damages_noted: false,
+      utilities_checked: false,
+    },
+  });
   const uploadLeaseInputRef = useRef<HTMLInputElement>(null);
 
   // Add/Edit Resident Modal State
@@ -1077,6 +1093,14 @@ Landlord                            Tenant
       reason: '',
       inspectionNotes: '',
       depositNotes: '',
+      terminationKind: 'voluntary',
+      checklist: {
+        keys_returned: false,
+        unit_cleaned: false,
+        photos_taken: false,
+        damages_noted: false,
+        utilities_checked: false,
+      },
     });
   };
 
@@ -1088,14 +1112,20 @@ Landlord                            Tenant
         reason: moveOutModal.reason,
         inspection_notes: moveOutModal.inspectionNotes,
         deposit_notes: moveOutModal.depositNotes,
+        termination_kind: moveOutModal.terminationKind,
+        inspection_checklist: moveOutModal.checklist,
       });
       setSelectedApplicant({
         ...selectedApplicant,
-        status: updated.status || TenantStatus.MOVING_OUT,
+        status: updated.status || (moveOutModal.terminationKind === 'eviction' ? TenantStatus.EVICTION_PENDING : TenantStatus.MOVING_OUT),
         applicationData: updated.application_data || updated.applicationData || selectedApplicant.applicationData,
       });
-      setMoveOutModal({ open: false, date: '', reason: '', inspectionNotes: '', depositNotes: '' });
-      setSuccessMessage('Move-out started (status: Moving Out).');
+      setMoveOutModal((m) => ({ ...m, open: false }));
+      setSuccessMessage(
+        moveOutModal.terminationKind === 'eviction'
+          ? 'Eviction move-out started. Deposit still needs separate reconciliation after completion.'
+          : 'Move-out started. Completing move-out will not refund the deposit — reconcile it under Operations → Deposits.',
+      );
       onTenantsChange?.();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to start move-out');
@@ -1363,14 +1393,44 @@ Landlord                            Tenant
           <p className="text-sm font-semibold text-amber-900">
             {expiringLeases.length} lease{expiringLeases.length === 1 ? '' : 's'} ending within 90 days
           </p>
-          <ul className="mt-2 space-y-1 max-h-28 overflow-y-auto">
-            {expiringLeases.slice(0, 8).map((t: any) => (
-              <li key={t.id} className="text-xs text-amber-800 flex flex-wrap gap-x-2">
+          <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
+            {expiringLeases.slice(0, 8).map((t: any) => {
+              const decision = t.application_data?.renewalDecision?.decision || t.applicationData?.renewalDecision?.decision || '';
+              return (
+              <li key={t.id} className="text-xs text-amber-900 flex flex-wrap items-center gap-2">
                 <span className="font-medium">{t.name}</span>
                 <span>· ends {t.lease_end || t.leaseEnd}</span>
                 <span className="text-amber-700/80">{t.property_unit || t.propertyUnit || ''}</span>
+                {decision ? (
+                  <span className="px-1.5 py-0.5 rounded bg-white/70 border border-amber-200 capitalize">{String(decision).replace('_', ' ')}</span>
+                ) : null}
+                <select
+                  className="border border-amber-300 rounded px-1.5 py-0.5 bg-white text-[11px]"
+                  defaultValue={decision || ''}
+                  onChange={async (e) => {
+                    const val = e.target.value as 'renew' | 'not_renew' | 'undecided';
+                    if (!val) return;
+                    try {
+                      await api.setRenewalDecision(String(t.id), val);
+                      setExpiringLeases((prev) => prev.map((row) => (
+                        String(row.id) === String(t.id)
+                          ? { ...row, application_data: { ...(row.application_data || {}), renewalDecision: { decision: val } } }
+                          : row
+                      )));
+                      onTenantsChange?.();
+                    } catch (err) {
+                      setErrorMessage(err instanceof Error ? err.message : 'Could not save renewal decision');
+                    }
+                  }}
+                >
+                  <option value="">Renewal intent…</option>
+                  <option value="renew">Will renew</option>
+                  <option value="not_renew">Will not renew</option>
+                  <option value="undecided">Undecided</option>
+                </select>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       )}
@@ -3220,9 +3280,23 @@ Landlord                            Tenant
       {moveOutModal.open && selectedApplicant && (
         <ViewportPortal>
           <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 max-h-[min(92dvh,90vh)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-slate-900">Start move-out</h3>
-              <p className="text-sm text-slate-600">{selectedApplicant.name} — sets status to Moving Out (not eviction).</p>
+              <p className="text-sm text-slate-600">
+                {selectedApplicant.name}. Completing move-out later does <span className="font-semibold">not</span> refund the deposit — reconcile under Operations → Deposits.
+              </p>
+              <label className="block text-xs font-semibold text-slate-500">
+                Type
+                <select
+                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  value={moveOutModal.terminationKind}
+                  onChange={(e) => setMoveOutModal((m) => ({ ...m, terminationKind: e.target.value as 'voluntary' | 'expiry' | 'eviction' }))}
+                >
+                  <option value="voluntary">Voluntary termination</option>
+                  <option value="expiry">Normal lease expiry</option>
+                  <option value="eviction">Eviction</option>
+                </select>
+              </label>
               <label className="block text-xs font-semibold text-slate-500">
                 Move-out date
                 <input type="date" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.date} onChange={(e) => setMoveOutModal((m) => ({ ...m, date: e.target.value }))} />
@@ -3231,12 +3305,28 @@ Landlord                            Tenant
                 Reason
                 <input className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.reason} onChange={(e) => setMoveOutModal((m) => ({ ...m, reason: e.target.value }))} />
               </label>
+              <div className="rounded-lg border border-slate-200 p-3 space-y-2">
+                <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Inspection checklist</p>
+                {Object.entries(moveOutModal.checklist).map(([key, checked]) => (
+                  <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) => setMoveOutModal((m) => ({
+                        ...m,
+                        checklist: { ...m.checklist, [key]: e.target.checked },
+                      }))}
+                    />
+                    {key.replace(/_/g, ' ')}
+                  </label>
+                ))}
+              </div>
               <label className="block text-xs font-semibold text-slate-500">
                 Inspection notes
                 <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.inspectionNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, inspectionNotes: e.target.value }))} />
               </label>
               <label className="block text-xs font-semibold text-slate-500">
-                Deposit notes
+                Deposit notes (for later reconcile — not a refund)
                 <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.depositNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, depositNotes: e.target.value }))} />
               </label>
               <div className="flex gap-2 justify-end pt-1">

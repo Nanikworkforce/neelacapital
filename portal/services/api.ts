@@ -234,21 +234,53 @@ export const api = {
     }));
   },
 
+  mapPaymentFromBackend: (item: any): Payment => ({
+    id: String(item.id),
+    tenantId: String(item.tenant?.id ?? item.tenant ?? ''),
+    tenantName: item.tenant_name || undefined,
+    tenantPropertyUnit: item.tenant_property_unit || undefined,
+    amount: parseFloat(item.amount),
+    confirmedAmount: item.confirmed_amount != null ? parseFloat(item.confirmed_amount) : null,
+    date: item.date,
+    status: item.status,
+    reviewLabel: item.review_label || undefined,
+    type: item.type,
+    method: item.method,
+    reference: item.reference || undefined,
+    proofOfPaymentFiles: item.proof_of_payment_files || [],
+    confirmedByName: item.confirmed_by_name || undefined,
+    confirmedAt: item.confirmed_at || undefined,
+    varianceNotes: item.variance_notes || undefined,
+    rejectionReason: item.rejection_reason || undefined,
+  }),
+
   getPayments: async (): Promise<Payment[]> => {
     const response = await fetchWithAuth(`${API_URL}/payments/`, {
       headers: getHeaders(false, true),
     });
     if (!response.ok) throw new Error('Failed to fetch payments');
     const data = await response.json();
-    return data.map((item: any) => ({
-      ...item,
-      id: String(item.id),
-      tenantId: String(item.tenant?.id ?? item.tenant ?? ''),
-      tenantName: item.tenant_name || undefined,
-      tenantPropertyUnit: item.tenant_property_unit || undefined,
-      amount: parseFloat(item.amount),
-      proofOfPaymentFiles: item.proof_of_payment_files || [],
-    }));
+    const rows = Array.isArray(data) ? data : data.results || [];
+    return rows.map((item: any) => api.mapPaymentFromBackend(item));
+  },
+
+  confirmPayment: async (
+    id: string,
+    opts?: { confirmedAmount?: number; varianceNotes?: string },
+  ): Promise<Payment> => {
+    const body: Record<string, unknown> = {};
+    if (opts?.confirmedAmount != null) body.confirmed_amount = opts.confirmedAmount;
+    if (opts?.varianceNotes) body.variance_notes = opts.varianceNotes;
+    const response = await fetchWithAuth(`${API_URL}/payments/${id}/confirm/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to confirm payment' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to confirm payment');
+    }
+    return api.mapPaymentFromBackend(await response.json());
   },
 
   createPayment: async (paymentData: Partial<Payment> & { proofFiles?: File[] }): Promise<Payment & { invoice_email_sent?: boolean }> => {
@@ -327,13 +359,7 @@ export const api = {
       throw new Error(error.detail || error.message || 'Failed to update payment');
     }
     
-    const data = await response.json();
-    return {
-      ...data,
-      id: String(data.id),
-      tenantId: String(data.tenant),
-      amount: parseFloat(data.amount),
-    };
+    return api.mapPaymentFromBackend(await response.json());
   },
 
   deletePayment: async (id: string): Promise<void> => {
@@ -782,6 +808,58 @@ export const api = {
     const response = await fetchWithAuth(`${API_URL}/payments/aging/`, { headers: getHeaders(false) });
     if (!response.ok) throw new Error('Failed to load rent aging');
     return response.json();
+  },
+
+  downloadRentAgingCsv: async (): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/payments/aging/export/`, { headers: getHeaders(false) });
+    if (!response.ok) throw new Error('Failed to export aging CSV');
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rent_aging_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  downloadPaymentsLedgerCsv: async (opts?: { from?: string; to?: string }): Promise<void> => {
+    const params = new URLSearchParams();
+    if (opts?.from) params.set('from', opts.from);
+    if (opts?.to) params.set('to', opts.to);
+    const q = params.toString();
+    const response = await fetchWithAuth(`${API_URL}/payments/export/${q ? `?${q}` : ''}`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to export payments CSV');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payments_ledger_${opts?.from || 'all'}_${opts?.to || 'all'}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  getEmailLogs: async (failedOnly = false): Promise<any[]> => {
+    const q = failedOnly ? '?failed=1' : '';
+    const response = await fetchWithAuth(`${API_URL}/email-logs/${q}`, { headers: getHeaders(false) });
+    if (!response.ok) throw new Error('Failed to load email logs');
+    const data = await response.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+
+  retryEmailLog: async (id: string | number): Promise<{ message?: string }> => {
+    const response = await fetchWithAuth(`${API_URL}/email-logs/${id}/retry/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({}),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.detail || 'Retry failed');
+    return data;
   },
 
   getAcquisitionDeals: async (): Promise<any[]> => {
@@ -1900,6 +1978,23 @@ export const api = {
     );
     if (!response.ok) throw new Error('Failed to download statement');
     return await response.blob();
+  },
+
+  setRenewalDecision: async (
+    tenantId: string,
+    decision: 'renew' | 'not_renew' | 'undecided',
+    notes = '',
+  ): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/renewal-decision/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ decision, notes }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to save renewal decision' }));
+      throw new Error(error.error || error.detail || 'Failed to save renewal decision');
+    }
+    return response.json();
   },
 
   startMoveOut: async (tenantId: string, payload: Record<string, unknown>): Promise<any> => {
