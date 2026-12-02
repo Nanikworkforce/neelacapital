@@ -193,6 +193,26 @@ class TenantSerializer(serializers.ModelSerializer):
         
         return tenant
     
+    def validate_application_data(self, value):
+        """Accept dict or JSON string (multipart FormData sends a string)."""
+        import json
+        if value is None:
+            return value
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return {}
+            try:
+                parsed = json.loads(raw)
+            except (TypeError, ValueError):
+                raise serializers.ValidationError('application_data must be valid JSON.')
+            if not isinstance(parsed, dict):
+                raise serializers.ValidationError('application_data must be an object.')
+            return parsed
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('application_data must be an object.')
+        return value
+
     def update(self, instance, validated_data):
         """Override update to auto-calculate balance"""
         # Remove balance from validated_data if present (it's auto-calculated)
@@ -202,6 +222,14 @@ class TenantSerializer(serializers.ModelSerializer):
         validated_data.pop('photo_id_files_upload', None)
         validated_data.pop('income_verification_files_upload', None)
         validated_data.pop('background_check_files_upload', None)
+
+        # Guard: never wipe a filled application with null/{} from a partial PATCH
+        # (frontend used to send application_data: null on Approve / Finalize Move-In).
+        if 'application_data' in validated_data:
+            incoming = validated_data.get('application_data')
+            existing = instance.application_data if isinstance(instance.application_data, dict) else {}
+            if incoming is None or (isinstance(incoming, dict) and not incoming and existing):
+                validated_data.pop('application_data', None)
         
         # Update the tenant instance
         tenant = super().update(instance, validated_data)

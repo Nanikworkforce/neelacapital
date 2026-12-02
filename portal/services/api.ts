@@ -1187,29 +1187,37 @@ export const api = {
     }));
   },
 
-  // Helper function to map frontend camelCase to backend snake_case
+  // Helper function to map frontend camelCase to backend snake_case.
+  // Only includes keys that were actually provided — never sends application_data: null
+  // on partial updates (that was wiping the submitted application).
   mapTenantToBackend: (tenant: Partial<Tenant>): any => {
-    // Convert empty strings to null for dates
-    const leaseStart = tenant.leaseStart && tenant.leaseStart.trim() !== '' ? tenant.leaseStart : null;
-    const leaseEnd = tenant.leaseEnd && tenant.leaseEnd.trim() !== '' ? tenant.leaseEnd : null;
-    
-    return {
-      name: tenant.name,
-      email: tenant.email,
-      phone: tenant.phone,
-      status: tenant.status,
-      property_unit: tenant.propertyUnit,
-      lease_start: leaseStart,
-      lease_end: leaseEnd,
-      rent_amount: tenant.rentAmount?.toString(),
-      deposit: tenant.deposit?.toString(),
-      // balance is auto-calculated on the backend, don't send it
-      credit_score: tenant.creditScore || null,
-      background_check_status: tenant.backgroundCheckStatus || null,
-      application_data: tenant.applicationData || null,
-      lease_status: tenant.leaseStatus || null,
-      signed_lease_url: tenant.signedLeaseUrl || null,
-    };
+    const out: Record<string, unknown> = {};
+
+    if (tenant.name !== undefined) out.name = tenant.name;
+    if (tenant.email !== undefined) out.email = tenant.email;
+    if (tenant.phone !== undefined) out.phone = tenant.phone;
+    if (tenant.status !== undefined) out.status = tenant.status;
+    if (tenant.propertyUnit !== undefined) out.property_unit = tenant.propertyUnit;
+    if (tenant.leaseStart !== undefined) {
+      out.lease_start = tenant.leaseStart && String(tenant.leaseStart).trim() !== '' ? tenant.leaseStart : null;
+    }
+    if (tenant.leaseEnd !== undefined) {
+      out.lease_end = tenant.leaseEnd && String(tenant.leaseEnd).trim() !== '' ? tenant.leaseEnd : null;
+    }
+    if (tenant.rentAmount !== undefined) out.rent_amount = tenant.rentAmount?.toString();
+    if (tenant.deposit !== undefined) out.deposit = tenant.deposit?.toString();
+    if (tenant.creditScore !== undefined) out.credit_score = tenant.creditScore ?? null;
+    if (tenant.backgroundCheckStatus !== undefined) {
+      out.background_check_status = tenant.backgroundCheckStatus ?? null;
+    }
+    // Never coerce missing applicationData to null — that wiped applicant fields on Approve/Move-In.
+    if (tenant.applicationData !== undefined && tenant.applicationData !== null) {
+      out.application_data = tenant.applicationData;
+    }
+    if (tenant.leaseStatus !== undefined) out.lease_status = tenant.leaseStatus ?? null;
+    if (tenant.signedLeaseUrl !== undefined) out.signed_lease_url = tenant.signedLeaseUrl ?? null;
+
+    return out;
   },
 
   createTenant: async (tenantData: any): Promise<Tenant> => {

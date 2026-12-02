@@ -526,6 +526,61 @@ class PlaceFieldsPdfFallbackTests(TestCase):
         self.assertGreater(len(resp.content), 1000)
 
 
+class ApplicationDataNotWipedOnStatusPatchTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='patch-guard@neela.test',
+            password='pass12345',
+            first_name='Patch',
+            last_name='Guard',
+            is_staff=True,
+        )
+        self.client.force_authenticate(self.staff)
+        self.tenant = Tenant.objects.create(
+            name='Keep App Data',
+            email='keepapp@example.com',
+            phone='555',
+            property_unit='Unit 8',
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            status='Applicant',
+            application_data={
+                'dateOfBirth': '1991-02-03',
+                'currentEmployer': 'Kept Corp',
+                'monthlyIncome': 4200,
+                'currentAddress': '1 Main St, Houston, TX 77002',
+                'emergencyContactName': 'Sam',
+                'emergencyContactRelationship': 'Friend',
+                'emergencyContactPhone': '5550001111',
+            },
+            photo_id_files=[{'filename': 'id.png', 'path': 'x/id.png'}],
+        )
+
+    def test_status_patch_with_null_application_data_preserves_existing(self):
+        resp = self.client.patch(
+            f'/api/tenants/{self.tenant.id}/',
+            {'status': 'Approved', 'application_data': None},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.status, 'Approved')
+        self.assertEqual(self.tenant.application_data.get('currentEmployer'), 'Kept Corp')
+        self.assertEqual(self.tenant.application_data.get('dateOfBirth'), '1991-02-03')
+
+    def test_status_only_patch_preserves_application_data(self):
+        resp = self.client.patch(
+            f'/api/tenants/{self.tenant.id}/',
+            {'status': 'Active'},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.tenant.refresh_from_db()
+        self.assertEqual(self.tenant.status, 'Active')
+        self.assertEqual(self.tenant.application_data.get('monthlyIncome'), 4200)
+
+
 class ZellePaymentDetailsTests(TestCase):
     def test_defaults_use_lease_zelle_as_primary(self):
         from api.email_service import payment_details_defaults

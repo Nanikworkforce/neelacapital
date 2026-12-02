@@ -156,7 +156,8 @@ const CompleteProfilePage: React.FC = () => {
               </p>
               {hasApplicationPrefill && (
                 <p className="mt-3 text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-                  We prefilled this from your application. Update anything that changed, then save.
+                  We pulled what we still have from your application (including any photo ID on file).
+                  Empty fields were not saved on your resident record — please fill those in, then save.
                 </p>
               )}
               {error && <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-sm">{error}</div>}
