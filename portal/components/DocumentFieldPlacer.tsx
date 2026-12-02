@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../services/api';
-import { Loader2, Plus, Trash2, X, Check } from 'lucide-react';
+import { Loader2, Plus, Trash2, X, Check, AlertTriangle } from 'lucide-react';
 import type { DesignerField } from './LeaseTemplateDesigner';
+import Modal from './Modal';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -94,7 +95,12 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
           await renderPage(1);
         }
       } catch (e: any) {
-        if (!cancelled) setError(e.message || 'Failed to load PDF');
+        if (!cancelled) {
+          setError(
+            e.message ||
+              'Could not open the lease PDF for placing fields. Try again, or re-upload the Neela Texas lease PDF in Legal → Lease templates.',
+          );
+        }
       } finally {
         if (!cancelled) setBusy(false);
       }
@@ -200,8 +206,14 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
             <p className="text-xs text-slate-600">Place signature, date, and initials fields, then save before sending.</p>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100">
-            <X className="w-5 h-5 text-slate-600" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100 min-h-[40px]"
+            aria-label="Close place fields"
+          >
+            <X className="w-4 h-4" />
+            Close
           </button>
         </div>
 
@@ -237,19 +249,34 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
           </button>
         </div>
 
-        {error && <p className="mx-5 mt-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
-        {message && <p className="mx-5 mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{message}</p>}
+        {message && !error && (
+          <p className="mx-5 mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+            <span>{message}</span>
+            <button type="button" onClick={() => setMessage(null)} className="text-emerald-800 font-semibold text-xs px-2 py-1 rounded hover:bg-emerald-100">
+              Dismiss
+            </button>
+          </p>
+        )}
 
         <div className="flex-1 overflow-auto p-4 bg-slate-100 grid grid-cols-1 xl:grid-cols-[1fr_240px] gap-4">
-          <div className="relative inline-block max-w-full mx-auto">
+          <div className="relative inline-block max-w-full mx-auto min-h-[280px] w-full">
             {busy && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50">
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
               </div>
             )}
+            {!busy && error && !pdfDocRef.current && (
+              <div className="w-full min-h-[280px] flex flex-col items-center justify-center gap-3 bg-white rounded-xl border border-dashed border-slate-300 px-6 py-10 text-center">
+                <AlertTriangle className="w-8 h-8 text-amber-500" />
+                <p className="text-sm font-semibold text-slate-800">Lease PDF did not load</p>
+                <p className="text-xs text-slate-500 max-w-sm">
+                  You can still close this window. After the latest deploy, reopen Place fields on the Neela Texas lease, or upload the PDF again under Legal.
+                </p>
+              </div>
+            )}
             <canvas
               ref={canvasRef}
-              className={`max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''}`}
+              className={`max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''} ${!pdfDocRef.current && error ? 'hidden' : ''}`}
               onClick={onCanvasClick}
             />
             {pageFields.map((f) => (
@@ -293,6 +320,19 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={!!error}
+        onClose={() => setError(null)}
+        title="Could not show the lease PDF"
+        message={
+          error
+            ? `${error}\n\nClose this message with Got it. You can also close the Place fields window with the X at the top right.`
+            : ''
+        }
+        type="warning"
+        confirmText="Got it"
+      />
     </div>
   );
 };
