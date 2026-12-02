@@ -3241,14 +3241,6 @@ Landlord                            Tenant
               className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 placeholder-slate-500 text-sm sm:text-base"
             />
           </div>
-          {activeTab === 'residents' && (
-             <button 
-               onClick={() => setIsAddExistingOpen(true)}
-               className="flex items-center justify-center px-3 sm:px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base font-medium"
-             >
-               <UserPlus className="w-4 h-4 mr-2" /> <span className="hidden sm:inline">Add Resident</span><span className="sm:hidden">Add</span>
-             </button>
-          )}
         </div>
 
         <div className="overflow-x-auto -mx-2 sm:mx-0 pb-1">
