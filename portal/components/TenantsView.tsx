@@ -3092,28 +3092,38 @@ Landlord                            Tenant
             </div>
 
             {/* Modal Footer */}
-            <div className="p-6 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-3">
+            <div className="p-6 border-t border-slate-200 bg-slate-50 flex flex-col gap-3">
               {editingTenant && (
-                <button
-                  onClick={async () => {
-                    setIsSendingProfileLink(true);
-                    setErrorMessage(null);
-                    try {
-                      const res = await api.sendTenantProfileLink(editingTenant.id);
-                      setSuccessMessage(res.message || 'Link sent.');
-                    } catch (e) {
-                      setErrorMessage(e instanceof Error ? e.message : 'Failed to send link');
-                    } finally {
-                      setIsSendingProfileLink(false);
-                    }
-                  }}
-                  disabled={isSendingProfileLink || isSaving}
-                  className="mr-auto px-4 py-2 bg-white border border-indigo-300 text-indigo-700 rounded-lg hover:bg-indigo-50 font-medium flex items-center gap-2 disabled:opacity-50"
-                >
-                  {isSendingProfileLink ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  Email "complete your details" link
-                </button>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mr-auto w-full sm:w-auto rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-emerald-950">Ask resident to finish their profile</p>
+                    <p className="text-xs text-emerald-800 truncate">
+                      Emails {editingTenant.email || 'their inbox'} a secure link to review and fill missing details.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsSendingProfileLink(true);
+                      setErrorMessage(null);
+                      try {
+                        const res = await api.sendTenantProfileLink(editingTenant.id);
+                        setSuccessMessage(res.message || `Profile link emailed to ${editingTenant.email}.`);
+                      } catch (e) {
+                        setErrorMessage(e instanceof Error ? e.message : 'Failed to send link');
+                      } finally {
+                        setIsSendingProfileLink(false);
+                      }
+                    }}
+                    disabled={isSendingProfileLink || isSaving || !editingTenant.email}
+                    className="shrink-0 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+                  >
+                    {isSendingProfileLink ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    {isSendingProfileLink ? 'Sending…' : 'Send profile link'}
+                  </button>
+                </div>
               )}
+              <div className="flex flex-wrap justify-end gap-3">
               <button
                 onClick={() => setIsResidentModalOpen(false)}
                 className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
@@ -3138,6 +3148,7 @@ Landlord                            Tenant
                   </>
                 )}
               </button>
+              </div>
             </div>
           </div>
         </div>

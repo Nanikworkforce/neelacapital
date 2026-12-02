@@ -149,7 +149,7 @@ const CompleteProfilePage: React.FC = () => {
           ) : (
             <>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
-                {hasApplicationPrefill ? 'Review your resident details' : 'Complete your resident details'}
+                {hasApplicationPrefill ? 'Finish your resident profile' : 'Finish your resident profile'}
               </h1>
               <p className="text-sm text-slate-500 mt-1">
                 {info.name} · {info.property_unit}

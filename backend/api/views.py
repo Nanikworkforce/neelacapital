@@ -664,25 +664,36 @@ class TenantViewSet(viewsets.ModelViewSet):
         token = signing.dumps({'t': tenant.id}, salt='tenant-profile')
         url = f"{get_frontend_url()}/complete-profile?token={token}"
         first = (tenant.name or '').split(' ')[0] or 'there'
+        unit = tenant.property_unit or 'your unit'
+        subject = f'Finish your resident profile — {unit}'
         message = (
             f"Hi {first},\n\n"
-            f"Neela Capital Investments has set up your resident profile for {tenant.property_unit}.\n"
-            f"Please take a few minutes to review and complete your details here:\n\n{url}\n\n"
-            "This link is valid for 30 days.\n\nThank you,\nNeela Capital Investments"
+            f"You're almost set for {unit}.\n\n"
+            "Please open the secure link below to review what’s already on file "
+            "(like your photo ID) and fill in anything still missing — for example "
+            "date of birth, employment, or emergency contact.\n\n"
+            f"{url}\n\n"
+            "It only takes a couple of minutes. This link works for 30 days.\n\n"
+            "Thank you,\nNeela Capital Investments"
         )
         html = (
+            f"<div style=\"font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#0f172a;\">"
             f"<p>Hi {first},</p>"
-            f"<p>Neela Capital Investments has set up your resident profile for <b>{tenant.property_unit}</b>.</p>"
-            f"<p>Please take a few minutes to review and complete your details:</p>"
-            f"<p><a href=\"{url}\" style=\"display:inline-block;background-color:#000000;color:#ffffff !important;"
-            f"padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;border:2px solid #000000\">"
-            f"Complete my details</a></p>"
-            "<p style=\"color:#64748b;font-size:12px\">This link is valid for 30 days.</p>"
+            f"<p>You're almost set for <strong>{unit}</strong>.</p>"
+            "<p>Please review what’s already on file and fill in anything still missing "
+            "(date of birth, employment, emergency contact, household, etc.). "
+            "Photo ID already uploaded on your application will show as on file.</p>"
+            f"<p style=\"margin:24px 0\">"
+            f"<a href=\"{url}\" style=\"display:inline-block;background-color:#059669;color:#ffffff !important;"
+            f"padding:14px 28px;text-decoration:none;border-radius:8px;font-weight:700;\">"
+            f"Finish my profile</a></p>"
+            "<p style=\"color:#64748b;font-size:12px\">Secure link · valid for 30 days</p>"
             "<p>Thank you,<br/>Neela Capital Investments</p>"
+            "</div>"
         )
         try:
             send_email_with_logging(
-                subject='Please complete your resident details - Neela Capital',
+                subject=subject,
                 message=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[tenant.email],
@@ -699,9 +710,11 @@ class TenantViewSet(viewsets.ModelViewSet):
         if not is_staff_portal_user(request.user):
             raise PermissionDenied('Only admin or property manager can send this link.')
         tenant = self.get_object()
+        if not (tenant.email or '').strip():
+            return Response({'error': 'This resident has no email on file.'}, status=status.HTTP_400_BAD_REQUEST)
         if not self._send_profile_link(tenant):
             return Response({'error': 'Could not send the email.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        return Response({'message': f'Link sent to {tenant.email}.'})
+        return Response({'message': f'Profile link emailed to {tenant.email}.'})
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='send-message')
     def send_message(self, request, pk=None):
