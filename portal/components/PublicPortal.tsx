@@ -1607,14 +1607,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                     {paymentSubTab === 'payment-options' && (
                       <div className="space-y-6 sm:space-y-8">
-                        <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8">
-                          <h3 className="text-xl sm:text-2xl font-bold text-gray-900 mb-2 sm:mb-3">How to Pay Your Rent</h3>
-                          <p className="text-gray-600 text-sm sm:text-base">
-                            {paymentInfo?.methods_note
-                              || 'Zelle is the preferred payment method. Choose another option only if needed.'}
-                          </p>
-                        </div>
-
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8 items-start">
                           {/* Left: all payment methods — cash under digital */}
                           <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 space-y-6" data-onboarding="digital-payments-section">
