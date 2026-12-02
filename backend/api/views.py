@@ -1535,7 +1535,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
             return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
 
         self._deny_manager_write()
-        """Override create to send invoice email after payment is created."""
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         proof_files = request.FILES.getlist('proof_of_payment_files_upload')
         if proof_files:
@@ -1548,49 +1547,42 @@ class PaymentViewSet(viewsets.ModelViewSet):
         payment = serializer.save()
         self._log_adjustment_if_needed(payment)
         invoice_email_sent = False
+        has_proof = bool(payment.proof_of_payment_files)
+        method = (payment.method or '').strip()
+        is_admin_invoice = method.lower() == 'invoice' or (
+            payment.status == 'Pending' and not has_proof and method.lower() != 'adjustment'
+        )
 
-        # Pending proof / invoices are not collected income until admin marks Paid.
-        if payment.status == 'Paid':
-            # Send invoice email to tenant (same pattern as Legal & Compliance)
+        # Admin "Create Invoice" / Pending charges: email the tenant (async — don't block API).
+        if is_admin_invoice and payment.tenant_id and (payment.tenant.email or '').strip():
             try:
-                try:
-                    run_async(send_payment_invoice_to_tenant, payment.id)
-                    logger.info(f"Queued invoice email to tenant {payment.tenant.email if payment.tenant else 'unknown'} for payment {payment.id}")
-                    invoice_email_sent = True
-                except Exception:
-                    # Celery not available or misconfigured; run inline
-                    send_payment_invoice_to_tenant(payment.id)
-                    logger.info(f"Sent invoice email inline to tenant {payment.tenant.email if payment.tenant else 'unknown'} for payment {payment.id}")
-                    invoice_email_sent = True
+                run_async(send_payment_invoice_to_tenant, payment.id)
+                invoice_email_sent = True
+                logger.info(
+                    f"Queued invoice email to {payment.tenant.email} for payment {payment.id}"
+                )
             except Exception as e:
-                logger.error(f"Failed to send invoice email: {e}")
-                # Don't fail the whole request if email fails
+                logger.error(f"Failed to queue invoice email for payment {payment.id}: {e}")
+                invoice_email_sent = False
 
-            # Send confirmation email if payment method is provided
-            if payment.method:
-                try:
-                    try:
-                        run_async(send_payment_confirmation_to_tenant, payment.id)
-                        logger.info(f"Queued confirmation email to tenant {payment.tenant.email if payment.tenant else 'unknown'} for payment {payment.id}")
-                    except Exception:
-                        # Celery not available or misconfigured; run inline
-                        send_payment_confirmation_to_tenant(payment.id)
-                        logger.info(f"Sent confirmation email inline to tenant {payment.tenant.email if payment.tenant else 'unknown'} for payment {payment.id}")
-                except Exception as e:
-                    logger.error(f"Failed to send confirmation email: {e}")
-                    # Don't fail the whole request if email fails
-
-        # Send admin notification when tenant uploads proof of payment
-        if payment.proof_of_payment_files and len(payment.proof_of_payment_files) > 0:
+        # Recorded Paid payment: confirmation / receipt only (not the invoice path above).
+        if payment.status == 'Paid' and method:
             try:
-                try:
-                    run_async(send_proof_of_payment_notification_to_admin, payment.id)
-                    logger.info(f"Queued proof-of-payment admin notification for payment {payment.id}")
-                except Exception:
-                    send_proof_of_payment_notification_to_admin(payment.id)
-                    logger.info(f"Sent proof-of-payment admin notification inline for payment {payment.id}")
+                run_async(send_payment_confirmation_to_tenant, payment.id)
+                logger.info(
+                    f"Queued confirmation email to tenant "
+                    f"{payment.tenant.email if payment.tenant else 'unknown'} for payment {payment.id}"
+                )
             except Exception as e:
-                logger.error(f"Failed to send proof-of-payment admin notification: {e}")
+                logger.error(f"Failed to queue confirmation email: {e}")
+
+        # Tenant uploaded proof — notify admin asynchronously.
+        if has_proof:
+            try:
+                run_async(send_proof_of_payment_notification_to_admin, payment.id)
+                logger.info(f"Queued proof-of-payment admin notification for payment {payment.id}")
+            except Exception as e:
+                logger.error(f"Failed to queue proof-of-payment admin notification: {e}")
 
         response_data = dict(serializer.data)
         response_data['invoice_email_sent'] = invoice_email_sent
