@@ -549,6 +549,56 @@ class TenantViewSet(viewsets.ModelViewSet):
         data = extract_lease_fields_from_bytes(raw, filename=getattr(upload, 'name', '') or '')
         return Response(data)
 
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated], url_path='export')
+    def export_tenants(self, request):
+        """
+        Staff: CSV roster of all tenants in scope (?status=Active optional).
+        """
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only admin or property manager can export tenants.')
+        from .tenant_export import build_tenants_roster_csv, export_filename_roster
+
+        qs = self.get_queryset().select_related('property', 'unit')
+        status_filter = (request.query_params.get('status') or '').strip()
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        # Cap very large portfolios for a single response
+        tenants = list(qs[:5000])
+        body = build_tenants_roster_csv(tenants)
+        resp = HttpResponse(body, content_type='text/csv; charset=utf-8')
+        resp['Content-Disposition'] = f'attachment; filename="{export_filename_roster()}"'
+        return resp
+
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='export')
+    def export_tenant(self, request, pk=None):
+        """
+        Staff: ZIP packet for one tenant (profile + payments + docs index + PDFs when available).
+        ?format=csv returns profile CSV only.
+        """
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only admin or property manager can export tenants.')
+        tenant = self.get_object()
+        from .tenant_export import (
+            build_tenant_export_zip,
+            build_tenants_roster_csv,
+            export_filename_tenant_zip,
+        )
+
+        fmt = (request.query_params.get('format') or 'zip').lower()
+        if fmt == 'csv':
+            body = build_tenants_roster_csv([tenant])
+            resp = HttpResponse(body, content_type='text/csv; charset=utf-8')
+            resp['Content-Disposition'] = (
+                f'attachment; filename="neela_tenant_{tenant.id}.csv"'
+            )
+            return resp
+
+        include_files = (request.query_params.get('files') or '1') not in ('0', 'false', 'no')
+        raw = build_tenant_export_zip(tenant, include_files=include_files)
+        resp = HttpResponse(raw, content_type='application/zip')
+        resp['Content-Disposition'] = f'attachment; filename="{export_filename_tenant_zip(tenant)}"'
+        return resp
+
     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], url_path='add-existing')
     def add_existing(self, request):
         """
