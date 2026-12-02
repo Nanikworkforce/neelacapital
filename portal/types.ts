@@ -132,13 +132,22 @@ export interface Payment {
   tenantId: string;
   tenantName?: string;
   tenantPropertyUnit?: string;
+  /** Invoice / submitted amount */
   amount: number;
+  /** Amount staff confirmed as received (may differ from amount) */
+  confirmedAmount?: number | null;
   date: string;
   status: 'Paid' | 'Pending' | 'Overdue' | 'Failed' | string;
+  /** Soft review label: submitted | under_review | confirmed | rejected */
+  reviewLabel?: string;
   type: 'Rent' | 'Late Fee' | 'Deposit' | 'Application Fee';
   method: 'Stripe (ACH)' | 'Credit Card' | 'Cash' | 'Zelle' | 'Venmo' | 'CashApp' | 'Apple Pay' | 'Check';
   reference?: string;
   proofOfPaymentFiles?: { filename: string; path: string; size?: number }[];
+  confirmedByName?: string;
+  confirmedAt?: string;
+  varianceNotes?: string;
+  rejectionReason?: string;
 }
 
 export interface Invoice {

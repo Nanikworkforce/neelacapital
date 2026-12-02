@@ -33,7 +33,13 @@ from .phase2_views import (
     CalendarEventViewSet,
     unified_calendar,
 )
-from .phase4_views import AcquisitionDealViewSet, RehabProjectViewSet
+from .phase4_views import (
+    AcquisitionDealViewSet,
+    RehabProjectViewSet,
+    EmailDeliveryLogViewSet,
+    aging_export_csv,
+    payments_export_csv,
+)
 
 router = DefaultRouter()
 router.register(r'tenants', TenantViewSet, basename='tenant')
@@ -65,6 +71,7 @@ router.register(r'staff-tasks', StaffTaskViewSet, basename='staff-task')
 router.register(r'calendar-events', CalendarEventViewSet, basename='calendar-event')
 router.register(r'acquisition-deals', AcquisitionDealViewSet, basename='acquisition-deal')
 router.register(r'rehab-projects', RehabProjectViewSet, basename='rehab-project')
+router.register(r'email-logs', EmailDeliveryLogViewSet, basename='email-log')
 
 urlpatterns = [
     path('', include(router.urls)),
@@ -76,4 +83,6 @@ urlpatterns = [
     path('live-changes/', live_changes, name='live-changes'),
     path('site-settings/', site_settings, name='site-settings'),
     path('calendar/', unified_calendar, name='unified-calendar'),
+    path('payments/aging/export/', aging_export_csv, name='payments-aging-export'),
+    path('payments/export/', payments_export_csv, name='payments-export'),
 ]

@@ -64,9 +64,10 @@ class Tenant(models.Model):
         from decimal import Decimal
         from django.db.models import Sum
 
-        total_paid = self.payments.filter(status='Paid').aggregate(
-            total=Sum('amount')
-        )['total'] or Decimal('0')
+        # Only Paid rows count as collected; use confirmed_amount when set.
+        total_paid = Decimal('0')
+        for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount'):
+            total_paid += (p.confirmed_amount if p.confirmed_amount is not None else p.amount) or Decimal('0')
 
         # Only confirmed Paid Deposit clears the deposit obligation.
         deposit_paid = self.payments.filter(status='Paid', type='Deposit').exists()
@@ -74,6 +75,7 @@ class Tenant(models.Model):
 
         # Admin invoices / late fees (Pending, no proof yet). Ignore Pending+proof
         # (awaiting admin approval) so they do not affect rent/deposit/income figures.
+        # Failed / rejected proofs never add to paid or pending charge here.
         pending_charges = Decimal('0')
         for payment in self.payments.filter(status='Pending').only('amount', 'type', 'proof_of_payment_files'):
             has_proof = bool(payment.proof_of_payment_files)
@@ -132,13 +134,34 @@ class Payment(models.Model):
     ]
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='payments')
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    amount = models.DecimalField(max_digits=10, decimal_places=2, help_text='Invoice / submitted amount')
     date = models.DateField()
     status = models.CharField(max_length=50, choices=STATUS_CHOICES)
     type = models.CharField(max_length=50, choices=TYPE_CHOICES)
     method = models.CharField(max_length=50)
     reference = models.CharField(max_length=100, null=True, blank=True)
     proof_of_payment_files = models.JSONField(default=list, blank=True, help_text="List of uploaded proof of payment file paths (screenshots/receipts)")
+    # Trust / confirm metadata — only confirmed amounts affect collections.
+    confirmed_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text='Amount staff confirmed as received; defaults to amount when confirmed.',
+    )
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='confirmed_payments',
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    variance_notes = models.CharField(
+        max_length=500, blank=True, default='',
+        help_text='Required when confirmed_amount differs from amount.',
+    )
+    rejection_reason = models.CharField(max_length=500, blank=True, default='')
+
+    def collected_amount(self):
+        """Amount that counts toward tenant paid balance when status is Paid."""
+        if self.status != 'Paid':
+            return None
+        return self.confirmed_amount if self.confirmed_amount is not None else self.amount
 
     def __str__(self):
         return f"{self.tenant.name} - {self.amount} - {self.status}"
@@ -1407,6 +1430,39 @@ class CalendarEvent(models.Model):
 
     def __str__(self):
         return f'{self.title} @ {self.starts_at}'
+
+
+class EmailDeliveryLog(models.Model):
+    """Staff-visible record of outbound portal emails (what we can verify)."""
+
+    STATUS_PENDING = 'pending'
+    STATUS_SENT = 'sent'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_SENT, 'Accepted by mail server'),
+        (STATUS_FAILED, 'Failed'),
+    ]
+
+    email_type = models.CharField(max_length=80)
+    subject = models.CharField(max_length=255, blank=True, default='')
+    recipient = models.EmailField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    error_message = models.CharField(max_length=500, blank=True, default='')
+    related_model = models.CharField(max_length=40, blank=True, default='')
+    related_id = models.PositiveIntegerField(null=True, blank=True)
+    tenant = models.ForeignKey(Tenant, on_delete=models.SET_NULL, null=True, blank=True, related_name='email_logs')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.email_type} → {self.recipient} ({self.status})'
 
 
 class AcquisitionDeal(models.Model):

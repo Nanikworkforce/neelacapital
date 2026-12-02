@@ -33,16 +33,23 @@ def send_test_email():
 @shared_task
 def check_lease_renewals():
     """
-    Periodic task to check for leases expiring in 90, 60, or 30 days.
-    Sends renewal reminder emails to tenants.
+    Periodic task to check for leases expiring at configured intervals.
+    Default: 90, 60, 30 days (override with LEASE_RENEWAL_REMINDER_DAYS).
     """
+    from django.conf import settings
     from django.utils import timezone
     from datetime import timedelta
     from .models import Tenant
     from .email_service import send_lease_renewal_reminder
     
     today = timezone.now().date()
-    check_days = [90, 60, 30]
+    raw = getattr(settings, 'LEASE_RENEWAL_REMINDER_DAYS', None)
+    if isinstance(raw, (list, tuple)) and raw:
+        check_days = [int(d) for d in raw]
+    elif isinstance(raw, str) and raw.strip():
+        check_days = [int(x.strip()) for x in raw.split(',') if x.strip()]
+    else:
+        check_days = [90, 60, 30]
     
     sent_count = 0
     
