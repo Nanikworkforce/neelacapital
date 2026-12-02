@@ -184,12 +184,17 @@ def clear_charges_covered_by_payment(tenant, confirmed_payment, *, actor=None) -
     return cleared
 
 
-def pending_charge_counts_toward_balance(payment, *, baseline: Decimal) -> bool:
+def pending_charge_counts_toward_balance(
+    payment,
+    *,
+    baseline: Decimal,
+    total_paid: Decimal | None = None,
+) -> bool:
     """
     Whether a Pending no-proof row should add to calculate_balance().
 
-    Invoice rows that merely restate rent+deposit (baseline) are skipped so
-    Create Invoice for move-in does not double the overview balance.
+    Skips Create Invoice rows that restate the signing/move-in total, and
+    invoices already covered by confirmed collections.
     """
     if (payment.status or '') != 'Pending':
         return False
@@ -201,8 +206,11 @@ def pending_charge_counts_toward_balance(payment, *, baseline: Decimal) -> bool:
     amount = _amt(payment.amount)
     if amount <= 0:
         return False
-    # Duplicate of built-in rent+deposit obligation (Create Invoice for move-in total)
+    # Duplicate of built-in signing / rent+deposit obligation
     if method == 'invoice' and baseline > 0 and _nearly_equal(amount, baseline):
+        return False
+    paid = _amt(total_paid)
+    if method == 'invoice' and paid + Decimal('0.01') >= amount:
         return False
     return True
 
@@ -218,9 +226,42 @@ def reconcile_tenant_payments(tenant) -> int:
     if not paid:
         return 0
     total_cleared = 0
-    # Prefer clearing against the largest / most recent paid rows
+    # Clear against each paid row (and use original amount, not just split rent portion)
     for payment in paid:
         total_cleared += clear_charges_covered_by_payment(tenant, payment)
-        if total_cleared:
-            break
+    # Also clear open invoices when total paid covers signing total
+    try:
+        signing = _amt(tenant.signing_total_due())
+        total_paid = _amt(tenant._total_confirmed_paid())
+    except Exception:
+        signing = Decimal('0')
+        total_paid = Decimal('0')
+    if signing > 0 and total_paid + Decimal('0.01') >= signing:
+        try:
+            first_rent = _amt(tenant.signing_first_rent())
+            deposit = _amt(tenant.deposit)
+        except Exception:
+            first_rent = Decimal('0')
+            deposit = Decimal('0')
+        for p in Payment.objects.filter(tenant=tenant, status='Pending').order_by('id'):
+            if not _is_open_invoice(p) and not p.proof_of_payment_files:
+                continue
+            amount = _amt(p.amount)
+            is_signing_dupe = (
+                _nearly_equal(amount, signing)
+                or (first_rent > 0 and _nearly_equal(amount, first_rent))
+                or (deposit > 0 and _nearly_equal(amount, deposit))
+            )
+            if not is_signing_dupe:
+                continue
+            p.status = 'Failed'
+            p.rejection_reason = 'Cleared — move-in / signing total already paid'[:255]
+            p.confirmed_amount = None
+            p.confirmed_by = None
+            p.confirmed_at = None
+            p.save(update_fields=[
+                'status', 'rejection_reason', 'confirmed_amount',
+                'confirmed_by', 'confirmed_at',
+            ])
+            total_cleared += 1
     return total_cleared
