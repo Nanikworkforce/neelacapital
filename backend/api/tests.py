@@ -98,6 +98,9 @@ class LeaseStampInkTests(TestCase):
             text = page16.get_text()
             self.assertIn('03/20/2026', text)
             self.assertIn('03/19/2026', text)
+            # Lead-disclosure acknowledgment blanks get tenant initials too
+            self.assertIn('JD', text.replace('\xa0', ' '))
+            self.assertIn('Lessee received', text.replace('\xa0', ' '))
         finally:
             doc.close()
         self.assertGreater(len(out), 1000)

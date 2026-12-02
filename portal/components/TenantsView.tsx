@@ -19,6 +19,7 @@ import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
 import DocumentFieldPlacer from './DocumentFieldPlacer';
 import { applicantIncome, incomeGuidelineSnapshot } from '../utils/incomeGuideline';
+import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
   const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
@@ -613,12 +614,9 @@ Landlord                            Tenant
   const fetchLeaseDocument = async (tenantId: string) => {
     try {
       const docs = await api.getLegalDocuments(tenantId);
-      // Filter for lease agreements
-      const leaseDocs = docs.filter((d: any) => d.type === 'Lease Agreement');
+      const leaseDoc = pickPrimaryLeaseDocument(docs);
       
-      if (leaseDocs.length > 0) {
-        // Prefer newest by id when available
-        const leaseDoc = [...leaseDocs].sort((a: any, b: any) => Number(b.id) - Number(a.id))[0];
+      if (leaseDoc) {
         setGeneratedLeaseDoc({
           ...leaseDoc,
           templateId: leaseDoc.template_id || leaseDoc.templateId,
@@ -993,9 +991,8 @@ Landlord                            Tenant
   const refreshLeaseDocFromServer = async () => {
     if (!selectedApplicant?.id) return;
     const updatedDoc = await api.getLegalDocuments(selectedApplicant.id);
-    const leaseDocs = updatedDoc.filter((d: any) => d.type === 'Lease Agreement');
-    if (leaseDocs.length > 0) {
-      const latest = leaseDocs[leaseDocs.length - 1];
+    const latest = pickPrimaryLeaseDocument(updatedDoc);
+    if (latest) {
       setGeneratedLeaseDoc(latest);
       setLeaseStatus((latest.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') || 'Sent');
     }
