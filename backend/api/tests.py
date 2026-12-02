@@ -354,7 +354,9 @@ class PaymentListProofVisibilityTests(TestCase):
         )
         self.client.force_authenticate(self.staff)
 
-    def test_list_includes_proof_files_for_admin_queue(self):
+    @patch('api.serializers.default_storage')
+    def test_list_includes_proof_files_for_admin_queue(self, storage):
+        storage.url.side_effect = lambda path: f'https://cdn.example.com/{path}'
         resp = self.client.get('/api/payments/')
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         rows = resp.data if isinstance(resp.data, list) else resp.data.get('results', [])
@@ -363,6 +365,8 @@ class PaymentListProofVisibilityTests(TestCase):
         self.assertTrue(row.get('has_proof'))
         self.assertEqual(row.get('review_label'), 'under_review')
         self.assertTrue(row.get('proof_of_payment_files'))
+        proof = row['proof_of_payment_files'][0]
+        self.assertTrue(str(proof.get('url', '')).startswith('https://cdn.example.com/'))
 
 
 class PaymentConfirmApiTests(TestCase):

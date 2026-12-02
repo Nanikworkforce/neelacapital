@@ -315,6 +315,47 @@ class TenantSerializer(serializers.ModelSerializer):
         
         return data
 
+def _normalize_payment_proof_entries(entries):
+    """Attach a usable absolute URL for each proof file (Cloudinary / storage)."""
+    out = []
+    for item in (entries or []):
+        if not isinstance(item, dict):
+            out.append(item)
+            continue
+        entry = dict(item)
+        existing = (entry.get('url') or '').strip()
+        if existing and existing.startswith('http'):
+            out.append(entry)
+            continue
+        path = entry.get('path') or entry.get('file')
+        if isinstance(path, str) and path.strip():
+            try:
+                # Cloudinary may store with or without a media/ prefix — try both.
+                candidates = [path.lstrip('/')]
+                no_media = candidates[0]
+                if no_media.lower().startswith('media/'):
+                    candidates.append(no_media[6:])
+                else:
+                    candidates.append(f'media/{no_media}')
+                url = None
+                for candidate in candidates:
+                    try:
+                        url = default_storage.url(candidate)
+                        if url:
+                            break
+                    except Exception:
+                        continue
+                if url:
+                    # Ensure absolute URL for opening in a new browser tab.
+                    if url.startswith('//'):
+                        url = f'https:{url}'
+                    entry['url'] = url
+            except Exception:
+                pass
+        out.append(entry)
+    return out
+
+
 class PaymentListSerializer(serializers.ModelSerializer):
     """List payments for the admin/tenant portals (includes proof metadata for the Proof queue)."""
     tenant_name = serializers.CharField(source='tenant.name', read_only=True)
@@ -332,6 +373,11 @@ class PaymentListSerializer(serializers.ModelSerializer):
             'confirmed_by', 'confirmed_by_name', 'confirmed_at', 'variance_notes',
             'rejection_reason', 'review_label',
         ]
+
+    def to_representation(self, instance):
+        rep = super().to_representation(instance)
+        rep['proof_of_payment_files'] = _normalize_payment_proof_entries(rep.get('proof_of_payment_files'))
+        return rep
 
     def get_has_proof(self, obj):
         files = obj.proof_of_payment_files
@@ -399,6 +445,11 @@ class PaymentSerializer(serializers.ModelSerializer):
         if obj.status == 'Pending':
             return 'submitted'
         return (obj.status or '').lower()
+
+    def to_representation(self, instance):
+        rep = super().to_representation(instance)
+        rep['proof_of_payment_files'] = _normalize_payment_proof_entries(rep.get('proof_of_payment_files'))
+        return rep
     
     def create(self, validated_data):
         """Override create to auto-update tenant balance after payment"""
@@ -418,12 +469,17 @@ class PaymentSerializer(serializers.ModelSerializer):
                 timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
                 filename = f"payments/tenant_{payment.tenant_id}/proof_{timestamp}_{file.name}"
                 path = default_storage.save(filename, ContentFile(file.read()))
-                proof_file_paths.append({
+                entry = {
                     'filename': file.name,
                     'path': path,
                     'size': file.size,
-                    'uploaded_at': datetime.now().isoformat()
-                })
+                    'uploaded_at': datetime.now().isoformat(),
+                }
+                try:
+                    entry['url'] = default_storage.url(path)
+                except Exception:
+                    pass
+                proof_file_paths.append(entry)
             if proof_file_paths:
                 payment.proof_of_payment_files = proof_file_paths
                 payment.save(update_fields=['proof_of_payment_files'])

@@ -109,8 +109,17 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     );
   });
 
-  const getMediaUrl = (path: string) => `${getApiOrigin()}/media/${path}`;
-  // const getMediaUrl = (path: string) => `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/media/${path}`;
+  /** Prefer Cloudinary/storage URL from API; never double-prefix /media/media/... */
+  const getProofUrl = (file: any): string => {
+    if (!file) return '';
+    const direct = (file.url || '').trim();
+    if (/^https?:\/\//i.test(direct)) return direct;
+    const raw = String(file.path || file.file || direct || '').trim();
+    if (!raw) return '';
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const normalized = raw.replace(/\\/g, '/').replace(/^\/+/, '').replace(/^(media\/)+/i, '');
+    return `${getApiOrigin().replace(/\/+$/, '')}/media/${normalized}`;
+  };
   // Handlers
   const handleCreateInvoice = async () => {
     if (!selectedTenantId || !amount) {
@@ -1013,7 +1022,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       {pay.proofOfPaymentFiles?.map((file: any, idx: number) => (
                         <a
                           key={idx}
-                          href={getMediaUrl(file.path)}
+                          href={getProofUrl(file)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded text-xs font-medium min-h-[36px]"
@@ -1073,7 +1082,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                {pay.proofOfPaymentFiles?.map((file: any, idx: number) => (
                                  <div key={idx} className="flex items-center gap-1.5">
                                    <a
-                                     href={getMediaUrl(file.path)}
+                                     href={getProofUrl(file)}
                                      target="_blank"
                                      rel="noopener noreferrer"
                                      className="inline-flex items-center gap-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2 py-1 rounded text-xs font-medium"
@@ -1083,7 +1092,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                      {file.filename || 'Proof'}
                                    </a>
                                    <a
-                                     href={getMediaUrl(file.path)}
+                                     href={getProofUrl(file)}
                                      target="_blank"
                                      rel="noopener noreferrer"
                                      download
