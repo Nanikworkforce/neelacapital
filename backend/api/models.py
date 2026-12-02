@@ -56,38 +56,61 @@ class Tenant(models.Model):
 
     def calculate_balance(self):
         """
-        Balance = Rent + Unpaid Security Deposit - Paid collections + Admin pending charges
-
-        Tenant proof-of-payment submissions stay status=Pending until an admin confirms.
-        Those Pending+proof rows must NOT change balance or income until status=Paid.
+        Balance after move-in:
+        - If confirmed collections cover the signing total (first month + deposit),
+          do NOT bill that again as full rent + deposit (fixes ~2× owed dashboards).
+        - Otherwise: first-period rent + unpaid deposit − paid + extra pending charges.
+        Pending+proof rows do not affect balance until staff confirms them.
         """
         from decimal import Decimal
-        from django.db.models import Sum
 
-        # Only Paid rows count as collected; use confirmed_amount when set.
+        from .payment_reconcile import pending_charge_counts_toward_balance
+
         total_paid = Decimal('0')
         for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount'):
             total_paid += (p.confirmed_amount if p.confirmed_amount is not None else p.amount) or Decimal('0')
 
-        # Deposit cleared by Deposit-type payment OR a combined move-in payment.
-        unpaid_deposit = Decimal('0') if self.deposit_is_paid() else (self.deposit or Decimal('0'))
+        signing_due = self.signing_total_due()
+        move_in_settled = signing_due > 0 and total_paid + Decimal('0.01') >= signing_due
 
-        # Admin invoices / late fees (Pending, no proof yet). Ignore Pending+proof
-        # (awaiting admin approval) so they do not affect rent/deposit/income figures.
-        # Failed / rejected proofs never add to paid or pending charge here.
-        # Invoice rows that only restate rent+deposit are skipped (no double-count).
-        from .payment_reconcile import pending_charge_counts_toward_balance
+        unpaid_deposit = Decimal('0') if (move_in_settled or self.deposit_is_paid()) else (self.deposit or Decimal('0'))
 
-        # Existing tenants added by staff carry month-by-month history: each
-        # unpaid month is its own Pending charge, so paid months don't offset rent.
+        # Staff-added month ledger: open Pending charges + deposit, minus paid when
+        # those charges are not the only representation of collections.
         if (self.application_data or {}).get('addedByStaff'):
             pending_charges = Decimal('0')
             for payment in self.payments.filter(status='Pending').only(
                 'amount', 'type', 'method', 'proof_of_payment_files', 'status'
             ):
-                if pending_charge_counts_toward_balance(payment, baseline=Decimal('0')):
+                # Skip invoices already covered by confirmed collections / signing total
+                if pending_charge_counts_toward_balance(
+                    payment,
+                    baseline=signing_due if signing_due > 0 else (self.deposit or Decimal('0')),
+                    total_paid=total_paid,
+                ):
                     pending_charges += payment.amount or Decimal('0')
-            return unpaid_deposit + pending_charges
+            if move_in_settled:
+                # Deposit + signing invoice settled; only true extra charges remain
+                return pending_charges
+            owed = unpaid_deposit + pending_charges
+            # Apply paid toward deposit/open invoices without double-counting month rows
+            # that are already absent once marked Paid.
+            if total_paid > 0 and unpaid_deposit > 0:
+                # Paid lump often settles deposit even when rows are typed Rent
+                owed = pending_charges + max(Decimal('0'), unpaid_deposit - total_paid)
+            return owed
+
+        if move_in_settled:
+            pending_charges = Decimal('0')
+            for payment in self.payments.filter(status='Pending').only(
+                'amount', 'type', 'method', 'proof_of_payment_files', 'status'
+            ):
+                if pending_charge_counts_toward_balance(
+                    payment, baseline=signing_due, total_paid=total_paid
+                ):
+                    pending_charges += payment.amount or Decimal('0')
+            # First month + deposit already collected — don't show another full cycle.
+            return pending_charges
 
         rent_due = self.first_period_rent_due()
         baseline = rent_due + unpaid_deposit
@@ -95,12 +118,14 @@ class Tenant(models.Model):
         for payment in self.payments.filter(status='Pending').only(
             'amount', 'type', 'method', 'proof_of_payment_files', 'status'
         ):
-            if pending_charge_counts_toward_balance(payment, baseline=baseline):
+            if pending_charge_counts_toward_balance(
+                payment, baseline=baseline, total_paid=total_paid
+            ):
                 pending_charges += payment.amount or Decimal('0')
         return rent_due + unpaid_deposit - total_paid + pending_charges
 
-    def first_period_rent_due(self):
-        """Rent obligation used for move-in / balance (honors lease firstMonth override)."""
+    def signing_first_rent(self):
+        """First-period rent due at signing (amountsDue.firstMonth when set, else rent)."""
         from decimal import Decimal
 
         rent_due = self.rent_amount or Decimal('0')
@@ -111,16 +136,31 @@ class Tenant(models.Model):
                 .get('amountsDue', {})
                 .get('firstMonth')
             )
-            if first_pay not in (None, '') and self.status in ('Applicant', 'Approved'):
+            if first_pay not in (None, ''):
                 rent_due = Decimal(str(first_pay).replace('$', '').replace(',', '').strip())
         except Exception:
             rent_due = self.rent_amount or Decimal('0')
         return rent_due
 
-    def move_in_total_due(self):
-        """Typical amount due at lease signing: first period rent + security deposit."""
+    def first_period_rent_due(self):
+        """
+        Rent used in pre-settlement balance.
+        Honors firstMonth for Applicant/Approved; Active uses listed rent until move-in is settled.
+        """
         from decimal import Decimal
-        return (self.first_period_rent_due() or Decimal('0')) + (self.deposit or Decimal('0'))
+
+        if self.status in ('Applicant', 'Approved'):
+            return self.signing_first_rent()
+        return self.rent_amount or Decimal('0')
+
+    def signing_total_due(self):
+        """Amount due at lease signing: first-period rent + security deposit."""
+        from decimal import Decimal
+        return (self.signing_first_rent() or Decimal('0')) + (self.deposit or Decimal('0'))
+
+    def move_in_total_due(self):
+        """Alias for signing total (rent at signing + deposit)."""
+        return self.signing_total_due()
 
     @staticmethod
     def _collected_amount(payment):
@@ -128,12 +168,19 @@ class Tenant(models.Model):
         amt = payment.confirmed_amount if getattr(payment, 'confirmed_amount', None) is not None else payment.amount
         return amt or Decimal('0')
 
+    def _total_confirmed_paid(self):
+        from decimal import Decimal
+        total = Decimal('0')
+        for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount'):
+            total += self._collected_amount(p)
+        return total
+
     def deposit_is_paid(self) -> bool:
         """
         True when deposit obligation is satisfied:
         - a Paid payment typed Deposit, or
-        - a Paid payment large enough to cover move-in (rent + deposit) — common when
-          residents Zelle one total at lease signing and staff confirm it as Rent.
+        - confirmed collections covering the signing total (first rent + deposit), or
+        - a single Paid lump covering that signing total.
         """
         from decimal import Decimal
 
@@ -142,9 +189,11 @@ class Tenant(models.Model):
             return True
         if self.payments.filter(status='Paid', type='Deposit').exists():
             return True
-        move_in = self.move_in_total_due()
-        # Small float tolerance for money
-        threshold = move_in - Decimal('0.01')
+        total_paid = self._total_confirmed_paid()
+        signing = self.signing_total_due()
+        if signing > 0 and total_paid + Decimal('0.01') >= signing:
+            return True
+        threshold = signing - Decimal('0.01') if signing > 0 else deposit - Decimal('0.01')
         for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount', 'type'):
             if self._collected_amount(p) >= threshold:
                 return True

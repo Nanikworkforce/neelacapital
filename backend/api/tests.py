@@ -197,8 +197,8 @@ class TenantBalanceUnitTests(TestCase):
             confirmed_amount=Decimal('1500.00'),
         )
         self.assertTrue(self.tenant.deposit_is_paid())
-        # rent 1000 + deposit 0 - 1500 = -500
-        self.assertEqual(self.tenant.calculate_balance(), Decimal('-500.00'))
+        # Signing total settled — do not show a phantom rent credit
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('0.00'))
 
     def test_pending_move_in_proof_marks_deposit_pending(self):
         Payment.objects.create(
@@ -253,6 +253,37 @@ class TenantBalanceUnitTests(TestCase):
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'Failed')
         self.assertTrue((invoice.rejection_reason or '').startswith('Cleared'))
+
+    def test_active_after_signing_payment_is_not_double_billed(self):
+        """After Active + paid signing total, dashboard must not show ~2× rent+deposit."""
+        self.tenant.status = 'Active'
+        self.tenant.rent_amount = Decimal('2195.00')
+        self.tenant.deposit = Decimal('2195.00')
+        self.tenant.application_data = {
+            'leaseOptions': {'amountsDue': {'firstMonth': '5.00'}},
+        }
+        self.tenant.save()
+        # Signing due = 5 + 2195 = 2200
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('2200.00'),
+            date=date.today(),
+            status='Paid',
+            type='Rent',
+            method='Zelle',
+            confirmed_amount=Decimal('2200.00'),
+        )
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('2200.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Invoice',
+        )
+        self.assertEqual(self.tenant.signing_total_due(), Decimal('2200.00'))
+        self.assertTrue(self.tenant.deposit_is_paid())
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('0.00'))
 
 
 class InquiryApiTests(TestCase):
