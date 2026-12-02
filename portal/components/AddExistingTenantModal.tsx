@@ -388,11 +388,12 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                   </div>
                 </Section>
 
-                <label className="flex items-start gap-3 p-4 rounded-xl border border-indigo-200 bg-indigo-50 cursor-pointer">
-                  <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={sendLink} onChange={e => setSendLink(e.target.checked)} />
+                <label className="flex items-start gap-3 p-4 rounded-xl border border-emerald-200 bg-emerald-50 cursor-pointer">
+                  <input type="checkbox" className="mt-0.5 w-4 h-4 accent-emerald-600" checked={sendLink} onChange={e => setSendLink(e.target.checked)} />
                   <span className="text-sm text-slate-700">
-                    <span className="font-semibold text-slate-800">Email the tenant a link to complete their details</span>
-                    <br />They can fill in anything missing (ID, employment, emergency contact, household) and it saves to their profile.
+                    <span className="font-semibold text-emerald-950">Email a “Finish my profile” link after saving</span>
+                    <br />
+                    They get a secure link to review what’s on file and fill anything still missing (ID, employment, emergency contact, household).
                   </span>
                 </label>
               </div>
