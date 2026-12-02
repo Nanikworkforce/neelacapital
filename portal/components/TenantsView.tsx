@@ -152,6 +152,9 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     t.status === TenantStatus.DECLINED ||
     t.status === TenantStatus.APPROVED
   );
+  const awaitingMoveIn = applicants.filter(
+    t => t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed'
+  );
   const declined = tenants.filter(t => t.status === TenantStatus.DECLINED);
 
   const getStatusColor = (status: TenantStatus) => {
@@ -2694,25 +2697,36 @@ Landlord                            Tenant
                           </div>
                        )}
                        {leaseStatus === 'Signed' && (
-                          <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                             <div className="flex items-center gap-3">
-                                <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
+                          <div className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded-lg flex flex-col gap-3">
+                             <div className="flex items-start gap-3">
+                                <CheckCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
                                 <div>
-                                   <p className="text-sm font-bold text-emerald-800">Lease signed by both parties</p>
-                                   <p className="text-xs text-emerald-600">
-                                     Share payment details with the tenant, then Finalize Move-In when ready.
+                                   <p className="text-sm font-bold text-amber-900">Reminder: Finalize Move-In</p>
+                                   <p className="text-xs text-amber-800 mt-0.5">
+                                     Lease is signed and status is Approved. Share payment details, then Finalize Move-In to activate the tenant as a resident.
                                    </p>
                                 </div>
                              </div>
-                             <button
-                               type="button"
-                               onClick={() => void handleSharePaymentDetails()}
-                               disabled={isSharingPaymentDetails}
-                               className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded disabled:opacity-50 shrink-0"
-                             >
-                               <Send className="w-3.5 h-3.5" />
-                               Share Payment Details
-                             </button>
+                             <div className="flex flex-col sm:flex-row gap-2 sm:justify-end">
+                               <button
+                                 type="button"
+                                 onClick={() => void handleSharePaymentDetails()}
+                                 disabled={isSharingPaymentDetails}
+                                 className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-amber-900 bg-white border border-amber-300 hover:bg-amber-100 px-3 py-1.5 rounded disabled:opacity-50"
+                               >
+                                 <Send className="w-3.5 h-3.5" />
+                                 Share Payment Details
+                               </button>
+                               <button
+                                 type="button"
+                                 onClick={() => void handleFinalizeMoveIn()}
+                                 disabled={isSaving || selectedApplicant?.status === TenantStatus.ACTIVE}
+                                 className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded disabled:opacity-50"
+                               >
+                                 <UserPlus className="w-3.5 h-3.5" />
+                                 Finalize Move-In
+                               </button>
+                             </div>
                           </div>
                        )}
                        {isSharingPaymentDetails && selectedApplicant?.id && (
@@ -3127,6 +3141,32 @@ Landlord                            Tenant
 
       {/* MAIN TABLE CONTENT */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        {activeTab === 'applicants' && awaitingMoveIn.length > 0 && (
+          <div className="px-3 sm:px-4 py-3 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+            <div className="flex items-start gap-2 flex-1 min-w-0">
+              <UserPlus className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-amber-900">
+                  {awaitingMoveIn.length === 1
+                    ? `Reminder: Finalize Move-In for ${awaitingMoveIn[0].name}`
+                    : `Reminder: Finalize Move-In for ${awaitingMoveIn.length} tenants`}
+                </p>
+                <p className="text-xs text-amber-800">
+                  Lease signed and Approved — open the application and use Finalize Move-In to activate residency.
+                </p>
+              </div>
+            </div>
+            {awaitingMoveIn.length === 1 && (
+              <button
+                type="button"
+                onClick={() => openApplicationReview(awaitingMoveIn[0])}
+                className="shrink-0 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 px-3 py-1.5 rounded"
+              >
+                Open application
+              </button>
+            )}
+          </div>
+        )}
         <div className="p-3 sm:p-4 border-b border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 bg-slate-50">
           <div className="relative flex-1 max-w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
@@ -3198,8 +3238,14 @@ Landlord                            Tenant
                       </div>
                     </td>
                     <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4">
-                      <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusColor(t.status)}`}>
-                        {t.status}
+                      <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed'
+                          ? 'bg-amber-100 text-amber-800'
+                          : getStatusColor(t.status)
+                      }`}>
+                        {t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed'
+                          ? 'Ready for Move-In'
+                          : t.status}
                       </span>
                     </td>
                     <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-600 hidden sm:table-cell">{formatTenantPropertyLabel(t)}</td>

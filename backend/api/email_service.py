@@ -1526,20 +1526,25 @@ def _send_lease_signed_confirmation(legal_document_id):
         get_manager_emails_for_tenant(legal_doc.tenant),
     )
     if staff_recipients:
-        admin_subject = f'Lease Signed by All Parties - {legal_doc.tenant.name} - {legal_doc.tenant.property_unit}'
+        admin_subject = (
+            f'ACTION: Finalize Move-In — {legal_doc.tenant.name} '
+            f'({legal_doc.tenant.property_unit})'
+        )
         
         admin_plain_message = f"""
-        Lease Agreement Fully Signed
-        
+        Lease Agreement Fully Signed — Finalize Move-In
+
         The lease agreement has been signed by both parties.
-        
+        Application status is now Approved.
+
         Tenant: {legal_doc.tenant.name}
         Property Unit: {legal_doc.tenant.property_unit}
         Signed Date: {legal_doc.signed_at or legal_doc.created_at}
-        
-        The final signed lease document has been stored in the system.
-        
-        Log in to view: {get_frontend_url()}
+
+        Next step: open Applications in the portal and use Finalize Move-In
+        when the tenant is ready to become an Active resident.
+
+        Log in: {get_frontend_url()}/portal/#tenants
         """
         
         send_email_with_logging(
