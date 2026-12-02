@@ -935,7 +935,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           Download Signed Lease
                         </a>
                       ) : null}
-                      <p className="text-sm text-gray-500">Your signed lease is shown on the left. You can download a copy anytime.</p>
                     </>
                   ) : (loadingLease || loadingPdfBlob || loadingSigningMetadata) ? (
                     <div className="flex items-center gap-3 text-sm text-gray-600">
