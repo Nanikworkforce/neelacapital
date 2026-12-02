@@ -390,10 +390,12 @@ class LeaseSigningToken(models.Model):
     ROLE_TENANT = 'tenant'
     ROLE_LANDLORD = 'landlord'
     ROLE_OCCUPANT = 'occupant'
+    ROLE_DOWNLOAD = 'download'
     ROLE_CHOICES = [
         (ROLE_TENANT, 'Tenant'),
         (ROLE_LANDLORD, 'Landlord'),
         (ROLE_OCCUPANT, 'Occupant'),
+        (ROLE_DOWNLOAD, 'Download'),
     ]
 
     token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

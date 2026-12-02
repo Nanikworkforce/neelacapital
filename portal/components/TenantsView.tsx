@@ -1444,6 +1444,16 @@ Landlord                            Tenant
                                 <p className="text-slate-800">{selectedApplicant.applicationData?.desiredMoveInDate || 'N/A'}</p>
                              </div>
                              <div>
+                                <p className="text-xs text-slate-500 font-medium">Early Move-In Requested</p>
+                                <p className="text-slate-800">
+                                  {selectedApplicant.applicationData?.earlyMoveInRequested === true
+                                    ? `Yes${selectedApplicant.applicationData?.earlyMoveInDate ? ` — ${selectedApplicant.applicationData.earlyMoveInDate}` : ''}`
+                                    : selectedApplicant.applicationData?.earlyMoveInRequested === false
+                                      ? 'No'
+                                      : 'N/A'}
+                                </p>
+                             </div>
+                             <div>
                                 <p className="text-xs text-slate-500 font-medium">Preferred Lease Length</p>
                                 <p className="text-slate-800">
                                   {selectedApplicant.applicationData?.desiredLeaseMonths
@@ -1954,6 +1964,15 @@ Landlord                            Tenant
                                  </div>
                                  <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Early move-in allowed?</label>
+                                   {selectedApplicant.applicationData?.earlyMoveInRequested === true && (
+                                     <p className="text-[11px] text-amber-700 mb-1">
+                                       Applicant requested early move-in
+                                       {selectedApplicant.applicationData?.earlyMoveInDate
+                                         ? ` (${selectedApplicant.applicationData.earlyMoveInDate})`
+                                         : ''}
+                                       . Confirm or adjust below.
+                                     </p>
+                                   )}
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"
                                      value={leaseOptions.earlyMoveInAllowed === null ? '' : leaseOptions.earlyMoveInAllowed ? 'yes' : 'no'}
                                      onChange={(e) => setLeaseOptions({

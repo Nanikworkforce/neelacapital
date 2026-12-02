@@ -46,7 +46,7 @@ def _is_checked(value: Any) -> bool:
     if value is True:
         return True
     s = str(value or "").strip().lower()
-    return s in ("[x]", "x", "true", "1", "yes", "on", "☑", "✓")
+    return s in ("[x]", "[✓]", "[✔]", "x", "true", "1", "yes", "on", "☑", "✓", "✔")
 
 
 def _is_empty_fill(value: Any) -> bool:
@@ -73,7 +73,7 @@ def _plain_text(value: Any) -> str | None:
         return None
     text = str(value).strip()
     # Skip leftover checkbox tokens accidentally mapped to blanks
-    if text in ("[x]", "[ ]", "[X]"):
+    if text in ("[x]", "[ ]", "[X]", "[✓]", "[✔]"):
         return None
     return text
 

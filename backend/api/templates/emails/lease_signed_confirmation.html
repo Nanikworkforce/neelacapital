@@ -53,7 +53,7 @@
         }
         .button {
             display: inline-block;
-            background-color: #1e293b;
+            background-color: #000000;
             color: #ffffff !important;
             padding: 14px 28px;
             text-decoration: none;
@@ -63,12 +63,12 @@
             font-size: 16px;
             line-height: 1.4;
             text-align: center;
-            border: 2px solid #1e293b;
+            border: 2px solid #000000;
         }
         .button:hover {
-            background-color: #0f172a;
+            background-color: #111111;
             color: #ffffff !important;
-            border-color: #0f172a;
+            border-color: #111111;
         }
         .footer {
             text-align: center;
@@ -108,14 +108,15 @@
         <div style="text-align: center; background-color: #f8fafc; padding: 20px; border-radius: 6px; margin: 20px 0; border: 1px solid #cbd5e1;">
             <h3 style="color: #0f172a; margin-top: 0;">Set Up Your Account</h3>
             <p style="color: #334155;">To access your tenant portal and view your lease, please create your password:</p>
-            <a href="{{ setup_url }}" class="button" style="display:inline-block;background-color:#1e293b;color:#ffffff !important;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;border:2px solid #1e293b;">Set Up Account Password</a>
+            <a href="{{ setup_url }}" class="button" style="{{ cta_style|default:'display:inline-block;background-color:#000000;color:#ffffff !important;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;border:2px solid #000000;' }}">Set Up Account Password</a>
             <p style="font-size: 12px; color: #64748b; margin-top: 10px;">This link expires in 48 hours.</p>
         </div>
         {% endif %}
 
         {% if signed_pdf_url %}
-        <div style="text-align: center;">
-            <a href="{{ signed_pdf_url }}" class="button">Download Signed Lease</a>
+        <div style="text-align: center; margin: 24px 0;">
+            <a href="{{ signed_pdf_url }}" class="button" style="{{ cta_style|default:'display:inline-block;background-color:#000000;color:#ffffff !important;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;border:2px solid #000000;' }}">Download Signed Lease</a>
+            <p style="font-size: 12px; color: #64748b; margin-top: 10px;">Link works for 30 days — no login required.</p>
         </div>
         {% endif %}
         

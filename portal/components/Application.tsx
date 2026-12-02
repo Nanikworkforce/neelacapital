@@ -151,6 +151,8 @@ export const useApplication = (): UseApplicationReturn => {
       petCount: '',
       petsWhich: '',
       desiredMoveInDate: '',
+      earlyMoveInRequested: null as boolean | null,
+      earlyMoveInDate: '',
       desiredLeaseMonths: '12',
       emergencyContactName: '',
       emergencyContactRelationship: '',
@@ -421,6 +423,15 @@ export const useApplication = (): UseApplicationReturn => {
       return;
     }
 
+    if (formData.earlyMoveInRequested === null) {
+      reportApplicationError('Please indicate if you would like an early move-in');
+      return;
+    }
+    if (formData.earlyMoveInRequested === true && !formData.earlyMoveInDate) {
+      reportApplicationError('Please select your preferred early move-in date');
+      return;
+    }
+
     const leaseMonths = parseInt(formData.desiredLeaseMonths, 10);
     if (!leaseMonths || leaseMonths < 1) {
       reportApplicationError('Please select how long you want to rent (in months)');
@@ -513,6 +524,8 @@ export const useApplication = (): UseApplicationReturn => {
           petCount: formData.hasPets ? formData.petCount.trim() : '',
           petsWhich: formData.hasPets ? formData.petsWhich.trim() : '',
           desiredMoveInDate: formData.desiredMoveInDate,
+          earlyMoveInRequested: formData.earlyMoveInRequested === true,
+          earlyMoveInDate: formData.earlyMoveInRequested === true ? formData.earlyMoveInDate : '',
           desiredLeaseMonths: parseInt(formData.desiredLeaseMonths, 10) || 12,
           emergencyContact: `${formData.emergencyContactName}, ${formData.emergencyContactRelationship}, ${formData.emergencyContactPhone}`.trim(),
           emergencyContactName: formData.emergencyContactName,
@@ -614,6 +627,8 @@ export const useApplication = (): UseApplicationReturn => {
         petCount: '',
         petsWhich: '',
         desiredMoveInDate: '',
+        earlyMoveInRequested: null,
+        earlyMoveInDate: '',
         desiredLeaseMonths: '12',
         emergencyContactName: '',
         emergencyContactRelationship: '',
@@ -1482,6 +1497,51 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       onChange={(e) => setFormData({...formData, desiredMoveInDate: e.target.value})}
                       required
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">
+                      Would you like an early move-in? <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="flex gap-4 mb-3">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="earlyMoveInRequested"
+                          checked={formData.earlyMoveInRequested === true}
+                          onChange={() => setFormData({ ...formData, earlyMoveInRequested: true })}
+                          className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                        />
+                        <span className="text-slate-700">Yes</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="earlyMoveInRequested"
+                          checked={formData.earlyMoveInRequested === false}
+                          onChange={() => setFormData({ ...formData, earlyMoveInRequested: false, earlyMoveInDate: '' })}
+                          className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                        />
+                        <span className="text-slate-700">No</span>
+                      </label>
+                    </div>
+                    {formData.earlyMoveInRequested === true && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Preferred early move-in date <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="date"
+                          className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                          value={formData.earlyMoveInDate}
+                          max={formData.desiredMoveInDate || undefined}
+                          onChange={(e) => setFormData({ ...formData, earlyMoveInDate: e.target.value })}
+                          required
+                        />
+                        <p className="mt-1 text-xs text-slate-500">
+                          Subject to landlord / property manager approval when the lease is prepared.
+                        </p>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">

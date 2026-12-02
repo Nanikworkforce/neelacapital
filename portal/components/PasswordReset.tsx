@@ -145,7 +145,7 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
           </div>
           <a
             href={withBase('/')}
-            className="block w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 text-center"
+            className="block w-full py-3 bg-black text-white font-bold rounded-lg hover:bg-neutral-900 text-center"
           >
             Return to Home
           </a>
@@ -215,7 +215,7 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 disabled:bg-indigo-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full py-3 bg-black text-white font-bold rounded-lg hover:bg-neutral-900 disabled:bg-neutral-500 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isSubmitting ? (
               <>

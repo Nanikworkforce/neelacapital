@@ -550,6 +550,9 @@ export interface ApplicationForm {
   petCount: string;
   petsWhich: string;
   desiredMoveInDate: string;
+  /** Applicant request — admin/PM still confirms on lease options. */
+  earlyMoveInRequested: boolean | null;
+  earlyMoveInDate: string;
   /** Preferred stay length in months (1–24+). Does not change monthly rent billing. */
   desiredLeaseMonths: string;
   emergencyContactName: string;

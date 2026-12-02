@@ -644,8 +644,9 @@ class TenantViewSet(viewsets.ModelViewSet):
             f"<p>Hi {first},</p>"
             f"<p>Neela Capital Investments has set up your resident profile for <b>{tenant.property_unit}</b>.</p>"
             f"<p>Please take a few minutes to review and complete your details:</p>"
-            f"<p><a href=\"{url}\" style=\"background:#4f46e5;color:#fff;padding:10px 18px;border-radius:8px;"
-            f"text-decoration:none;font-weight:bold\">Complete my details</a></p>"
+            f"<p><a href=\"{url}\" style=\"display:inline-block;background-color:#000000;color:#ffffff !important;"
+            f"padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;border:2px solid #000000\">"
+            f"Complete my details</a></p>"
             "<p style=\"color:#64748b;font-size:12px\">This link is valid for 30 days.</p>"
             "<p>Thank you,<br/>Neela Capital Investments</p>"
         )
@@ -3795,6 +3796,11 @@ def sign_lease_by_token(request):
 
     legal_doc = signing_token.legal_document
     role = signing_token.role or LST.ROLE_TENANT
+    if role == LST.ROLE_DOWNLOAD:
+        return Response(
+            {'error': 'This link is for downloading the signed lease only.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     post_tenant_statuses = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
 
     if request.method == 'GET':
@@ -3840,6 +3846,13 @@ def sign_lease_by_token(request):
         )
         occ = first_adult_occupant(legal_doc.tenant) if role == LST.ROLE_OCCUPANT else None
 
+        from .lease_service import normalize_lease_display_content
+
+        display_content = normalize_lease_display_content(
+            legal_doc.generated_content or '',
+            legal_doc.tenant,
+        )
+
         return Response({
             'id': legal_doc.id,
             'tenant_id': legal_doc.tenant_id,
@@ -3851,7 +3864,7 @@ def sign_lease_by_token(request):
             'party': role,
             'tenant_signed': legal_doc.status in post_tenant_statuses,
             'pdf_url': pdf_proxy_url,
-            'generated_content': legal_doc.generated_content or '',
+            'generated_content': display_content,
             'fields': fields,
             'saved_signature': get_saved_signature('landlord') if role == LST.ROLE_LANDLORD else '',
         }, status=status.HTTP_200_OK)

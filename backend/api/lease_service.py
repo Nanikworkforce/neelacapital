@@ -427,16 +427,16 @@ def build_lease_replacements(tenant: Tenant) -> dict:
                 else ('NONE' if has_pets is False else _BLANK_MD)
             )
         ),
-        '{{has_pets_check}}': '[x]' if has_pets else '[ ]',
-        '{{no_pets_check}}': '[x]' if has_pets is False else '[ ]',
-        '{{has_pets_yes}}': '[x]' if has_pets else '[ ]',
-        '{{has_pets_no}}': '[x]' if has_pets is False else '[ ]',
-        '{{smokes_yes}}': '[ ]' if agrees_no_smoking else ('[x]' if agrees_no_smoking is False else '[ ]'),
-        '{{smokes_no}}': '[x]' if agrees_no_smoking else '[ ]',
-        '{{eviction_yes}}': '[x]' if eviction_or_felony else '[ ]',
-        '{{eviction_no}}': '[x]' if eviction_or_felony is False else '[ ]',
-        '{{felony_yes}}': '[x]' if eviction_or_felony else '[ ]',
-        '{{felony_no}}': '[x]' if eviction_or_felony is False else '[ ]',
+        '{{has_pets_check}}': '[✓]' if has_pets else '[ ]',
+        '{{no_pets_check}}': '[✓]' if has_pets is False else '[ ]',
+        '{{has_pets_yes}}': '[✓]' if has_pets else '[ ]',
+        '{{has_pets_no}}': '[✓]' if has_pets is False else '[ ]',
+        '{{smokes_yes}}': '[ ]' if agrees_no_smoking else ('[✓]' if agrees_no_smoking is False else '[ ]'),
+        '{{smokes_no}}': '[✓]' if agrees_no_smoking else '[ ]',
+        '{{eviction_yes}}': '[✓]' if eviction_or_felony else '[ ]',
+        '{{eviction_no}}': '[✓]' if eviction_or_felony is False else '[ ]',
+        '{{felony_yes}}': '[✓]' if eviction_or_felony else '[ ]',
+        '{{felony_no}}': '[✓]' if eviction_or_felony is False else '[ ]',
         '{{eviction_felony_explanation}}': application_data.get('evictionFelonyExplanation') or '',
 
         '{{supervisor_name}}': _val_or_blank(employment.get('supervisorName')),
@@ -464,7 +464,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     opts = application_data.get('leaseOptions') if isinstance(application_data.get('leaseOptions'), dict) else {}
 
     def _chk(cond):
-        return '[x]' if cond else '[ ]'
+        return '[✓]' if cond else '[ ]'
 
     def _money(val, fallback=''):
         if val in (None, ''):
@@ -725,12 +725,16 @@ def build_lease_replacements(tenant: Tenant) -> dict:
         '{{utilities_tenant}}': _chk(not landlord_utils),
         '{{utilities_landlord}}': _chk(landlord_utils),
         '{{utilities_list}}': _val_or_blank(opts.get('utilitiesList')) if landlord_utils else _BLANK_MD,
-        '{{util_water}}': _chk(bool(util_inc.get('water'))),
-        '{{util_electricity}}': _chk(bool(util_inc.get('electricity'))),
-        '{{util_gas}}': _chk(bool(util_inc.get('gas'))),
-        '{{util_internet}}': _chk(bool(util_inc.get('internet'))),
-        '{{util_other}}': _chk(bool(util_inc.get('other') or opts.get('utilitiesOther'))),
-        '{{utilities_other}}': _val_or_blank(util_inc.get('other') or opts.get('utilitiesOther')),
+        '{{util_water}}': _chk(bool(util_inc.get('water'))) if landlord_utils else '[ ]',
+        '{{util_electricity}}': _chk(bool(util_inc.get('electricity'))) if landlord_utils else '[ ]',
+        '{{util_gas}}': _chk(bool(util_inc.get('gas'))) if landlord_utils else '[ ]',
+        '{{util_internet}}': _chk(bool(util_inc.get('internet'))) if landlord_utils else '[ ]',
+        '{{util_other}}': _chk(bool(util_inc.get('other') or opts.get('utilitiesOther'))) if landlord_utils else '[ ]',
+        '{{utilities_other}}': (
+            _val_or_blank(util_inc.get('other') or opts.get('utilitiesOther'))
+            if landlord_utils else _BLANK_MD
+        ),
+        '{{utilities_clause}}': _utilities_section_body(landlord_utils, util_inc, opts),
         '{{pets_none}}': _chk(not pets_allowed),
         '{{pets_allowed}}': _chk(pets_allowed),
         '{{pet_terms}}': pet_terms if pets_allowed else _BLANK_MD,
@@ -783,6 +787,52 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     return replacements
 
 
+_UTILITIES_SECTION_RE = re.compile(
+    r'(12\.\s*UTILITIES\s*&\s*SERVICES\s*\n)(.*?)(?=\n\s*13\.\s)',
+    re.IGNORECASE | re.DOTALL,
+)
+_CHECKED_MARK_RE = re.compile(r'\[(?:x|X|✓|✔)\]')
+
+
+def _utilities_section_body(landlord_utils: bool, util_inc: dict, opts: dict) -> str:
+    """One clear utilities statement — no competing empty checkbox lists."""
+    if landlord_utils:
+        labels = []
+        for key, label in (
+            ('water', 'Water'),
+            ('electricity', 'Electricity'),
+            ('gas', 'Gas'),
+            ('internet', 'Internet'),
+        ):
+            if util_inc.get(key):
+                labels.append(label)
+        other = str(util_inc.get('other') or opts.get('utilitiesOther') or '').strip()
+        if util_inc.get('other') or opts.get('utilitiesOther'):
+            labels.append(f'Other: {other}' if other else 'Other')
+        listed = str(opts.get('utilitiesList') or '').strip()
+        if listed and not re.fullmatch(r'_+', listed):
+            listed_text = listed
+        elif labels:
+            listed_text = ', '.join(labels)
+        else:
+            listed_text = '________________'
+        return (
+            f"[✓] The Landlord is responsible for the following utilities and services: {listed_text}.\n"
+            "The Tenant is responsible for any utilities and services not listed above."
+        )
+    return (
+        "[✓] The Landlord is not responsible for any utilities and services. "
+        "The Tenant is responsible for all utilities and services."
+    )
+
+
+def _apply_utilities_section(content: str, landlord_utils: bool, util_inc: dict, opts: dict) -> str:
+    body = _utilities_section_body(landlord_utils, util_inc, opts)
+    if _UTILITIES_SECTION_RE.search(content or ''):
+        return _UTILITIES_SECTION_RE.sub(rf'\1{body}\n\n', content, count=1)
+    return content or ''
+
+
 def fill_lease_template(template_content: str, tenant: Tenant) -> str:
     """
     Fill lease template with tenant data.
@@ -802,10 +852,33 @@ def fill_lease_template(template_content: str, tenant: Tenant) -> str:
         )
     for placeholder, value in replacements.items():
         filled_content = filled_content.replace(placeholder, str(value))
-    
+
+    application_data = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    opts = application_data.get('leaseOptions') if isinstance(application_data.get('leaseOptions'), dict) else {}
+    landlord_utils = opts.get('landlordPaysUtilities')
+    if landlord_utils is None:
+        landlord_utils = bool(application_data.get('rentIncludesUtilities'))
+    util_inc = opts.get('utilitiesIncluded') if isinstance(opts.get('utilitiesIncluded'), dict) else {}
+    filled_content = _apply_utilities_section(filled_content, bool(landlord_utils), util_inc, opts)
+    filled_content = _CHECKED_MARK_RE.sub('[✓]', filled_content)
+
     filled_content = re.sub(r'\$\s*\$', '$', filled_content)
     # Cap any leftover long blank runs from the template itself
     return _cap_underscore_runs(filled_content)
+
+
+def normalize_lease_display_content(content: str, tenant: Tenant | None = None) -> str:
+    """Clarify utilities + show ticks for already-generated lease HTML views."""
+    text = _CHECKED_MARK_RE.sub('[✓]', content or '')
+    if tenant is None:
+        return text
+    application_data = tenant.application_data if isinstance(getattr(tenant, 'application_data', None), dict) else {}
+    opts = application_data.get('leaseOptions') if isinstance(application_data.get('leaseOptions'), dict) else {}
+    landlord_utils = opts.get('landlordPaysUtilities')
+    if landlord_utils is None:
+        landlord_utils = bool(application_data.get('rentIncludesUtilities'))
+    util_inc = opts.get('utilitiesIncluded') if isinstance(opts.get('utilitiesIncluded'), dict) else {}
+    return _apply_utilities_section(text, bool(landlord_utils), util_inc, opts)
 
 
 def bake_inline_fills(content: str, values: dict) -> str:
@@ -838,7 +911,7 @@ def bake_inline_fills(content: str, values: dict) -> str:
                     checked = values.get(fid) is True or str(values.get(fid, '')).lower() in (
                         'true', '1', 'yes', 'x', 'on',
                     )
-                    rebuilt.append('[x]' if checked else '[ ]')
+                    rebuilt.append('[✓]' if checked else '[ ]')
                 else:
                     rebuilt.append(token)
             out_lines.append(''.join(rebuilt))
@@ -872,7 +945,7 @@ def mark_fill_values(content: str, fill_values) -> tuple[str, dict, str]:
         if not val:
             return m.group(0)
         if m.group(0).startswith('['):
-            markup[i] = '[<b>X</b>]'
+            markup[i] = '[<b>✓</b>]'
         else:
             markup[i] = f'<u><font color="#1e3a8a">&nbsp;{_escape_markup(val)}&nbsp;</font></u>'
         return f'\x00{i}\x00'
@@ -887,9 +960,12 @@ def mark_fill_values(content: str, fill_values) -> tuple[str, dict, str]:
         val = str(raw).strip() if raw not in (None, False) else ''
         if not val:
             return m.group(0)
-        return '[X]' if m.group(0).startswith('[') else val
+        return '[✓]' if m.group(0).startswith('[') else val
 
     plain = _FILL_BLANK_RE.sub(sub_plain, content or '')
+    # Normalize legacy [x] markers so PDFs / text views show ticks
+    plain = _CHECKED_MARK_RE.sub('[✓]', plain)
+    marked = _CHECKED_MARK_RE.sub('[✓]', marked)
     return marked, markup, plain
 
 
