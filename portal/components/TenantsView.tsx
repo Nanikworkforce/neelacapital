@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
-import { formatDateMMDDYYYY, formatDateTimeUTC } from '../utils/date';
+import { formatDateMMDDYYYY, formatDateTimeUTC, resolveLeaseDatesFromApplication } from '../utils/date';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
@@ -1245,6 +1245,11 @@ Landlord                            Tenant
 
   const openEditResidentModal = (tenant: Tenant) => {
     const current = tenants.find(t => t.id === tenant.id) ?? tenant;
+    const dates = resolveLeaseDatesFromApplication({
+      leaseStart: current.leaseStart,
+      leaseEnd: current.leaseEnd,
+      applicationData: current.applicationData as Record<string, unknown> | undefined,
+    });
     setEditingTenant(current);
     setFormData({
       name: current.name,
@@ -1252,8 +1257,8 @@ Landlord                            Tenant
       phone: current.phone,
       status: current.status,
       propertyUnit: current.propertyUnit,
-      leaseStart: current.leaseStart,
-      leaseEnd: current.leaseEnd,
+      leaseStart: dates.leaseStart || current.leaseStart || '',
+      leaseEnd: dates.leaseEnd || current.leaseEnd || '',
       rentAmount: current.rentAmount,
       deposit: current.deposit,
       balance: current.balance,

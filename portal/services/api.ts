@@ -2,6 +2,7 @@ import { Tenant, Payment, MaintenanceRequest, Listing, Property, LeaseSigningMet
 import { getAuthHeader, clearInvalidTokens, refreshAccessToken, refreshTokenIfNeeded } from './auth';
 import { applyListingImages } from '../utils/listingImages';
 import { getApiOrigin } from '../utils/apiOrigin';
+import { resolveLeaseDatesFromApplication } from '../utils/date';
 
 // In dev, use Vite proxy (/api → backend) unless VITE_API_URL is set explicitly.
 const BASE_URL = getApiOrigin();
@@ -214,24 +215,31 @@ export const api = {
     // Django Rest Framework defaults to snake_case, but our types are camelCase.
     // We need to map them or configure DRF to use camelCase.
     // For now, let's map manually to be safe and explicit.
-    return data.map((item: any) => ({
-      ...item,
-      id: String(item.id), // Ensure ID is always a string
-      propertyUnit: item.property_unit,
-      leaseStart: item.lease_start,
-      leaseEnd: item.lease_end,
-      rentAmount: parseFloat(item.rent_amount),
-      deposit: parseFloat(item.deposit),
-      balance: parseFloat(item.balance),
-      creditScore: item.credit_score,
-      backgroundCheckStatus: item.background_check_status,
-      applicationData: item.application_data,
-      leaseStatus: item.lease_status,
-      signedLeaseUrl: item.signed_lease_url,
-      photoIdFiles: item.photo_id_files || [],
-      incomeVerificationFiles: item.income_verification_files || [],
-      backgroundCheckFiles: item.background_check_files || []
-    }));
+    return data.map((item: any) => {
+      const dates = resolveLeaseDatesFromApplication({
+        leaseStart: item.lease_start,
+        leaseEnd: item.lease_end,
+        applicationData: item.application_data,
+      });
+      return {
+        ...item,
+        id: String(item.id), // Ensure ID is always a string
+        propertyUnit: item.property_unit,
+        leaseStart: dates.leaseStart || item.lease_start,
+        leaseEnd: dates.leaseEnd || item.lease_end,
+        rentAmount: parseFloat(item.rent_amount),
+        deposit: parseFloat(item.deposit),
+        balance: parseFloat(item.balance),
+        creditScore: item.credit_score,
+        backgroundCheckStatus: item.background_check_status,
+        applicationData: item.application_data,
+        leaseStatus: item.lease_status,
+        signedLeaseUrl: item.signed_lease_url,
+        photoIdFiles: item.photo_id_files || [],
+        incomeVerificationFiles: item.income_verification_files || [],
+        backgroundCheckFiles: item.background_check_files || []
+      };
+    });
   },
 
   mapPaymentFromBackend: (item: any): Payment => ({
