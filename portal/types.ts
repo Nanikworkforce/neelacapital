@@ -30,18 +30,6 @@ export interface ApplicationData {
   earlyMoveInRequested?: boolean;
   earlyMoveInDate?: string;
   leaseOptions?: Record<string, unknown>;
-  reviewChecklist?: {
-    idVerified?: boolean;
-    incomeVerified?: boolean;
-    backgroundClear?: boolean;
-    docsComplete?: boolean;
-    readyForLease?: boolean;
-    depositReceived?: boolean;
-    keysReady?: boolean;
-    walkthroughDone?: boolean;
-    utilitiesConfirmed?: boolean;
-    leaseFullySigned?: boolean;
-  };
   documentReviews?: Record<string, { status?: string; note?: string }>;
   requestResubmitMessage?: string;
   moveOut?: {
@@ -51,8 +39,7 @@ export interface ApplicationData {
     inspectionNotes?: string;
     depositNotes?: string;
   };
-  moveInChecklist?: Record<string, boolean>;
-  
+
   // Employment/Income
   currentEmployer?: string;
   monthlyIncome?: number;

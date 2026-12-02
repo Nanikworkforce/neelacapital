@@ -3,6 +3,36 @@
 from django.db import migrations, models
 
 
+def _add_property_area_status(apps, schema_editor):
+    """Idempotent column add — MySQL/MariaDB/Postgres IF NOT EXISTS; SQLite plain ADD."""
+    vendor = schema_editor.connection.vendor
+    with schema_editor.connection.cursor() as cursor:
+        if vendor == 'sqlite':
+            # Fresh SQLite test DBs never have these columns yet.
+            cursor.execute('ALTER TABLE api_property ADD COLUMN area varchar(120) NULL')
+            cursor.execute(
+                "ALTER TABLE api_property ADD COLUMN status varchar(20) NOT NULL DEFAULT 'vacant'"
+            )
+            return
+        # MySQL / MariaDB / Postgres (IF NOT EXISTS supported on modern servers)
+        cursor.execute(
+            'ALTER TABLE api_property ADD COLUMN IF NOT EXISTS area varchar(120) NULL'
+        )
+        cursor.execute(
+            "ALTER TABLE api_property ADD COLUMN IF NOT EXISTS status varchar(20) NOT NULL DEFAULT 'vacant'"
+        )
+
+
+def _drop_property_area_status(apps, schema_editor):
+    vendor = schema_editor.connection.vendor
+    with schema_editor.connection.cursor() as cursor:
+        if vendor == 'sqlite':
+            # SQLite < 3.35 can't DROP COLUMN reliably; leave columns on reverse in tests.
+            return
+        cursor.execute('ALTER TABLE api_property DROP COLUMN IF EXISTS status')
+        cursor.execute('ALTER TABLE api_property DROP COLUMN IF EXISTS area')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -12,24 +42,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.SeparateDatabaseAndState(
             database_operations=[
-                # Some environments may already have these columns (manual SQL or different migration history).
-                # Make the migration idempotent for Postgres.
-                migrations.RunSQL(
-                    sql=(
-                        """
-                        ALTER TABLE api_property
-                          ADD COLUMN IF NOT EXISTS area varchar(120) NULL;
-                        ALTER TABLE api_property
-                          ADD COLUMN IF NOT EXISTS status varchar(20) NOT NULL DEFAULT 'vacant';
-                        """
-                    ),
-                    reverse_sql=(
-                        """
-                        ALTER TABLE api_property DROP COLUMN IF EXISTS status;
-                        ALTER TABLE api_property DROP COLUMN IF EXISTS area;
-                        """
-                    ),
-                ),
+                migrations.RunPython(_add_property_area_status, _drop_property_area_status),
             ],
             state_operations=[
                 migrations.AddField(

@@ -1014,55 +1014,6 @@ class TenantViewSet(viewsets.ModelViewSet):
             response['Content-Disposition'] = f'attachment; filename="{original_filename}"'
         return response
 
-    @action(detail=True, methods=['patch'], permission_classes=[IsAuthenticated], url_path='review-checklist')
-    def review_checklist(self, request, pk=None):
-        """Update application_data.reviewChecklist (and optional documentReviews)."""
-        from .activity import log_activity
-
-        tenant = self.get_object()
-        if not user_can_manage_tenant_lease(request.user, tenant):
-            raise PermissionDenied('You do not have access to this tenant.')
-        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
-        checklist = dict(app.get('reviewChecklist') or {})
-        incoming = request.data.get('checklist') or request.data.get('reviewChecklist') or {}
-        if isinstance(incoming, dict):
-            checklist.update({k: bool(v) if isinstance(v, bool) else v for k, v in incoming.items()})
-        app['reviewChecklist'] = checklist
-        if isinstance(request.data.get('documentReviews'), dict):
-            app['documentReviews'] = request.data['documentReviews']
-        if request.data.get('requestResubmitMessage'):
-            app['requestResubmitMessage'] = str(request.data.get('requestResubmitMessage'))[:2000]
-            app['docsResubmitRequestedAt'] = timezone.now().isoformat()
-            try:
-                from .email_service import send_application_received_email_to_tenant  # fallback style
-                # Prefer a dedicated note via contact-style email if available
-                from django.core.mail import send_mail
-                if tenant.email:
-                    send_mail(
-                        subject='Neela Capital — additional documents requested',
-                        message=(
-                            f'Hello {tenant.name},\n\n'
-                            f'Please upload or resubmit documents for your application.\n\n'
-                            f'{app["requestResubmitMessage"]}\n\n'
-                            f'Thank you,\nNeela Capital'
-                        ),
-                        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
-                        recipient_list=[tenant.email],
-                        fail_silently=True,
-                    )
-            except Exception as e:
-                logger.warning('Could not email resubmit request: %s', e)
-        tenant.application_data = app
-        tenant.save(update_fields=['application_data'])
-        log_activity(
-            action='application_checklist_updated',
-            summary=f'Review checklist updated for {tenant.name}',
-            actor=request.user,
-            tenant=tenant,
-            metadata={'checklist': checklist},
-        )
-        return Response(TenantSerializer(tenant, context={'request': request}).data)
-
     @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='account-statement')
     def account_statement(self, request, pk=None):
         """Resident or staff: PDF/CSV statement of payments and running balance."""

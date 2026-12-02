@@ -1,3 +1,339 @@
-from django.test import TestCase
+"""
+Unit + API (e2e-style) tests for recent portal hardening:
+inquiries badge, payment confirm, branded lease preference, sign-lease lock/note, place-fields PDF fallback.
+"""
+from datetime import date, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import patch
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from api.lease_service import wants_branded_lease_pdf
+from api.models import (
+    DocumentTemplateVersion,
+    Inquiry,
+    LeaseSigningToken,
+    LeaseTemplate,
+    LegalDocument,
+    Payment,
+    Tenant,
+)
+
+User = get_user_model()
+
+
+def _minimal_pdf_bytes() -> bytes:
+    """Tiny valid PDF for signing / storage tests."""
+    try:
+        import fitz
+
+        doc = fitz.open()
+        doc.new_page(width=612, height=792)
+        out = doc.tobytes()
+        doc.close()
+        return out
+    except Exception:
+        return b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
+
+
+class BrandedLeasePreferenceTests(TestCase):
+    def test_neela_and_residential_want_branded(self):
+        self.assertTrue(wants_branded_lease_pdf(None))
+        self.assertTrue(wants_branded_lease_pdf(SimpleNamespace(name='Neela Texas Lease')))
+        self.assertTrue(wants_branded_lease_pdf(SimpleNamespace(name='Texas Residential Lease')))
+        self.assertTrue(wants_branded_lease_pdf(SimpleNamespace(name='Residential Lease Agreement')))
+
+    def test_notices_and_apps_stay_text(self):
+        for name in (
+            'Notice of Late Rent',
+            'Termination Notice',
+            'Rental Application',
+            'Authorization to Enter',
+            'Pay or Quit',
+        ):
+            self.assertFalse(
+                wants_branded_lease_pdf(SimpleNamespace(name=name)),
+                msg=name,
+            )
+
+
+class TenantBalanceUnitTests(TestCase):
+    def setUp(self):
+        self.tenant = Tenant.objects.create(
+            name='Balance Tester',
+            email='balance@example.com',
+            phone='555-0100',
+            property_unit='1A',
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            status='Applicant',
+        )
+
+    def test_pending_with_proof_does_not_reduce_balance(self):
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1000.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Zelle',
+            proof_of_payment_files=['proof.png'],
+        )
+        # Applicant: rent + unpaid deposit; pending+proof ignored
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('1500.00'))
+
+    def test_paid_confirmed_amount_counts(self):
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1000.00'),
+            date=date.today(),
+            status='Paid',
+            type='Rent',
+            method='Zelle',
+            confirmed_amount=Decimal('950.00'),
+        )
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('500.00'),
+            date=date.today(),
+            status='Paid',
+            type='Deposit',
+            method='Zelle',
+            confirmed_amount=Decimal('500.00'),
+        )
+        # rent 1000 + deposit 0 unpaid - 950 - 500 = -450? Wait: unpaid_deposit=0, total_paid=1450
+        # return rent_due + unpaid_deposit - total_paid + pending = 1000 + 0 - 1450 + 0 = -450
+        self.assertEqual(self.tenant.calculate_balance(), Decimal('-450.00'))
+
+
+class InquiryApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='admin@neela.test',
+            password='pass12345',
+            first_name='Ada',
+            last_name='Min',
+            is_staff=True,
+        )
+        self.tenant_user = User.objects.create_user(
+            email='tenant@neela.test',
+            password='pass12345',
+            first_name='Tee',
+            last_name='Nant',
+            role='tenant',
+        )
+        Inquiry.objects.create(
+            first_name='A', last_name='One', email='a@x.com', message='hi', status='new'
+        )
+        Inquiry.objects.create(
+            first_name='B', last_name='Two', email='b@x.com', message='yo', status='new'
+        )
+        Inquiry.objects.create(
+            first_name='C', last_name='Three', email='c@x.com', message='ok', status='read'
+        )
+
+    def test_unread_count_staff_only(self):
+        self.client.force_authenticate(self.tenant_user)
+        denied = self.client.get('/api/inquiries/unread-count/')
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(self.staff)
+        ok = self.client.get('/api/inquiries/unread-count/')
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok.data['count'], 2)
+        self.assertEqual(ok.data['status'], 'new')
+
+    def test_mark_all_read_clears_badge(self):
+        self.client.force_authenticate(self.staff)
+        resp = self.client.post('/api/inquiries/mark-all-read/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['updated'], 2)
+        self.assertEqual(resp.data['count'], 0)
+        self.assertEqual(Inquiry.objects.filter(status='new').count(), 0)
+        count = self.client.get('/api/inquiries/unread-count/')
+        self.assertEqual(count.data['count'], 0)
+
+    @patch('api.views.send_contact_message_to_manager')
+    def test_public_create_inquiry(self, _mail):
+        resp = self.client.post(
+            '/api/inquiries/',
+            {
+                'first_name': 'Pat',
+                'last_name': 'Lead',
+                'email': 'pat@example.com',
+                'message': 'Looking at 123 Main',
+                'source': 'website',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Inquiry.objects.filter(email='pat@example.com', status='new').count(), 1)
+
+
+class PaymentConfirmApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='payadmin@neela.test',
+            password='pass12345',
+            first_name='Pay',
+            last_name='Admin',
+            is_staff=True,
+        )
+        self.tenant = Tenant.objects.create(
+            name='Pay Tenant',
+            email='paytenant@example.com',
+            phone='555-0200',
+            property_unit='2B',
+            rent_amount=Decimal('1200.00'),
+            deposit=Decimal('600.00'),
+            status='Active',
+        )
+        self.payment = Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1200.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Zelle',
+            proof_of_payment_files=['zelle.png'],
+        )
+        self.client.force_authenticate(self.staff)
+
+    @patch('api.views.send_payment_receipt_to_tenant')
+    @patch('api.views.run_async')
+    def test_confirm_payment_idempotent(self, _async, _receipt):
+        url = f'/api/payments/{self.payment.id}/confirm/'
+        first = self.client.post(url, {}, format='json')
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.payment.refresh_from_db()
+        self.assertEqual(self.payment.status, 'Paid')
+        self.assertEqual(self.payment.confirmed_amount, Decimal('1200.00'))
+        self.assertEqual(self.payment.confirmed_by_id, self.staff.id)
+
+        second = self.client.post(url, {}, format='json')
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('already confirmed', second.data['error'].lower())
+
+    def test_confirm_requires_variance_notes_when_amount_differs(self):
+        url = f'/api/payments/{self.payment.id}/confirm/'
+        resp = self.client.post(
+            url,
+            {'confirmed_amount': '1100.00'},
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('variance_notes', resp.data['error'])
+
+
+class SignLeaseApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.tenant = Tenant.objects.create(
+            name='Signer Tenant',
+            email='signer@example.com',
+            phone='555-0300',
+            property_unit='3C',
+            rent_amount=Decimal('1400.00'),
+            deposit=Decimal('700.00'),
+            status='Approved',
+        )
+        pdf = ContentFile(_minimal_pdf_bytes(), name='lease.pdf')
+        self.doc = LegalDocument.objects.create(
+            tenant=self.tenant,
+            type='Lease Agreement',
+            generated_content='LOCKED TERMS: rent $1400, no pets. Cosigner: Alice.',
+            status='Sent',
+            pdf_file=pdf,
+        )
+        self.token = LeaseSigningToken.objects.create(
+            legal_document=self.doc,
+            role=LeaseSigningToken.ROLE_TENANT,
+            expires_at=timezone.now() + timedelta(days=3),
+        )
+
+    def test_get_sign_lease_returns_locked_content_and_fields(self):
+        resp = self.client.get(f'/api/sign-lease/?token={self.token.token}')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['party'], 'tenant')
+        self.assertIn('LOCKED TERMS', resp.data['generated_content'])
+        self.assertIn('Cosigner: Alice', resp.data['generated_content'])
+        self.assertIsInstance(resp.data['fields'], list)
+        self.assertTrue(len(resp.data['fields']) >= 1)
+        # Signing UI must get PDF URL (branded path), not HTML-only
+        self.assertIn('/pdf/', resp.data['pdf_url'])
+
+    def test_invalid_token_404(self):
+        resp = self.client.get('/api/sign-lease/?token=00000000-0000-0000-0000-000000000000')
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    @patch('api.lease_signing.stamp_and_save')
+    @patch('api.views.download_cloudinary_file', return_value=None)
+    @patch('api.lease_signing.complete_tenant_signature')
+    def test_post_accepts_signer_note_without_rewriting_body(
+        self, complete_sig, _cloud, stamp
+    ):
+        stamp.side_effect = lambda *a, **k: None
+
+        def _complete(doc, audit):
+            doc.status = 'AwaitingLandlord'
+            doc.signing_audit = audit
+            doc.save(update_fields=['status', 'signing_audit'])
+
+        complete_sig.side_effect = _complete
+        self.doc.pdf_file.save('lease.pdf', ContentFile(_minimal_pdf_bytes()), save=True)
+
+        resp = self.client.post(
+            f'/api/sign-lease/?token={self.token.token}',
+            {
+                'values': {'tenant_signature': 'data:image/png;base64,aaa'},
+                'fields': [{'name': 'tenant_signature', 'type': 'signature'}],
+                'signer_note': 'Please fix the parking spot assignment.',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.data)
+        self.doc.refresh_from_db()
+        self.assertIn('Cosigner: Alice', self.doc.generated_content)
+        self.assertIn('note', (self.doc.signing_audit or {}))
+        self.assertIn('parking', self.doc.signing_audit['note'])
+
+
+class PlaceFieldsPdfFallbackTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='tpl@neela.test',
+            password='pass12345',
+            first_name='Tpl',
+            last_name='Admin',
+            is_staff=True,
+        )
+        self.client.force_authenticate(self.staff)
+        self.template = LeaseTemplate.objects.create(
+            name='Neela Texas Residential Lease',
+            content='{{tenant_name}}',
+            is_active=True,
+        )
+        self.version = DocumentTemplateVersion.objects.create(
+            lease_template=self.template,
+            version_number=1,
+            status=DocumentTemplateVersion.STATUS_PUBLISHED,
+            page_count=18,
+        )
+
+    def test_version_pdf_falls_back_to_packaged_neela_asset(self):
+        url = f'/api/lease-templates/{self.template.id}/versions/{self.version.id}/pdf/'
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp['Content-Type'], 'application/pdf')
+        self.assertTrue(resp.content.startswith(b'%PDF'))
+        self.assertGreater(len(resp.content), 1000)
+

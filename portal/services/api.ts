@@ -1991,19 +1991,6 @@ export const api = {
     return await response.json();
   },
 
-  updateReviewChecklist: async (tenantId: string, payload: Record<string, unknown>): Promise<any> => {
-    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/review-checklist/`, {
-      method: 'PATCH',
-      headers: getHeaders(),
-      body: JSON.stringify(payload),
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Failed to update checklist' }));
-      throw new Error(error.error || error.detail || error.message || 'Failed to update checklist');
-    }
-    return await response.json();
-  },
-
   downloadAccountStatement: async (
     tenantId: string,
     format: 'pdf' | 'csv' = 'pdf',
