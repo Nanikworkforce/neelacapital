@@ -17,7 +17,7 @@ import LeaseSigningOverlay from './LeaseSigningOverlay';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
-import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
+import { filterDocumentsForTenantPortal, pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import { 
   MapPin, BedDouble, Bath, Maximize, Check, ArrowLeft, 
@@ -541,12 +541,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       try {
         const docs = await api.getLegalDocuments(tenantIdToUse);
         if (isMounted) {
-          // Hide replaced/voided lease drafts so tenants open the signed PDF, not blanks
-          setDocuments(
-            (docs || []).filter(
-              (d: any) => !(d?.type === 'Lease Agreement' && String(d?.status || '') === 'Voided'),
-            ),
-          );
+          // One current lease (signed preferred) + notices — not every regenerate draft
+          setDocuments(filterDocumentsForTenantPortal(docs));
         }
       } catch (error) {
         console.error("Error fetching documents:", error);
@@ -2042,7 +2038,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                   (doc.status === 'Signed' ? 'Signed Lease Agreement' : 'Lease Agreement') : 
                                   doc.type || 'Document';
                                 const pdfUrl = doc.signed_pdf_url || doc.pdf_url;
-                                const isSigned = doc.status === 'Signed' && doc.signed_pdf_url;
+                                const isSigned = String(doc.status || '') === 'Signed';
                                 
                                 return (
                               <div key={doc.id} className="p-6 flex items-center justify-between hover:bg-gray-50 transition-colors duration-200">
