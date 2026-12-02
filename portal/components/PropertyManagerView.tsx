@@ -1419,7 +1419,7 @@ const PropertyManagerView: React.FC = () => {
       case 'short-stays':
         return <ShortStaysView />;
       case 'inquiries':
-        return <InquiriesView />;
+        return <InquiriesView onUnreadCountChange={setInquiryUnreadCount} />;
       case 'legal':
         return <LegalComplianceView tenants={tenants} />;
       case 'settings':

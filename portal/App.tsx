@@ -408,7 +408,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
       case 'maintenance':
         return <MaintenanceView requests={maintenance} tenants={tenants} onMaintenanceChange={refreshMaintenance} />;
       case 'inquiries':
-        return <InquiriesView />;
+        return <InquiriesView onUnreadCountChange={setInquiryUnreadCount} />;
       case 'operations':
         return <OperationsView properties={properties} tenants={tenants} />;
       case 'legal':
