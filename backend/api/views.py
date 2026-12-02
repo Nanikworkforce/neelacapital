@@ -441,12 +441,18 @@ class TenantViewSet(viewsets.ModelViewSet):
             _mark_tenant_property_occupied(tenant)
             try:
                 from .activity import log_activity
+                from .models import StaffTask
                 log_activity(
                     action='move_in_finalized',
                     summary=f'Move-in finalized for {tenant.name}',
                     actor=self.request.user,
                     tenant=tenant,
                 )
+                StaffTask.objects.filter(
+                    tenant=tenant,
+                    status__in=('open', 'in_progress'),
+                    title__icontains='Finalize Move-In',
+                ).update(status='done', completed_at=timezone.now())
             except Exception:
                 pass
 
@@ -5196,7 +5202,10 @@ def sign_lease_by_token(request):
     return Response({
         'status': STATUS_SIGNED,
         'party': role,
-        'message': 'Lease fully signed by all parties.',
+        'message': (
+            'Lease fully signed by all parties. Application is Approved — '
+            'use Finalize Move-In when ready.'
+        ),
         'pdf_url': pdf_url,
         'signed_at': legal_doc.signed_at.isoformat() if legal_doc.signed_at else None,
     }, status=status.HTTP_200_OK)

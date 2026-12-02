@@ -22,6 +22,8 @@ from api.models import (
     LeaseTemplate,
     LegalDocument,
     Payment,
+    PortalNotification,
+    StaffTask,
     Tenant,
 )
 
@@ -522,4 +524,61 @@ class PlaceFieldsPdfFallbackTests(TestCase):
         self.assertEqual(resp['Content-Type'], 'application/pdf')
         self.assertTrue(resp.content.startswith(b'%PDF'))
         self.assertGreater(len(resp.content), 1000)
+
+
+class DualSignApprovesAndRemindsFinalizeTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user(
+            email='finalize-admin@neela.test',
+            password='pass12345',
+            first_name='Fin',
+            last_name='Admin',
+            is_staff=True,
+        )
+        self.tenant = Tenant.objects.create(
+            name='Move In Soon',
+            email='movein@example.com',
+            phone='555-0400',
+            property_unit='4D',
+            rent_amount=Decimal('1500.00'),
+            deposit=Decimal('750.00'),
+            status='Applicant',
+            lease_status='AwaitingLandlord',
+        )
+        self.doc = LegalDocument.objects.create(
+            tenant=self.tenant,
+            type='Lease Agreement',
+            generated_content='Lease body',
+            status='AwaitingLandlord',
+            pdf_file=ContentFile(_minimal_pdf_bytes(), name='lease.pdf'),
+        )
+
+    @patch('api.email_service.send_lease_signed_confirmation')
+    @patch('api.email_service.run_async')
+    def test_complete_landlord_sets_approved_and_staff_reminder(self, run_async, send_confirm):
+        run_async.side_effect = Exception('force sync fallback')
+        from api.lease_signing import complete_landlord_signature
+
+        complete_landlord_signature(self.doc, {'signed_at': timezone.now().isoformat()})
+
+        self.tenant.refresh_from_db()
+        self.doc.refresh_from_db()
+        self.assertEqual(self.doc.status, 'Signed')
+        self.assertEqual(self.tenant.lease_status, 'Signed')
+        self.assertEqual(self.tenant.status, 'Approved')
+
+        self.assertTrue(
+            StaffTask.objects.filter(
+                tenant=self.tenant,
+                status='open',
+                title__icontains='Finalize Move-In',
+            ).exists()
+        )
+        self.assertTrue(
+            PortalNotification.objects.filter(
+                user=self.staff,
+                title__icontains='Finalize Move-In',
+            ).exists()
+        )
+        send_confirm.assert_called_once_with(self.doc.id)
 

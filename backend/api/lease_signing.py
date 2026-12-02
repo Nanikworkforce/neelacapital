@@ -546,10 +546,68 @@ def complete_occupant_signature(legal_doc, audit: dict) -> LeaseSigningToken:
     return _start_landlord_countersign(legal_doc)
 
 
+def _remind_staff_finalize_move_in(tenant, legal_doc) -> None:
+    """Portal notifications + open StaffTask so admins finalize move-in after dual sign."""
+    from django.contrib.auth import get_user_model
+
+    from .activity import log_activity, notify_user
+    from .models import StaffTask
+
+    unit = (getattr(tenant, 'property_unit', None) or '').strip() or 'unit'
+    title = f'Finalize Move-In: {tenant.name}'
+    body = (
+        f'Lease fully signed for {tenant.name} ({unit}). '
+        f'Status is Approved — open Applications and use Finalize Move-In when ready.'
+    )
+
+    try:
+        log_activity(
+            action='lease_fully_signed',
+            summary=f'Lease signed by all parties for {tenant.name} — finalize move-in',
+            tenant=tenant,
+            legal_document=legal_doc,
+            metadata={'status': 'Approved', 'lease_status': STATUS_SIGNED},
+        )
+    except Exception as e:
+        logger.warning('Could not log lease_fully_signed: %s', e)
+
+    try:
+        for staff in get_user_model().objects.filter(is_staff=True, is_active=True)[:25]:
+            notify_user(
+                staff,
+                title=title,
+                body=body,
+                category='lease',
+                link='/portal/#tenants',
+                tenant=tenant,
+            )
+    except Exception as e:
+        logger.warning('Could not notify staff to finalize move-in: %s', e)
+
+    try:
+        open_exists = StaffTask.objects.filter(
+            tenant=tenant,
+            status__in=('open', 'in_progress'),
+            title__icontains='Finalize Move-In',
+        ).exists()
+        if not open_exists:
+            StaffTask.objects.create(
+                title=title,
+                description=body,
+                status='open',
+                priority='high',
+                tenant=tenant,
+                property=getattr(tenant, 'property', None),
+            )
+    except Exception as e:
+        logger.warning('Could not create Finalize Move-In staff task: %s', e)
+
+
 def complete_landlord_signature(legal_doc, audit: dict) -> None:
     """
     After landlord signs: lease fully executed, tenant Approved (not Active),
-    send both-parties confirmation + tenant account setup email.
+    send both-parties confirmation + tenant account setup email,
+    and remind staff to Finalize Move-In.
     """
     legal_doc.status = STATUS_SIGNED
     legal_doc.signed_at = timezone.now()
@@ -569,6 +627,11 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
         tenant.status = 'Approved'
         update_fields.append('status')
     tenant.save(update_fields=update_fields)
+
+    try:
+        _remind_staff_finalize_move_in(tenant, legal_doc)
+    except Exception as e:
+        logger.warning('Finalize Move-In reminder failed: %s', e)
 
     from .email_service import (
         run_async,
