@@ -404,14 +404,19 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   useEffect(() => {
     const tenantIdToUse = currentTenant?.id || tenantId;
     if (!tenantIdToUse || view !== 'lease_signing') {
-      setLeaseDocument(null);
+      // Keep leaseDocument for overview status — don't wipe it when leaving signing
       return;
     }
-    
+
     let isMounted = true;
-    
+
     const fetchLeaseDocument = async () => {
-      setLoadingLease(true);
+      // If dashboard already loaded the primary lease, show it immediately
+      const alreadyHave =
+        leaseDocument &&
+        String(leaseDocument.type || '') === 'Lease Agreement' &&
+        String(leaseDocument.status || '') !== 'Voided';
+      if (!alreadyHave) setLoadingLease(true);
       setLeaseError(null);
       try {
         const docs = await api.getLegalDocuments(tenantIdToUse);
@@ -420,24 +425,22 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
           if (lease) {
             setLeaseDocument(lease);
             setCurrentLeaseId(lease.id);
-          } else {
+          } else if (!alreadyHave) {
             setLeaseError('No lease document found. Please contact your property manager.');
           }
         }
       } catch (error) {
         console.error("Error fetching lease document:", error);
-        if (isMounted) {
+        if (isMounted && !alreadyHave) {
           setLeaseError(error instanceof Error ? error.message : 'Failed to load lease document');
         }
       } finally {
-        if (isMounted) {
-          setLoadingLease(false);
-        }
+        if (isMounted) setLoadingLease(false);
       }
     };
-    
+
     fetchLeaseDocument();
-    
+
     return () => {
       isMounted = false;
     };
@@ -445,23 +448,38 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
   // Fetch PDF with auth and show via blob URL so iframe gets the same auth
   const pdfBlobUrlRef = useRef<string | null>(null);
+  const pdfBlobDocIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (view !== 'lease_signing' || !leaseDocument?.id) {
-      if (pdfBlobUrlRef.current) {
-        URL.revokeObjectURL(pdfBlobUrlRef.current);
-        pdfBlobUrlRef.current = null;
-      }
-      setPdfBlobUrl(null);
       return;
     }
+    const docId = String(leaseDocument.id);
+    // Same doc already shown — skip reload
+    if (pdfBlobDocIdRef.current === docId && pdfBlobUrlRef.current) {
+      setLoadingPdfBlob(false);
+      return;
+    }
+
     let cancelled = false;
+      const cached = api.peekLegalDocumentPdfBlob(docId);
+    if (cached) {
+      if (pdfBlobUrlRef.current) URL.revokeObjectURL(pdfBlobUrlRef.current);
+      const url = URL.createObjectURL(cached);
+      pdfBlobUrlRef.current = url;
+      pdfBlobDocIdRef.current = docId;
+      setPdfBlobUrl(url);
+      setLoadingPdfBlob(false);
+      return;
+    }
+
     setLoadingPdfBlob(true);
-    api.getLegalDocumentPdfAsBlob(leaseDocument.id)
+    api.getLegalDocumentPdfAsBlob(docId)
       .then((blob) => {
         if (cancelled) return;
         if (pdfBlobUrlRef.current) URL.revokeObjectURL(pdfBlobUrlRef.current);
         const url = URL.createObjectURL(blob);
         pdfBlobUrlRef.current = url;
+        pdfBlobDocIdRef.current = docId;
         setPdfBlobUrl(url);
       })
       .catch(() => {
@@ -472,11 +490,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       });
     return () => {
       cancelled = true;
-      if (pdfBlobUrlRef.current) {
-        URL.revokeObjectURL(pdfBlobUrlRef.current);
-        pdfBlobUrlRef.current = null;
-      }
-      setPdfBlobUrl(null);
     };
   }, [view, leaseDocument?.id]);
 
@@ -882,6 +895,10 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         metadata={leaseSigningMetadata}
                         pdfUrlOverride={pdfBlobUrl}
                         onSubmitSuccess={async () => {
+                          if (leaseDocument?.id) {
+                            api.invalidateLegalDocumentPdfBlob(String(leaseDocument.id));
+                            pdfBlobDocIdRef.current = null;
+                          }
                           await refreshLeaseDocument();
                           await refreshApplicationStatus(setUserStatus);
                         }}
