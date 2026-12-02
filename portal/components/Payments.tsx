@@ -8,6 +8,8 @@ import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
 import { getApiOrigin } from '../utils/apiOrigin';
 import {
+  DEFAULT_OFFICE_ADDRESS,
+  DEFAULT_OFFICE_PHONE,
   DEFAULT_ZELLE_EMAIL,
   DEFAULT_ZELLE_NAME,
   loadRentPaymentInfo,
@@ -363,6 +365,9 @@ export const renderPaymentInstructions = ({
   const zelleEmail = paymentInfo?.zelle?.email || DEFAULT_ZELLE_EMAIL;
   const zelleName = paymentInfo?.zelle?.name || DEFAULT_ZELLE_NAME;
   const memoHint = paymentInfo?.zelle?.memo_hint || 'Rent - [Your Unit Number]';
+  const officeAddress = paymentInfo?.office?.address || DEFAULT_OFFICE_ADDRESS;
+  const officePhone = paymentInfo?.office?.phone || DEFAULT_OFFICE_PHONE;
+  const officeHours = paymentInfo?.office?.hours || 'Monday–Friday, 9:00 AM – 5:00 PM';
   const amountLabel = Number.isFinite(residentBalance)
     ? residentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : String(residentBalance);
@@ -611,28 +616,46 @@ export const renderPaymentInstructions = ({
              <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
                 <div className="flex items-start">
                    <Info className="w-5 h-5 text-emerald-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-emerald-900 mb-2">Cash Payment Information</p>
-                      <p className="text-sm text-emerald-800">Please follow these guidelines for cash payments.</p>
+                   <div className="min-w-0">
+                      <p className="font-semibold text-emerald-900 mb-2">Cash payment — call first</p>
+                      <p className="text-sm text-emerald-800 mb-3">
+                        Cash is accepted in person at our Houston office. Please call ahead so someone can meet you.
+                      </p>
+                      <div className="space-y-2 text-sm text-emerald-900">
+                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                            <span className="font-medium">Call / text:</span>
+                            <a href={`tel:${officePhone.replace(/\D/g, '')}`} className="font-mono bg-white px-2 py-1 rounded border border-emerald-100 font-semibold text-emerald-800">
+                              {officePhone}
+                            </a>
+                         </div>
+                         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1">
+                            <span className="font-medium">Office:</span>
+                            <span className="sm:text-right">{officeAddress}</span>
+                         </div>
+                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                            <span className="font-medium">Hours:</span>
+                            <span>{officeHours}</span>
+                         </div>
+                      </div>
                    </div>
                 </div>
              </div>
              <div className="space-y-3">
                 <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
                 <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Prepare exact cash amount: ${residentBalance}.00</li>
-                   <li>Place cash in a sealed envelope</li>
-                   <li>Write your name and unit number on the envelope</li>
-                   <li>Include a note with the payment date and amount</li>
-                   <li>Drop off at the property management office during business hours</li>
-                   <li>Office hours: Monday-Friday, 9:00 AM - 5:00 PM</li>
-                   <li>Request a receipt immediately upon payment</li>
-                   <li>Keep your receipt in a safe place</li>
+                   <li>Call or text <a href={`tel:${officePhone.replace(/\D/g, '')}`} className="font-semibold text-emerald-700 underline">{officePhone}</a> to arrange your cash payment</li>
+                   <li>Prepare the exact cash amount: ${amountLabel}</li>
+                   <li>Bring your name and unit number (and a note with the payment date/amount if helpful)</li>
+                   <li>Pay in person at {officeAddress} during office hours</li>
+                   <li>Only hand cash to a Neela Capital staff member</li>
+                   <li>Request a receipt immediately and keep it for your records</li>
+                   <li>Upload a photo of the receipt in the portal as proof of payment</li>
                 </ol>
              </div>
              <div className="bg-rose-50 border border-rose-200 rounded-lg p-4">
                 <p className="text-sm text-rose-800 font-semibold mb-2">Important Guidelines:</p>
                 <ul className="list-disc list-inside space-y-1 text-sm text-rose-700">
+                   <li>Call {officePhone} before you come so we can confirm someone is available</li>
                    <li>Only pay during office hours with a staff member present</li>
                    <li>Always request and keep a receipt</li>
                    <li>Never leave cash unattended or in a drop box</li>
@@ -642,7 +665,11 @@ export const renderPaymentInstructions = ({
              </div>
              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
                 <p className="text-sm text-amber-800">
-                   <strong>Office Location:</strong> 123 Property Management St, Suite 100, [Your City, State 12345]
+                   <strong>Office:</strong> {officeAddress}
+                   <br />
+                   <strong>Phone:</strong>{' '}
+                   <a href={`tel:${officePhone.replace(/\D/g, '')}`} className="font-semibold underline">{officePhone}</a>
+                   {' · '}{officeHours}
                 </p>
              </div>
           </div>

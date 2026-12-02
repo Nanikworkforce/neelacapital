@@ -7,6 +7,9 @@ from django.conf import settings
 # Same address printed on the Neela Texas Residential Lease (Preferable).
 DEFAULT_ZELLE_EMAIL = 'neelarealestatellc@gmail.com'
 DEFAULT_ZELLE_NAME = 'Neela Real Estate LLC'
+DEFAULT_OFFICE_ADDRESS = '6705 Sherman Street, Houston, Texas 77011'
+DEFAULT_OFFICE_PHONE = '(832) 429-6309'
+DEFAULT_OFFICE_HOURS = 'Monday–Friday, 9:00 AM – 5:00 PM'
 
 
 def zelle_email() -> str:
@@ -21,6 +24,20 @@ def zelle_name() -> str:
     return (
         (getattr(settings, 'ZELLE_PAYMENT_NAME', None) or '').strip()
         or DEFAULT_ZELLE_NAME
+    )
+
+
+def office_address() -> str:
+    return (
+        (getattr(settings, 'LANDLORD_ADDRESS', None) or '').strip()
+        or DEFAULT_OFFICE_ADDRESS
+    )
+
+
+def office_phone() -> str:
+    return (
+        (getattr(settings, 'LANDLORD_PHONE', None) or '').strip()
+        or DEFAULT_OFFICE_PHONE
     )
 
 
@@ -40,6 +57,11 @@ def rent_payment_instructions_public() -> dict:
             'label': zelle_lease_line(),
             'preferable': True,
             'memo_hint': 'Rent - [Your Unit Number]',
+        },
+        'office': {
+            'address': office_address() if office_address() != 'Houston, Texas' else DEFAULT_OFFICE_ADDRESS,
+            'phone': office_phone(),
+            'hours': DEFAULT_OFFICE_HOURS,
         },
         'methods_note': (
             f'Primary payment method is Zelle to {email} '
