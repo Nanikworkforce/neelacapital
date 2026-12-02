@@ -1499,6 +1499,26 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                     />
                   </div>
                   <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      How long do you want to rent? <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                      value={formData.desiredLeaseMonths}
+                      onChange={(e) => setFormData({ ...formData, desiredLeaseMonths: e.target.value })}
+                      required
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((m) => (
+                        <option key={m} value={String(m)}>
+                          {m} {m === 1 ? 'month' : 'months'}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Rent is still billed monthly. This sets your preferred lease length (not a prepaid total).
+                    </p>
+                  </div>
+                  <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
                       Would you like an early move-in? <span className="text-rose-500">*</span>
                     </label>
@@ -1542,26 +1562,6 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                         </p>
                       </div>
                     )}
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">
-                      How long do you want to rent? <span className="text-rose-500">*</span>
-                    </label>
-                    <select
-                      className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-                      value={formData.desiredLeaseMonths}
-                      onChange={(e) => setFormData({ ...formData, desiredLeaseMonths: e.target.value })}
-                      required
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 24].map((m) => (
-                        <option key={m} value={String(m)}>
-                          {m} {m === 1 ? 'month' : 'months'}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Rent is still billed monthly. This sets your preferred lease length (not a prepaid total).
-                    </p>
                   </div>
                   
                   <div className="space-y-3">

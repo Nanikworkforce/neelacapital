@@ -1,0 +1,300 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { api } from '../services/api';
+import { Loader2, Plus, Trash2, X, Check } from 'lucide-react';
+import type { DesignerField } from './LeaseTemplateDesigner';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+
+type FieldType = 'signature' | 'date' | 'initials' | 'text' | 'checkbox';
+type SignerRole = 'tenant' | 'landlord' | 'occupant' | 'either';
+
+const FIELD_PRESETS: { key: string; type: FieldType; role: SignerRole; label: string; stamp: boolean }[] = [
+  { key: 'tenant_signature', type: 'signature', role: 'tenant', label: 'Tenant Signature', stamp: true },
+  { key: 'tenant_signature_date', type: 'date', role: 'tenant', label: 'Tenant Date', stamp: true },
+  { key: 'occupant_signature', type: 'signature', role: 'occupant', label: 'Occupant Signature', stamp: true },
+  { key: 'occupant_signature_date', type: 'date', role: 'occupant', label: 'Occupant Date', stamp: true },
+  { key: 'landlord_signature', type: 'signature', role: 'landlord', label: 'Landlord Signature', stamp: true },
+  { key: 'landlord_signature_date', type: 'date', role: 'landlord', label: 'Landlord Date', stamp: true },
+  { key: 'tenant_initials', type: 'initials', role: 'tenant', label: 'Tenant Initials', stamp: true },
+];
+
+const defaultSize = (t: FieldType) => {
+  if (t === 'signature') return { width: 0.28, height: 0.045 };
+  if (t === 'checkbox') return { width: 0.035, height: 0.02 };
+  if (t === 'initials') return { width: 0.06, height: 0.02 };
+  return { width: 0.14, height: 0.022 };
+};
+
+export interface DocumentFieldPlacerProps {
+  templateId: number;
+  versionId: number;
+  title?: string;
+  onClose: () => void;
+  onSaved?: (fields: DesignerField[]) => void;
+}
+
+const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
+  templateId,
+  versionId,
+  title = 'Place signature fields',
+  onClose,
+  onSaved,
+}) => {
+  const [fields, setFields] = useState<DesignerField[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [placeMode, setPlaceMode] = useState<FieldType | null>(null);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const dragRef = useRef<{ key: string; ox: number; oy: number } | null>(null);
+
+  const renderPage = useCallback(async (p: number) => {
+    const pdf = pdfDocRef.current;
+    const canvas = canvasRef.current;
+    if (!pdf || !canvas) return;
+    const pg = await pdf.getPage(p);
+    const viewport = pg.getViewport({ scale: 1.35 });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    await pg.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        const versions = await api.getLeaseTemplateVersions(templateId);
+        const ver = (versions || []).find((v: any) => Number(v.id) === Number(versionId));
+        if (!cancelled) {
+          setFields(ver?.fields || []);
+          setPageCount(ver?.page_count || 1);
+        }
+        const blob = await api.getLeaseTemplateVersionPdfBlob(templateId, versionId);
+        if (cancelled) return;
+        if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+        const url = URL.createObjectURL(blob);
+        blobUrlRef.current = url;
+        const pdf = await pdfjsLib.getDocument(url).promise;
+        pdfDocRef.current = pdf;
+        if (!cancelled) {
+          setPageCount(pdf.numPages);
+          setPage(1);
+          await renderPage(1);
+        }
+      } catch (e: any) {
+        if (!cancelled) setError(e.message || 'Failed to load PDF');
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+    };
+  }, [templateId, versionId, renderPage]);
+
+  useEffect(() => {
+    renderPage(page).catch(() => undefined);
+  }, [page, renderPage]);
+
+  const onCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!placeMode || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+    const size = defaultSize(placeMode);
+    const preset = FIELD_PRESETS.find((p) => p.type === placeMode && !fields.some((f) => f.field_key === p.key));
+    const key = preset?.key || `${placeMode}_${page}_${Math.floor(nx * 100)}_${Math.floor(ny * 100)}`;
+    if (fields.some((f) => f.field_key === key)) {
+      setError(`Field key "${key}" already exists`);
+      return;
+    }
+    const next: DesignerField = {
+      field_key: key,
+      field_type: placeMode,
+      label: preset?.label || key.replace(/_/g, ' '),
+      page_number: page,
+      x: Math.max(0, Math.min(1 - size.width, nx - size.width / 2)),
+      y: Math.max(0, Math.min(1 - size.height, ny - size.height / 2)),
+      width: size.width,
+      height: size.height,
+      required: true,
+      signer_role: (preset?.role || 'tenant') as any,
+      stamp: preset?.stamp ?? true,
+    };
+    setFields((prev) => [...prev, next]);
+    setSelectedKey(key);
+    setPlaceMode(null);
+    setMessage(`Placed ${next.label}`);
+  };
+
+  const onFieldPointerDown = (e: React.PointerEvent, key: string) => {
+    if (!canvasRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedKey(key);
+    const rect = canvasRef.current.getBoundingClientRect();
+    const f = fields.find((x) => x.field_key === key);
+    if (!f) return;
+    dragRef.current = {
+      key,
+      ox: (e.clientX - rect.left) / rect.width - f.x,
+      oy: (e.clientY - rect.top) / rect.height - f.y,
+    };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+
+  const onFieldPointerMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - drag.ox;
+    const ny = (e.clientY - rect.top) / rect.height - drag.oy;
+    setFields((prev) =>
+      prev.map((f) =>
+        f.field_key !== drag.key
+          ? f
+          : {
+              ...f,
+              x: Math.max(0, Math.min(1 - f.width, nx)),
+              y: Math.max(0, Math.min(1 - f.height, ny)),
+              page_number: page,
+            },
+      ),
+    );
+  };
+
+  const handleSave = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.saveLeaseTemplateVersionFields(templateId, versionId, fields);
+      setMessage('Fields saved');
+      onSaved?.(fields);
+    } catch (e: any) {
+      setError(e.message || 'Save failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pageFields = fields.filter((f) => f.page_number === page);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-hidden flex flex-col">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+            <p className="text-xs text-slate-600">Place signature, date, and initials fields, then save before sending.</p>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100">
+            <X className="w-5 h-5 text-slate-600" />
+          </button>
+        </div>
+
+        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2 justify-between bg-slate-50">
+          <div className="flex items-center gap-2">
+            <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
+            <span className="text-sm font-semibold">Page {page} / {pageCount}</span>
+            <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(['signature', 'date', 'initials'] as FieldType[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setPlaceMode((m) => (m === t ? null : t))}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg border ${
+                  placeMode === t ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300'
+                }`}
+              >
+                <Plus className="w-3 h-3 inline mr-1" />
+                {t}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={busy || fields.length === 0}
+            onClick={handleSave}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white disabled:opacity-50"
+          >
+            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            Save fields
+          </button>
+        </div>
+
+        {error && <p className="mx-5 mt-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
+        {message && <p className="mx-5 mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{message}</p>}
+
+        <div className="flex-1 overflow-auto p-4 bg-slate-100 grid grid-cols-1 xl:grid-cols-[1fr_240px] gap-4">
+          <div className="relative inline-block max-w-full mx-auto">
+            {busy && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50">
+                <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+              </div>
+            )}
+            <canvas
+              ref={canvasRef}
+              className={`max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''}`}
+              onClick={onCanvasClick}
+            />
+            {pageFields.map((f) => (
+              <div
+                key={f.field_key}
+                onPointerDown={(e) => onFieldPointerDown(e, f.field_key)}
+                onPointerMove={onFieldPointerMove}
+                onPointerUp={() => { dragRef.current = null; }}
+                className={`absolute border-2 rounded-sm text-[10px] font-bold px-0.5 overflow-hidden select-none cursor-move ${
+                  selectedKey === f.field_key ? 'border-indigo-600 bg-indigo-500/25' : 'border-amber-500 bg-amber-400/20'
+                }`}
+                style={{
+                  left: `${f.x * 100}%`,
+                  top: `${f.y * 100}%`,
+                  width: `${f.width * 100}%`,
+                  height: `${f.height * 100}%`,
+                }}
+              >
+                {f.label}
+              </div>
+            ))}
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2 h-fit">
+            <h4 className="text-sm font-bold text-slate-900">Fields ({fields.length})</h4>
+            {fields.length === 0 && <p className="text-xs text-slate-500">Click a place button, then click the PDF.</p>}
+            {fields.map((f) => (
+              <div key={f.field_key} className="flex items-start justify-between gap-2 text-xs border border-slate-100 rounded-lg p-2">
+                <button type="button" className="text-left flex-1" onClick={() => { setSelectedKey(f.field_key); setPage(f.page_number); }}>
+                  <div className="font-semibold text-slate-800">{f.label}</div>
+                  <div className="text-slate-500">{f.signer_role} · p{f.page_number}</div>
+                </button>
+                <button
+                  type="button"
+                  className="p-1 text-red-500 hover:bg-red-50 rounded"
+                  onClick={() => setFields((prev) => prev.filter((x) => x.field_key !== f.field_key))}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default DocumentFieldPlacer;

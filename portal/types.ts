@@ -4,6 +4,7 @@ export enum TenantStatus {
   APPROVED = 'Approved',
   ACTIVE = 'Active',
   PAST = 'Past',
+  MOVING_OUT = 'Moving Out',
   EVICTION_PENDING = 'Eviction Pending',
   DECLINED = 'Declined'
 }
@@ -29,6 +30,28 @@ export interface ApplicationData {
   earlyMoveInRequested?: boolean;
   earlyMoveInDate?: string;
   leaseOptions?: Record<string, unknown>;
+  reviewChecklist?: {
+    idVerified?: boolean;
+    incomeVerified?: boolean;
+    backgroundClear?: boolean;
+    docsComplete?: boolean;
+    readyForLease?: boolean;
+    depositReceived?: boolean;
+    keysReady?: boolean;
+    walkthroughDone?: boolean;
+    utilitiesConfirmed?: boolean;
+    leaseFullySigned?: boolean;
+  };
+  documentReviews?: Record<string, { status?: string; note?: string }>;
+  requestResubmitMessage?: string;
+  moveOut?: {
+    status?: string;
+    moveOutDate?: string;
+    reason?: string;
+    inspectionNotes?: string;
+    depositNotes?: string;
+  };
+  moveInChecklist?: Record<string, boolean>;
   
   // Employment/Income
   currentEmployer?: string;
@@ -95,11 +118,13 @@ export interface Tenant {
   creditScore?: number; // Simulated TransUnion score
   backgroundCheckStatus?: 'Pending' | 'Clear' | 'Flagged';
   applicationData?: ApplicationData;
-  leaseStatus?: 'Draft' | 'Sent' | 'Signed';
+  leaseStatus?: 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed' | 'Voided';
   signedLeaseUrl?: string;
   photoIdFiles?: any[];
   incomeVerificationFiles?: any[];
   backgroundCheckFiles?: any[];
+  property?: number | null;
+  unit?: number | null;
 }
 
 export interface Payment {
@@ -109,7 +134,7 @@ export interface Payment {
   tenantPropertyUnit?: string;
   amount: number;
   date: string;
-  status: 'Paid' | 'Pending' | 'Overdue' | 'Failed';
+  status: 'Paid' | 'Pending' | 'Overdue' | 'Failed' | string;
   type: 'Rent' | 'Late Fee' | 'Deposit' | 'Application Fee';
   method: 'Stripe (ACH)' | 'Credit Card' | 'Cash' | 'Zelle' | 'Venmo' | 'CashApp' | 'Apple Pay' | 'Check';
   reference?: string;
@@ -139,7 +164,12 @@ export interface PortalNotification {
 
 export enum MaintenanceStatus {
   OPEN = 'Open',
+  UNDER_REVIEW = 'Under Review',
+  ASSIGNED = 'Assigned',
+  SCHEDULED = 'Scheduled',
   IN_PROGRESS = 'In Progress',
+  AWAITING_PARTS = 'Awaiting Parts',
+  COMPLETED = 'Completed',
   RESOLVED = 'Resolved',
   CLOSED = 'Closed'
 }
@@ -156,6 +186,13 @@ export interface MaintenanceRequest {
   updates?: { date: string; message: string; author: string }[];
   assignedTo?: string;
   completionAttachments?: { name: string; url: string }[];
+  workOrderNumber?: string;
+  scheduledFor?: string;
+  estimatedCost?: number | null;
+  actualCost?: number | null;
+  vendorId?: string | null;
+  vendorName?: string;
+  scopeOfWork?: string;
 }
 
 export interface Inquiry {
@@ -165,9 +202,13 @@ export interface Inquiry {
   email: string;
   phone: string;
   message: string;
-  source: 'website' | 'portal' | 'zillow';
+  source: 'website' | 'portal' | 'zillow' | 'referral' | 'other' | string;
   propertyAddress: string;
   status: 'new' | 'read' | 'archived';
+  stage?: string;
+  leadCategory?: string;
+  followUpAt?: string;
+  nextAction?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -310,6 +351,9 @@ export interface OperatingExpense {
   createdByName?: string;
   createdByIsManager?: boolean;
   createdAt?: string;
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
+  approvalNotes?: string;
+  approvedAt?: string;
 }
 
 /** Shared admin ↔ PM monthly Income / OpEx line inputs for a property door. */
@@ -468,15 +512,26 @@ export interface PropertyUnit {
   monthlyRent: number;
   status: 'occupied' | 'vacant' | 'coming_soon';
   sortOrder?: number;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  squareFootage?: number | null;
+  notes?: string;
 }
 
-export type ShortStayBookingStatus = 'pending_payment' | 'proof_submitted' | 'confirmed' | 'cancelled';
+export type ShortStayBookingStatus =
+  | 'pending_payment'
+  | 'proof_submitted'
+  | 'confirmed'
+  | 'checked_in'
+  | 'checked_out'
+  | 'cancelled';
 
 export interface ShortStayBooking {
   id: string;
   property: string;
   propertyName?: string;
   propertyAddress?: string;
+  guestProfileId?: number | null;
   guestName: string;
   guestEmail: string;
   guestPhone: string;
@@ -490,10 +545,20 @@ export interface ShortStayBooking {
   totalAmount: number;
   paymentMethod: string;
   status: ShortStayBookingStatus;
+  bookingSource?: string;
+  specialRequests?: string;
   proofOfPaymentFiles?: { filename: string; path: string; size?: number; url?: string }[];
   guestIdFiles?: { filename: string; path: string; size?: number; url?: string }[];
   notes?: string;
   accessPin?: string;
+  pinActive?: boolean;
+  pinValid?: boolean;
+  pinDeliveredAt?: string;
+  pinRevokedAt?: string;
+  checkedInAt?: string;
+  checkedOutAt?: string;
+  hasCleaningTask?: boolean;
+  hasFeedback?: boolean;
   createdAt?: string;
 }
 
@@ -504,7 +569,70 @@ export interface ShortStayBlockedDate {
   startDate: string;
   endDate: string;
   reason?: string;
+  blockType?: 'blocked' | 'cleaning' | 'maintenance' | string;
   createdAt?: string;
+}
+
+export interface ShortStayGuest {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string;
+  notes?: string;
+  stayCount: number;
+  updatedAt?: string;
+}
+
+export interface ShortStayGuestMessage {
+  id: string;
+  booking: string;
+  direction: 'staff' | 'guest' | 'system';
+  subject?: string;
+  body: string;
+  createdByEmail?: string;
+  createdAt?: string;
+}
+
+export interface ShortStayCleaningTask {
+  id: string;
+  booking: string;
+  property: string;
+  propertyName?: string;
+  guestName?: string;
+  bookingStatus?: string;
+  checkoutDate: string;
+  status: 'pending' | 'assigned' | 'in_progress' | 'completed' | 'verified' | string;
+  assignedTo?: string;
+  checklist?: Record<string, boolean>;
+  linenNotes?: string;
+  damageNotes?: string;
+  notes?: string;
+  completedAt?: string;
+  verifiedAt?: string;
+}
+
+export interface ShortStayGuestFeedback {
+  id: string;
+  booking: string;
+  guestName?: string;
+  propertyName?: string;
+  cleanlinessRating: number;
+  conditionRating: number;
+  communicationRating: number;
+  overallRating: number;
+  comments?: string;
+  createdAt?: string;
+}
+
+export interface ShortStayPricingRecommendation {
+  baseNightlyRate: number;
+  suggestedNightlyRate: number;
+  upliftPercent: number;
+  nights: number;
+  reasons: string[];
+  baseTotal: number;
+  suggestedTotal: number;
+  staffControlsFinalPrice: boolean;
 }
 
 export interface ApplicationForm {

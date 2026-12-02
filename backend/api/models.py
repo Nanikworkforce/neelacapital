@@ -9,6 +9,7 @@ class Tenant(models.Model):
         ('Approved', 'Approved'),
         ('Active', 'Active'),
         ('Past', 'Past'),
+        ('Moving Out', 'Moving Out'),
         ('Eviction Pending', 'Eviction Pending'),
         ('Declined', 'Declined'),
     ]
@@ -33,6 +34,22 @@ class Tenant(models.Model):
     photo_id_files = models.JSONField(default=list, blank=True, help_text="List of uploaded photo ID file paths")
     income_verification_files = models.JSONField(default=list, blank=True, help_text="List of uploaded income verification file paths")
     background_check_files = models.JSONField(default=list, blank=True, help_text="List of uploaded background check file paths")
+
+    # Linked property / unit (preferred over free-text property_unit alone)
+    property = models.ForeignKey(
+        'Property',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenants',
+    )
+    unit = models.ForeignKey(
+        'PropertyUnit',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tenants',
+    )
 
     def __str__(self):
         return self.name
@@ -108,6 +125,10 @@ class Payment(models.Model):
         ('Late Fee', 'Late Fee'),
         ('Deposit', 'Deposit'),
         ('Application Fee', 'Application Fee'),
+        ('Credit', 'Credit'),
+        ('Deposit Refund', 'Deposit Refund'),
+        ('Deposit Deduction', 'Deposit Deduction'),
+        ('Other Charge', 'Other Charge'),
     ]
 
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='payments')
@@ -179,6 +200,24 @@ class OperatingExpense(models.Model):
         related_name='created_expenses',
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    APPROVAL_PENDING = 'pending'
+    APPROVAL_APPROVED = 'approved'
+    APPROVAL_REJECTED = 'rejected'
+    APPROVAL_CHOICES = [
+        (APPROVAL_PENDING, 'Pending approval'),
+        (APPROVAL_APPROVED, 'Approved'),
+        (APPROVAL_REJECTED, 'Rejected'),
+    ]
+    approval_status = models.CharField(
+        max_length=20, choices=APPROVAL_CHOICES, default=APPROVAL_APPROVED,
+        help_text='Managers may create pending expenses; admin can approve.',
+    )
+    approved_by = models.ForeignKey(
+        'accounts.User', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='approved_expenses',
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approval_notes = models.CharField(max_length=500, blank=True, default='')
 
     class Meta:
         ordering = ['-date', '-id']
@@ -190,7 +229,12 @@ class OperatingExpense(models.Model):
 class MaintenanceRequest(models.Model):
     STATUS_CHOICES = [
         ('Open', 'Open'),
+        ('Under Review', 'Under Review'),
+        ('Assigned', 'Assigned'),
+        ('Scheduled', 'Scheduled'),
         ('In Progress', 'In Progress'),
+        ('Awaiting Parts', 'Awaiting Parts'),
+        ('Completed', 'Completed'),
         ('Resolved', 'Resolved'),
         ('Closed', 'Closed'),
     ]
@@ -211,6 +255,14 @@ class MaintenanceRequest(models.Model):
     updates = models.JSONField(default=list, blank=True)
     assigned_to = models.CharField(max_length=255, null=True, blank=True)
     completion_attachments = models.JSONField(default=list, blank=True)
+    work_order_number = models.CharField(max_length=40, blank=True, default='')
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    estimated_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    actual_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    vendor = models.ForeignKey(
+        'Vendor', on_delete=models.SET_NULL, null=True, blank=True, related_name='maintenance_requests',
+    )
+    scope_of_work = models.TextField(blank=True, default='')
 
     def __str__(self):
         return f"{self.category} - {self.tenant.name}"
@@ -356,6 +408,15 @@ class DocumentField(models.Model):
 
 
 class LegalDocument(models.Model):
+    KIND_ORIGINAL = 'original'
+    KIND_RENEWAL = 'renewal'
+    KIND_AMENDMENT = 'amendment'
+    KIND_CHOICES = [
+        (KIND_ORIGINAL, 'Original'),
+        (KIND_RENEWAL, 'Renewal'),
+        (KIND_AMENDMENT, 'Amendment'),
+    ]
+
     tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='legal_documents')
     type = models.CharField(max_length=100)
     generated_content = models.TextField()
@@ -375,6 +436,15 @@ class LegalDocument(models.Model):
         blank=True,
         related_name='legal_documents',
         help_text='Frozen PDF template version used when this lease was generated',
+    )
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_ORIGINAL)
+    parent_document = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='child_documents',
+        help_text='Prior executed lease this renewal/amendment is based on',
     )
 
     def __str__(self):
@@ -672,6 +742,10 @@ class PropertyUnit(models.Model):
     monthly_rent = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='vacant')
     sort_order = models.PositiveIntegerField(default=0)
+    bedrooms = models.PositiveSmallIntegerField(null=True, blank=True)
+    bathrooms = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    square_footage = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -771,15 +845,46 @@ class PropertyManagerProfile(models.Model):
         return ' '.join(p.strip() for p in parts if p and str(p).strip())
 
 
+class ShortStayGuest(models.Model):
+    """Reusable guest profile across short-stay bookings."""
+
+    email = models.EmailField(unique=True)
+    full_name = models.CharField(max_length=255, blank=True, default='')
+    phone = models.CharField(max_length=50, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    stay_count = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return self.full_name or self.email
+
+
 class ShortStayBooking(models.Model):
     STATUS_CHOICES = [
         ('pending_payment', 'Pending Payment'),
         ('proof_submitted', 'Proof Submitted'),
         ('confirmed', 'Confirmed'),
+        ('checked_in', 'Checked In'),
+        ('checked_out', 'Checked Out'),
         ('cancelled', 'Cancelled'),
+    ]
+    SOURCE_CHOICES = [
+        ('portal', 'Neela Portal'),
+        ('direct', 'Direct / Phone'),
+        ('airbnb', 'Airbnb'),
+        ('booking_com', 'Booking.com'),
+        ('other', 'Other'),
     ]
 
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='short_stay_bookings')
+    guest = models.ForeignKey(
+        'ShortStayGuest', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='bookings',
+    )
     guest_name = models.CharField(max_length=255)
     guest_email = models.EmailField()
     guest_phone = models.CharField(max_length=50)
@@ -793,6 +898,8 @@ class ShortStayBooking(models.Model):
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     payment_method = models.CharField(max_length=50, blank=True, default='')
     status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='pending_payment')
+    booking_source = models.CharField(max_length=30, choices=SOURCE_CHOICES, default='portal')
+    special_requests = models.TextField(blank=True, default='')
     proof_of_payment_files = models.JSONField(default=list, blank=True)
     guest_id_files = models.JSONField(default=list, blank=True, help_text="Optional guest ID verification uploads")
     notes = models.TextField(blank=True, default='')
@@ -800,6 +907,12 @@ class ShortStayBooking(models.Model):
         max_length=10, blank=True, default='',
         help_text='4-digit guest portal PIN emailed on confirmation',
     )
+    pin_delivered_at = models.DateTimeField(null=True, blank=True)
+    pin_revoked_at = models.DateTimeField(null=True, blank=True)
+    pin_active = models.BooleanField(default=False)
+    checked_in_at = models.DateTimeField(null=True, blank=True)
+    checked_out_at = models.DateTimeField(null=True, blank=True)
+    feedback_requested_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -814,17 +927,104 @@ class ShortStayBooking(models.Model):
 
 
 class ShortStayBlockedDate(models.Model):
+    BLOCK_TYPE_CHOICES = [
+        ('blocked', 'Blocked'),
+        ('cleaning', 'Cleaning / Turnover'),
+        ('maintenance', 'Maintenance'),
+    ]
+
     property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='short_stay_blocks')
     start_date = models.DateField()
     end_date = models.DateField()
     reason = models.CharField(max_length=255, blank=True, default='')
+    block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES, default='blocked')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ['start_date']
 
     def __str__(self):
-        return f"Blocked {self.property.name}: {self.start_date} to {self.end_date}"
+        return f"{self.block_type} {self.property.name}: {self.start_date} to {self.end_date}"
+
+
+class ShortStayGuestMessage(models.Model):
+    DIRECTION_CHOICES = [
+        ('staff', 'Staff to guest'),
+        ('guest', 'Guest to staff'),
+        ('system', 'System'),
+    ]
+
+    booking = models.ForeignKey(ShortStayBooking, on_delete=models.CASCADE, related_name='messages')
+    guest = models.ForeignKey(
+        ShortStayGuest, on_delete=models.SET_NULL, null=True, blank=True, related_name='messages',
+    )
+    direction = models.CharField(max_length=10, choices=DIRECTION_CHOICES, default='staff')
+    subject = models.CharField(max_length=255, blank=True, default='')
+    body = models.TextField()
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"Msg {self.booking_id}: {self.subject or self.body[:40]}"
+
+
+class ShortStayCleaningTask(models.Model):
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('assigned', 'Assigned'),
+        ('in_progress', 'In Progress'),
+        ('completed', 'Completed'),
+        ('verified', 'Verified Ready'),
+    ]
+
+    booking = models.OneToOneField(
+        ShortStayBooking, on_delete=models.CASCADE, related_name='cleaning_task',
+    )
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='cleaning_tasks')
+    checkout_date = models.DateField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    assigned_to = models.CharField(max_length=255, blank=True, default='')
+    checklist = models.JSONField(default=dict, blank=True)
+    linen_notes = models.TextField(blank=True, default='')
+    damage_notes = models.TextField(blank=True, default='')
+    completion_photos = models.JSONField(default=list, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-checkout_date', '-created_at']
+
+    def __str__(self):
+        return f"Clean {self.property_id} after booking {self.booking_id} ({self.status})"
+
+
+class ShortStayGuestFeedback(models.Model):
+    booking = models.OneToOneField(
+        ShortStayBooking, on_delete=models.CASCADE, related_name='feedback',
+    )
+    guest = models.ForeignKey(
+        ShortStayGuest, on_delete=models.SET_NULL, null=True, blank=True, related_name='feedback',
+    )
+    cleanliness_rating = models.PositiveSmallIntegerField(default=0)
+    condition_rating = models.PositiveSmallIntegerField(default=0)
+    communication_rating = models.PositiveSmallIntegerField(default=0)
+    overall_rating = models.PositiveSmallIntegerField(default=0)
+    comments = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Feedback booking {self.booking_id} ({self.overall_rating}/5)"
 
 
 class Inquiry(models.Model):
@@ -834,11 +1034,34 @@ class Inquiry(models.Model):
         ('website', 'Main Website'),
         ('portal', 'Tenant Portal'),
         ('zillow', 'Zillow'),
+        ('referral', 'Referral'),
+        ('other', 'Other'),
     ]
     STATUS_CHOICES = [
         ('new', 'New'),
         ('read', 'Read'),
         ('archived', 'Archived'),
+    ]
+    STAGE_CHOICES = [
+        ('new', 'New'),
+        ('assigned', 'Assigned'),
+        ('contacted', 'Contacted'),
+        ('qualified', 'Qualified'),
+        ('follow_up', 'Follow-up required'),
+        ('proposal', 'Proposal in progress'),
+        ('converted', 'Converted'),
+        ('lost', 'Lost / disqualified'),
+    ]
+    CATEGORY_CHOICES = [
+        ('rental', 'Rental enquiry'),
+        ('application', 'Rental application'),
+        ('management', 'Property management'),
+        ('owner', 'Property owner lead'),
+        ('investor', 'Investor'),
+        ('acquisition', 'Acquisition'),
+        ('rehab', 'Rehabilitation'),
+        ('short_stay', 'Short-stay'),
+        ('general', 'General business'),
     ]
 
     first_name = models.CharField(max_length=150, blank=True, default='')
@@ -851,6 +1074,17 @@ class Inquiry(models.Model):
     external_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
     source = models.CharField(max_length=30, choices=SOURCE_CHOICES, default='website')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='new')
+    stage = models.CharField(max_length=30, choices=STAGE_CHOICES, default='new')
+    lead_category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='rental')
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='assigned_inquiries',
+    )
+    follow_up_at = models.DateTimeField(null=True, blank=True)
+    next_action = models.CharField(max_length=500, blank=True, default='')
+    converted_tenant = models.ForeignKey(
+        'Tenant', on_delete=models.SET_NULL, null=True, blank=True, related_name='source_inquiries',
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -889,3 +1123,360 @@ class ChangeStamp(models.Model):
 
     def __str__(self):
         return f'{self.area} v{self.version}'
+
+
+class ActivityLog(models.Model):
+    """Staff/resident-facing audit trail for consequential portal actions."""
+
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='activity_logs',
+    )
+    actor_label = models.CharField(max_length=255, blank=True, default='')
+    action = models.CharField(max_length=80, db_index=True)
+    summary = models.CharField(max_length=500, blank=True, default='')
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='activity_logs',
+    )
+    property = models.ForeignKey(
+        Property,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='activity_logs',
+    )
+    legal_document = models.ForeignKey(
+        LegalDocument,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='activity_logs',
+    )
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.action} @ {self.created_at}'
+
+
+class PortalNotification(models.Model):
+    """In-app notification for a user (resident or staff)."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='portal_notifications',
+    )
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True, default='')
+    category = models.CharField(max_length=50, blank=True, default='general')
+    link = models.CharField(max_length=500, blank=True, default='')
+    tenant = models.ForeignKey(
+        Tenant,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='portal_notifications',
+    )
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.title} → {self.user_id}'
+
+
+class Vendor(models.Model):
+    name = models.CharField(max_length=255)
+    trade = models.CharField(max_length=120, blank=True, default='')
+    phone = models.CharField(max_length=50, blank=True, default='')
+    email = models.EmailField(blank=True, default='')
+    areas_served = models.CharField(max_length=255, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class BudgetLine(models.Model):
+    property = models.ForeignKey(
+        Property, on_delete=models.CASCADE, related_name='budget_lines', null=True, blank=True,
+    )
+    year = models.PositiveIntegerField()
+    month = models.PositiveSmallIntegerField(null=True, blank=True, help_text='1–12; blank = annual line')
+    category = models.CharField(max_length=50, choices=OperatingExpense.CATEGORY_CHOICES, default='maintenance')
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    notes = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-year', 'month', 'category']
+
+    def __str__(self):
+        scope = self.property.name if self.property_id else 'Portfolio'
+        return f'{scope} {self.year}/{self.month or "YR"} {self.category} {self.amount}'
+
+
+class DepositRecord(models.Model):
+    """Security deposit held / deducted / refunded separately from rent."""
+
+    STATUS_HELD = 'held'
+    STATUS_PARTIAL = 'partial_refund'
+    STATUS_REFUNDED = 'refunded'
+    STATUS_FORFEITED = 'forfeited'
+    STATUS_CHOICES = [
+        (STATUS_HELD, 'Held'),
+        (STATUS_PARTIAL, 'Partially refunded'),
+        (STATUS_REFUNDED, 'Fully refunded'),
+        (STATUS_FORFEITED, 'Forfeited / applied'),
+    ]
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='deposit_records')
+    property = models.ForeignKey(Property, on_delete=models.SET_NULL, null=True, blank=True)
+    unit = models.ForeignKey(PropertyUnit, on_delete=models.SET_NULL, null=True, blank=True)
+    amount_received = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_held = models.DecimalField(max_digits=12, decimal_places=2)
+    amount_deducted = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount_refunded = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_HELD)
+    received_date = models.DateField(null=True, blank=True)
+    refund_date = models.DateField(null=True, blank=True)
+    deduction_notes = models.TextField(blank=True, default='')
+    evidence = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f'Deposit {self.tenant_id} {self.status} held={self.amount_held}'
+
+
+class PreventiveSchedule(models.Model):
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='preventive_schedules')
+    unit = models.ForeignKey(PropertyUnit, on_delete=models.SET_NULL, null=True, blank=True)
+    title = models.CharField(max_length=255)
+    category = models.CharField(max_length=80, blank=True, default='Preventive')
+    frequency_days = models.PositiveIntegerField(default=90)
+    next_due = models.DateField()
+    last_completed = models.DateField(null=True, blank=True)
+    assigned_to = models.CharField(max_length=255, blank=True, default='')
+    vendor = models.ForeignKey(Vendor, on_delete=models.SET_NULL, null=True, blank=True)
+    notes = models.TextField(blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['next_due']
+
+    def __str__(self):
+        return f'{self.title} @ {self.property_id}'
+
+
+class Inspection(models.Model):
+    TYPE_CHOICES = [
+        ('move_in', 'Move-in'),
+        ('move_out', 'Move-out'),
+        ('routine', 'Routine'),
+        ('drive_by', 'Drive-by'),
+        ('other', 'Other'),
+    ]
+    STATUS_CHOICES = [
+        ('scheduled', 'Scheduled'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='inspections')
+    unit = models.ForeignKey(PropertyUnit, on_delete=models.SET_NULL, null=True, blank=True)
+    tenant = models.ForeignKey(Tenant, on_delete=models.SET_NULL, null=True, blank=True)
+    inspection_type = models.CharField(max_length=30, choices=TYPE_CHOICES, default='routine')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    scheduled_for = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    inspector_name = models.CharField(max_length=255, blank=True, default='')
+    findings = models.TextField(blank=True, default='')
+    checklist = models.JSONField(default=dict, blank=True)
+    photos = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-scheduled_for', '-id']
+
+    def __str__(self):
+        return f'{self.inspection_type} {self.property_id} ({self.status})'
+
+
+class StaffTask(models.Model):
+    STATUS_CHOICES = [
+        ('open', 'Open'),
+        ('in_progress', 'In progress'),
+        ('done', 'Done'),
+        ('cancelled', 'Cancelled'),
+    ]
+    PRIORITY_CHOICES = [
+        ('low', 'Low'),
+        ('normal', 'Normal'),
+        ('high', 'High'),
+        ('urgent', 'Urgent'),
+    ]
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='open')
+    priority = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default='normal')
+    due_date = models.DateField(null=True, blank=True)
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='staff_tasks',
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_staff_tasks',
+    )
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name='staff_tasks')
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, null=True, blank=True, related_name='staff_tasks')
+    maintenance_request = models.ForeignKey(
+        MaintenanceRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='staff_tasks',
+    )
+    inquiry = models.ForeignKey(
+        Inquiry, on_delete=models.SET_NULL, null=True, blank=True, related_name='staff_tasks',
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['status', 'due_date', '-priority']
+
+    def __str__(self):
+        return self.title
+
+
+class CalendarEvent(models.Model):
+    """Manual calendar entries; auto events also assembled from other records in the calendar API."""
+
+    TYPE_CHOICES = [
+        ('showing', 'Showing'),
+        ('inspection', 'Inspection'),
+        ('maintenance', 'Maintenance'),
+        ('move_in', 'Move-in'),
+        ('move_out', 'Move-out'),
+        ('lease', 'Lease'),
+        ('task', 'Task'),
+        ('other', 'Other'),
+    ]
+
+    title = models.CharField(max_length=255)
+    event_type = models.CharField(max_length=30, choices=TYPE_CHOICES, default='other')
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(null=True, blank=True)
+    all_day = models.BooleanField(default=False)
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, null=True, blank=True, related_name='calendar_events')
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name='calendar_events')
+    assignee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='calendar_events',
+    )
+    notes = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['starts_at']
+
+    def __str__(self):
+        return f'{self.title} @ {self.starts_at}'
+
+
+class AcquisitionDeal(models.Model):
+    """Track property acquisitions inside admin/PM — not a separate portal."""
+
+    STATUS_CHOICES = [
+        ('pipeline', 'Pipeline'),
+        ('under_contract', 'Under contract'),
+        ('due_diligence', 'Due diligence'),
+        ('closed', 'Closed'),
+        ('passed', 'Passed'),
+    ]
+
+    title = models.CharField(max_length=255)
+    address = models.CharField(max_length=500, blank=True, default='')
+    city = models.CharField(max_length=100, blank=True, default='')
+    state = models.CharField(max_length=2, blank=True, default='TX')
+    asking_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    offer_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='pipeline')
+    target_close_date = models.DateField(null=True, blank=True)
+    property = models.ForeignKey(
+        Property, on_delete=models.SET_NULL, null=True, blank=True, related_name='acquisition_deals',
+    )
+    notes = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f'{self.title} ({self.status})'
+
+
+class RehabProject(models.Model):
+    """Track rehab / renovation projects inside admin/PM."""
+
+    STATUS_CHOICES = [
+        ('planned', 'Planned'),
+        ('in_progress', 'In progress'),
+        ('on_hold', 'On hold'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+
+    title = models.CharField(max_length=255)
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='rehab_projects')
+    unit = models.ForeignKey(
+        PropertyUnit, on_delete=models.SET_NULL, null=True, blank=True, related_name='rehab_projects',
+    )
+    status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='planned')
+    budget = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    spent = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    start_date = models.DateField(null=True, blank=True)
+    target_end_date = models.DateField(null=True, blank=True)
+    completed_at = models.DateField(null=True, blank=True)
+    scope = models.TextField(blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f'{self.title} — {self.property.name}'

@@ -286,12 +286,46 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const daysUntilDue = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
   const dueDateLabel = formatDateMMDDYYYY(nextDueDate);
 
-  const notifications: PortalNotification[] =
+  const [portalNotifications, setPortalNotifications] = useState<PortalNotification[]>(
     residentBalance > 0
       ? [{ id: 'n1', type: 'Rent', title: 'Rent Due Soon', message: `Your rent of $${residentBalance} is due on ${dueDateLabel}.`, date: '', read: false }]
-      : [];
-
+      : [],
+  );
+  const notifications = portalNotifications;
   const invoices: Invoice[] = [];
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await api.getNotifications();
+        if (cancelled) return;
+        const rows = (data.results || []).map((n: any) => ({
+          id: String(n.id),
+          type: (n.category === 'maintenance' ? 'Maintenance' : 'System') as PortalNotification['type'],
+          title: n.title,
+          message: n.body || '',
+          date: n.created_at || '',
+          read: Boolean(n.read_at),
+        }));
+        const rentDue =
+          residentBalance > 0
+            ? [{
+                id: 'n-rent-due',
+                type: 'Rent' as const,
+                title: 'Rent Due Soon',
+                message: `Your balance of $${residentBalance} is due on ${dueDateLabel}.`,
+                date: '',
+                read: false,
+              }]
+            : [];
+        setPortalNotifications([...rentDue, ...rows]);
+      } catch {
+        /* keep rent-due fallback */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [residentBalance, dueDateLabel, currentTenant?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1444,6 +1478,27 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             >
                               Pay Now
                             </button>
+                            {currentTenant?.id && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const blob = await api.downloadAccountStatement(String(currentTenant.id), 'pdf');
+                                    const url = URL.createObjectURL(blob);
+                                    const a = document.createElement('a');
+                                    a.href = url;
+                                    a.download = `statement_${currentTenant.id}.pdf`;
+                                    a.click();
+                                    URL.revokeObjectURL(url);
+                                  } catch (e) {
+                                    console.error(e);
+                                  }
+                                }}
+                                className="w-full mt-3 py-2.5 font-semibold rounded-xl border border-white/40 text-white hover:bg-white/10 text-sm"
+                              >
+                                Download account statement
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>

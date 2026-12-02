@@ -6,10 +6,14 @@ from .models import ShortStayBooking
 
 
 def generate_short_stay_access_pin() -> str:
-    """Generate a unique 4-digit PIN for confirmed short-stay bookings."""
+    """Generate a unique 4-digit PIN for active short-stay bookings."""
     for _ in range(50):
         pin = f'{random.randint(0, 9999):04d}'
-        if not ShortStayBooking.objects.filter(access_pin=pin, status='confirmed').exists():
+        if not ShortStayBooking.objects.filter(
+            access_pin=pin,
+            pin_active=True,
+            status__in=('confirmed', 'checked_in'),
+        ).exists():
             return pin
     raise RuntimeError('Could not generate a unique access PIN')
 
@@ -62,6 +66,7 @@ def build_guest_reservation_payload(booking: ShortStayBooking) -> dict:
         'guest_count': booking.num_guests,
         'bedrooms': prop.bedrooms or 2,
         'beds': prop.bedrooms or 2,
+        'status': booking.status,
         'created_at': booking.created_at.isoformat() if booking.created_at else '',
         'updated_at': booking.updated_at.isoformat() if booking.updated_at else '',
     }

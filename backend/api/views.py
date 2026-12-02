@@ -8,6 +8,7 @@ from .lease_service import generate_lease_pdf, save_lease_document, stamp_signed
 from .email_service import *
 from accounts.user_service import *
 from django.utils import timezone
+from datetime import timedelta
 import time
 from django.conf import settings
 import logging
@@ -311,12 +312,18 @@ def dashboard_stats(request):
 
 # Note: OAuth callback and token refresh functions removed - using JWT authentication instead
 def _mark_tenant_property_occupied(tenant):
-    """After Finalize Move-In, flag the applied-for property Occupied so it stops taking applications."""
+    """After Finalize Move-In, flag the applied-for property/unit Occupied."""
     app = tenant.application_data or {}
-    prop = None
+    prop = getattr(tenant, 'property', None)
+    unit = getattr(tenant, 'unit', None)
     prop_id = app.get('propertyId')
-    if prop_id:
+    unit_id = app.get('unitId') or app.get('propertyUnitId')
+    if prop is None and prop_id:
         prop = Property.objects.filter(pk=prop_id).first()
+    if unit is None and unit_id:
+        unit = PropertyUnit.objects.filter(pk=unit_id).first()
+        if unit and prop is None:
+            prop = unit.property
     if prop is None:
         wanted = (app.get('propertyAddress') or '').strip().lower()
         if wanted:
@@ -352,13 +359,50 @@ def _mark_tenant_property_occupied(tenant):
             ]
             if len(named) == 1:
                 prop = named[0]
-    if prop is None:
+    if prop is None and unit is None:
         logger.info('Finalize move-in: no property match for tenant %s', tenant.id)
         return
-    if prop.status != 'occupied':
+
+    updates = []
+    if prop and getattr(tenant, 'property_id', None) != prop.id:
+        tenant.property = prop
+        updates.append('property')
+    if unit and getattr(tenant, 'unit_id', None) != unit.id:
+        tenant.unit = unit
+        updates.append('unit')
+    if updates:
+        tenant.save(update_fields=updates)
+
+    if unit and unit.status != 'occupied':
+        unit.status = 'occupied'
+        unit.save(update_fields=['status'])
+        logger.info('Unit %s marked occupied after move-in of tenant %s', unit.id, tenant.id)
+
+    if prop and prop.status != 'occupied':
         prop.status = 'occupied'
         prop.save(update_fields=['status'])
         logger.info('Property %s marked occupied after move-in of tenant %s', prop.id, tenant.id)
+
+
+def _mark_tenant_property_vacant(tenant):
+    """On move-out completion, vacate linked unit and free the property when no other active tenants."""
+    unit = getattr(tenant, 'unit', None)
+    prop = getattr(tenant, 'property', None) or (unit.property if unit else None)
+    if unit and unit.status != 'vacant':
+        unit.status = 'vacant'
+        unit.save(update_fields=['status'])
+    if prop:
+        still_active = Tenant.objects.filter(
+            property=prop, status='Active'
+        ).exclude(pk=tenant.pk).exists()
+        if not still_active and prop.property_units.filter(status='occupied').exists() is False:
+            if prop.status != 'vacant':
+                prop.status = 'vacant'
+                prop.save(update_fields=['status'])
+        elif not still_active and not prop.property_units.exists():
+            if prop.status != 'vacant':
+                prop.status = 'vacant'
+                prop.save(update_fields=['status'])
 
 
 class TenantViewSet(viewsets.ModelViewSet):
@@ -398,7 +442,7 @@ class TenantViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         email = (serializer.validated_data.get('email') or '').strip()
         if email and Tenant.objects.filter(
-            email__iexact=email, status__in=['Active', 'Eviction Pending']
+            email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending']
         ).exists():
             raise ValidationError({
                 'email': ['This email already belongs to an active tenant. Please use a different email or contact the office.'],
@@ -407,8 +451,28 @@ class TenantViewSet(viewsets.ModelViewSet):
         # Persist a clear label (e.g. "6707 Sherman St — Unit 1") before emails fire
         try:
             from .property_units_service import normalize_tenant_property_unit
+            updates = []
             if normalize_tenant_property_unit(tenant):
-                tenant.save(update_fields=['property_unit'])
+                updates.append('property_unit')
+            app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+            prop_id = app.get('propertyId')
+            unit_id = app.get('unitId') or app.get('propertyUnitId')
+            if prop_id and not tenant.property_id:
+                if Property.objects.filter(pk=prop_id).exists():
+                    tenant.property_id = prop_id
+                    updates.append('property')
+            if unit_id and not tenant.unit_id:
+                u = PropertyUnit.objects.filter(pk=unit_id).first()
+                if u:
+                    tenant.unit_id = u.id
+                    if 'unit' not in updates:
+                        updates.append('unit')
+                    if not tenant.property_id:
+                        tenant.property_id = u.property_id
+                        if 'property' not in updates:
+                            updates.append('property')
+            if updates:
+                tenant.save(update_fields=updates)
         except Exception as e:
             logger.warning(f"Could not normalize property_unit for tenant {tenant.id}: {e}")
 
@@ -443,6 +507,34 @@ class TenantViewSet(viewsets.ModelViewSet):
 
         if old_status != 'Active' and new_status == 'Active':
             _mark_tenant_property_occupied(tenant)
+            try:
+                from .activity import log_activity
+                log_activity(
+                    action='move_in_finalized',
+                    summary=f'Move-in finalized for {tenant.name}',
+                    actor=self.request.user,
+                    tenant=tenant,
+                )
+            except Exception:
+                pass
+
+        if old_status == 'Applicant' and new_status == 'Approved':
+            try:
+                from .activity import log_activity, notify_tenant_user
+                log_activity(
+                    action='application_approved',
+                    summary=f'Application approved for {tenant.name}',
+                    actor=self.request.user,
+                    tenant=tenant,
+                )
+                notify_tenant_user(
+                    tenant,
+                    title='Application approved',
+                    body='Your application was approved. Check your email to set up your account.',
+                    category='application',
+                )
+            except Exception:
+                pass
         
         # If status changed from 'Applicant' to 'Approved', OR from 'Approved'/'Signed' to 'Active' (Move-In)
         # Ensure user account exists and send setup email if they haven't set a password yet
@@ -523,7 +615,7 @@ class TenantViewSet(viewsets.ModelViewSet):
         email = (t.get('email') or '').strip()
         if not name or not email:
             return Response({'error': 'Name and email are required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if Tenant.objects.filter(email__iexact=email, status__in=['Active', 'Eviction Pending']).exists():
+        if Tenant.objects.filter(email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending']).exists():
             return Response(
                 {'error': 'This email already belongs to an active tenant.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -906,6 +998,219 @@ class TenantViewSet(viewsets.ModelViewSet):
             response['Content-Disposition'] = f'attachment; filename="{original_filename}"'
         return response
 
+    @action(detail=True, methods=['patch'], permission_classes=[IsAuthenticated], url_path='review-checklist')
+    def review_checklist(self, request, pk=None):
+        """Update application_data.reviewChecklist (and optional documentReviews)."""
+        from .activity import log_activity
+
+        tenant = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to this tenant.')
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        checklist = dict(app.get('reviewChecklist') or {})
+        incoming = request.data.get('checklist') or request.data.get('reviewChecklist') or {}
+        if isinstance(incoming, dict):
+            checklist.update({k: bool(v) if isinstance(v, bool) else v for k, v in incoming.items()})
+        app['reviewChecklist'] = checklist
+        if isinstance(request.data.get('documentReviews'), dict):
+            app['documentReviews'] = request.data['documentReviews']
+        if request.data.get('requestResubmitMessage'):
+            app['requestResubmitMessage'] = str(request.data.get('requestResubmitMessage'))[:2000]
+            app['docsResubmitRequestedAt'] = timezone.now().isoformat()
+            try:
+                from .email_service import send_application_received_email_to_tenant  # fallback style
+                # Prefer a dedicated note via contact-style email if available
+                from django.core.mail import send_mail
+                if tenant.email:
+                    send_mail(
+                        subject='Neela Capital — additional documents requested',
+                        message=(
+                            f'Hello {tenant.name},\n\n'
+                            f'Please upload or resubmit documents for your application.\n\n'
+                            f'{app["requestResubmitMessage"]}\n\n'
+                            f'Thank you,\nNeela Capital'
+                        ),
+                        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+                        recipient_list=[tenant.email],
+                        fail_silently=True,
+                    )
+            except Exception as e:
+                logger.warning('Could not email resubmit request: %s', e)
+        tenant.application_data = app
+        tenant.save(update_fields=['application_data'])
+        log_activity(
+            action='application_checklist_updated',
+            summary=f'Review checklist updated for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            metadata={'checklist': checklist},
+        )
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
+
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='account-statement')
+    def account_statement(self, request, pk=None):
+        """Resident or staff: PDF/CSV statement of payments and running balance."""
+        tenant = self.get_object()
+        own = get_user_tenant(request.user)
+        if not is_staff_portal_user(request.user) and (not own or own.id != tenant.id):
+            raise PermissionDenied('You can only download your own statement.')
+
+        fmt = (request.query_params.get('format') or 'pdf').lower()
+        start_s = request.query_params.get('start')
+        end_s = request.query_params.get('end')
+        payments = list(tenant.payments.order_by('date', 'id'))
+        if start_s:
+            payments = [p for p in payments if str(p.date) >= start_s]
+        if end_s:
+            payments = [p for p in payments if str(p.date) <= end_s]
+
+        rows = []
+        running = Decimal('0')
+        for p in payments:
+            amt = p.amount or Decimal('0')
+            if p.status == 'Paid':
+                running -= amt
+            elif p.status == 'Pending' and not p.proof_of_payment_files:
+                running += amt
+            rows.append({
+                'date': str(p.date),
+                'type': p.type,
+                'method': p.method or '',
+                'status': p.status,
+                'amount': float(amt),
+                'reference': p.reference or '',
+            })
+
+        if fmt == 'csv':
+            import csv
+            from io import StringIO
+            buf = StringIO()
+            w = csv.writer(buf)
+            w.writerow(['Date', 'Type', 'Method', 'Status', 'Amount', 'Reference'])
+            for r in rows:
+                w.writerow([r['date'], r['type'], r['method'], r['status'], r['amount'], r['reference']])
+            w.writerow([])
+            w.writerow(['Current balance', '', '', '', float(tenant.calculate_balance()), ''])
+            resp = HttpResponse(buf.getvalue(), content_type='text/csv')
+            resp['Content-Disposition'] = f'attachment; filename="statement_{tenant.id}.csv"'
+            return resp
+
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.6 * inch, bottomMargin=0.6 * inch)
+        styles = getSampleStyleSheet()
+        story = [
+            Paragraph(f'Account Statement — {tenant.name}', styles['Title']),
+            Paragraph(f'Unit: {tenant.property_unit}', styles['Normal']),
+            Spacer(1, 0.2 * inch),
+        ]
+        for r in rows:
+            story.append(
+                Paragraph(
+                    f"{r['date']} · {r['type']} · {r['status']} · ${r['amount']:.2f} · {r['method']}",
+                    styles['Normal'],
+                )
+            )
+        story.append(Spacer(1, 0.2 * inch))
+        story.append(
+            Paragraph(f"<b>Current balance: ${float(tenant.calculate_balance()):,.2f}</b>", styles['Normal'])
+        )
+        doc.build(story)
+        pdf = buffer.getvalue()
+        resp = HttpResponse(pdf, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="statement_{tenant.id}.pdf"'
+        return resp
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='start-move-out')
+    def start_move_out(self, request, pk=None):
+        from .activity import log_activity, notify_tenant_user
+
+        tenant = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to this tenant.')
+        if tenant.status not in ('Active', 'Approved'):
+            return Response({'error': 'Move-out can only start for Active/Approved tenants.'}, status=status.HTTP_400_BAD_REQUEST)
+        move_out_date = (request.data.get('move_out_date') or '').strip()
+        reason = (request.data.get('reason') or '').strip()
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        app['moveOut'] = {
+            'status': 'in_progress',
+            'moveOutDate': move_out_date,
+            'reason': reason,
+            'startedAt': timezone.now().isoformat(),
+            'inspectionNotes': (request.data.get('inspection_notes') or ''),
+            'depositNotes': (request.data.get('deposit_notes') or ''),
+        }
+        tenant.application_data = app
+        # Voluntary move-out is not a legal eviction.
+        tenant.status = 'Moving Out'
+        tenant.save(update_fields=['application_data', 'status'])
+        log_activity(
+            action='move_out_started',
+            summary=f'Move-out started for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            metadata=app['moveOut'],
+        )
+        notify_tenant_user(
+            tenant,
+            title='Move-out started',
+            body=f'Your move-out is in progress. Target date: {move_out_date or "TBD"}.',
+            category='move_out',
+        )
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='complete-move-out')
+    def complete_move_out(self, request, pk=None):
+        from .activity import log_activity, notify_tenant_user
+
+        tenant = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to this tenant.')
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        move = dict(app.get('moveOut') or {})
+        move['status'] = 'completed'
+        move['completedAt'] = timezone.now().isoformat()
+        if request.data.get('inspection_notes'):
+            move['inspectionNotes'] = request.data.get('inspection_notes')
+        if request.data.get('deposit_notes'):
+            move['depositNotes'] = request.data.get('deposit_notes')
+        app['moveOut'] = move
+        tenant.application_data = app
+        tenant.status = 'Past'
+        tenant.save(update_fields=['application_data', 'status'])
+        _mark_tenant_property_vacant(tenant)
+        # Ensure a deposit ledger row exists for reconciliation.
+        try:
+            from .models import DepositRecord
+            if tenant.deposit and float(tenant.deposit) > 0:
+                DepositRecord.objects.get_or_create(
+                    tenant=tenant,
+                    defaults={
+                        'property': tenant.property,
+                        'unit': tenant.unit,
+                        'amount_received': tenant.deposit,
+                        'amount_held': tenant.deposit,
+                        'status': DepositRecord.STATUS_HELD,
+                        'deduction_notes': move.get('depositNotes') or 'Auto-created on move-out completion',
+                    },
+                )
+        except Exception:
+            pass
+        log_activity(
+            action='move_out_completed',
+            summary=f'Move-out completed for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            metadata=move,
+        )
+        notify_tenant_user(
+            tenant,
+            title='Move-out completed',
+            body='Your tenancy has been marked as past. Contact the office with deposit questions.',
+            category='move_out',
+        )
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
+
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='send-rent-notice')
     def send_rent_notice(self, request, pk=None):
         """Send rent reminder or late notice email (with PDF) to a tenant."""
@@ -1109,6 +1414,23 @@ class PaymentViewSet(viewsets.ModelViewSet):
         # If status changed to 'Paid', send receipt email
         if old_status != 'Paid' and new_status == 'Paid':
             try:
+                from .activity import log_activity, notify_tenant_user
+                log_activity(
+                    action='payment_confirmed',
+                    summary=f'Payment #{payment.id} confirmed for {payment.tenant.name}',
+                    actor=self.request.user,
+                    tenant=payment.tenant,
+                    metadata={'payment_id': payment.id, 'amount': str(payment.amount)},
+                )
+                notify_tenant_user(
+                    payment.tenant,
+                    title='Payment confirmed',
+                    body=f'Your payment of ${payment.amount} was confirmed.',
+                    category='payment',
+                )
+            except Exception:
+                pass
+            try:
                 run_async(send_payment_receipt_to_tenant, payment.id)
                 logger.info(f"Payment receipt task submitted to Celery: background-thread")
             except Exception as e:
@@ -1119,6 +1441,59 @@ class PaymentViewSet(viewsets.ModelViewSet):
         if not is_staff_portal_user(self.request.user):
             raise PermissionDenied('Only admin or property manager can delete payments.')
         instance.delete()
+
+    @action(detail=True, methods=['post'], url_path='reject-proof', permission_classes=[IsAuthenticated])
+    def reject_proof(self, request, pk=None):
+        """Reject pending proof-of-payment; clears proof and notifies tenant."""
+        from .activity import log_activity, notify_tenant_user
+
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can reject payment proof.')
+        payment = self.get_object()
+        if payment.status != 'Pending' or not payment.proof_of_payment_files:
+            return Response(
+                {'error': 'Only Pending payments with proof can be rejected.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        reason = (request.data.get('reason') or '').strip() or 'Proof could not be verified.'
+        payment.proof_of_payment_files = []
+        payment.reference = ((payment.reference or '') + f' | Rejected: {reason}').strip(' |')
+        # Keep as Pending invoice/charge without proof, or Failed for clarity
+        payment.status = 'Failed'
+        payment.save(update_fields=['proof_of_payment_files', 'reference', 'status'])
+        payment.tenant.update_balance()
+        log_activity(
+            action='payment_proof_rejected',
+            summary=f'Payment proof rejected for {payment.tenant.name}',
+            actor=request.user,
+            tenant=payment.tenant,
+            metadata={'payment_id': payment.id, 'reason': reason},
+        )
+        notify_tenant_user(
+            payment.tenant,
+            title='Payment proof rejected',
+            body=reason,
+            category='payment',
+        )
+        try:
+            from django.core.mail import send_mail
+            if payment.tenant.email:
+                send_mail(
+                    subject='Neela Capital — payment proof needs attention',
+                    message=(
+                        f'Hello {payment.tenant.name},\n\n'
+                        f'We could not confirm your recent payment proof.\n'
+                        f'Reason: {reason}\n\n'
+                        f'Please upload a clearer proof or contact the office.\n\n'
+                        f'Thank you,\nNeela Capital'
+                    ),
+                    from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+                    recipient_list=[payment.tenant.email],
+                    fail_silently=True,
+                )
+        except Exception as e:
+            logger.warning('reject-proof email failed: %s', e)
+        return Response(PaymentSerializer(payment, context={'request': request}).data)
 
     @action(detail=True, methods=['post'], url_path='send-receipt')
     def send_receipt(self, request, pk=None):
@@ -1173,6 +1548,14 @@ class PaymentViewSet(viewsets.ModelViewSet):
             ),
             'reminder_email_sent': reminder_email_sent,
         }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='aging')
+    def aging(self, request):
+        """Rent receivables aging buckets for admin and property managers."""
+        from .phase4_views import build_rent_aging
+        if not (is_admin_user(request.user) or is_property_manager(request.user)):
+            raise PermissionDenied('Staff only.')
+        return Response(build_rent_aging(request.user))
 
     @action(detail=False, methods=['get'], url_path='income-statement')
     def income_statement(self, request):
@@ -1275,7 +1658,10 @@ class OperatingExpenseViewSet(viewsets.ModelViewSet):
             else:
                 serializer.validated_data['unit'] = None
         try:
-            serializer.save(created_by=user)
+            approval = OperatingExpense.APPROVAL_APPROVED
+            if is_property_manager(user) and not is_admin_user(user):
+                approval = OperatingExpense.APPROVAL_PENDING
+            serializer.save(created_by=user, approval_status=approval)
         except IntegrityError:
             raise ValidationError({
                 'unit': 'That unit is no longer valid. Go back and pick the unit again.',
@@ -1297,6 +1683,34 @@ class OperatingExpenseViewSet(viewsets.ModelViewSet):
         if is_property_manager(self.request.user):
             raise PermissionDenied('Property managers cannot delete expense records.')
         instance.delete()
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    def approve_expense(self, request, pk=None):
+        if not is_admin_user(request.user):
+            raise PermissionDenied('Only admin can approve expenses.')
+        exp = self.get_object()
+        decision = (request.data.get('decision') or 'approved').lower()
+        notes = (request.data.get('notes') or '')[:500]
+        if decision == 'rejected':
+            exp.approval_status = OperatingExpense.APPROVAL_REJECTED
+        else:
+            exp.approval_status = OperatingExpense.APPROVAL_APPROVED
+        exp.approved_by = request.user
+        exp.approved_at = timezone.now()
+        exp.approval_notes = notes
+        exp.save(update_fields=['approval_status', 'approved_by', 'approved_at', 'approval_notes'])
+        try:
+            from .activity import log_activity
+            log_activity(
+                action='expense_approval',
+                summary=f'Expense #{exp.id} {exp.approval_status}',
+                actor=request.user,
+                property_obj=exp.property,
+                metadata={'expense_id': exp.id, 'status': exp.approval_status},
+            )
+        except Exception:
+            pass
+        return Response(OperatingExpenseSerializer(exp, context={'request': request}).data)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -2430,6 +2844,262 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         data['status'] = STATUS_SIGNED
         return Response(data, status=status.HTTP_200_OK)
 
+    @action(detail=False, methods=['post'], url_path='upload_for_signing', permission_classes=[IsAuthenticated])
+    def upload_for_signing(self, request):
+        """
+        Upload an existing unsigned lease PDF for a tenant, create a draft
+        DocumentTemplateVersion under the Ad-hoc Uploads template, and a Draft
+        LegalDocument ready for field placement + send_lease_inhouse.
+        """
+        import hashlib
+        import fitz
+        from .activity import ensure_adhoc_lease_template, log_activity, sync_tenant_lease_status
+        from .models import DocumentTemplateVersion
+
+        tenant_id = request.data.get('tenant_id') or request.data.get('tenant')
+        upload = request.FILES.get('pdf') or request.FILES.get('file')
+        if not tenant_id:
+            return Response({'error': 'tenant_id is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not upload:
+            return Response({'error': 'PDF file required (field name: pdf)'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            tenant = Tenant.objects.get(pk=tenant_id)
+        except Tenant.DoesNotExist:
+            return Response({'error': 'Tenant not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to upload a lease for this tenant.')
+
+        pdf_bytes = upload.read()
+        if not pdf_bytes:
+            return Response({'error': 'Empty PDF'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+            page_count = doc.page_count
+            doc.close()
+        except Exception as e:
+            return Response({'error': f'Invalid PDF: {e}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        kind = (request.data.get('kind') or LegalDocument.KIND_ORIGINAL).strip().lower()
+        if kind not in (
+            LegalDocument.KIND_ORIGINAL,
+            LegalDocument.KIND_RENEWAL,
+            LegalDocument.KIND_AMENDMENT,
+        ):
+            kind = LegalDocument.KIND_ORIGINAL
+        parent_id = request.data.get('parent_document_id') or request.data.get('parent_document')
+        parent = None
+        if parent_id:
+            parent = LegalDocument.objects.filter(pk=parent_id, tenant=tenant).first()
+
+        # Void prior active drafts / in-flight leases for this tenant (same as regenerate)
+        prior = LegalDocument.objects.filter(
+            tenant=tenant,
+            type__iexact='Lease Agreement',
+        ).exclude(status__in=['Signed', STATUS_VOIDED])
+        for old in prior:
+            old.status = STATUS_VOIDED
+            old.save(update_fields=['status'])
+
+        tpl = ensure_adhoc_lease_template()
+        last = tpl.versions.order_by('-version_number').first()
+        next_num = (last.version_number + 1) if last else 1
+        file_hash = hashlib.sha256(pdf_bytes).hexdigest()
+        version = DocumentTemplateVersion(
+            lease_template=tpl,
+            version_number=next_num,
+            status=DocumentTemplateVersion.STATUS_DRAFT,
+            file_hash=file_hash,
+            page_count=page_count,
+        )
+        safe_name = re.sub(r'[^\w.\-]+', '_', upload.name or f'adhoc_{tenant.id}.pdf')
+        if not safe_name.lower().endswith('.pdf'):
+            safe_name += '.pdf'
+        version.pdf_file.save(safe_name, ContentFile(pdf_bytes), save=False)
+        version.save()
+
+        # Also store a copy on the legal document for signing/download
+        legal = LegalDocument(
+            tenant=tenant,
+            type='Lease Agreement',
+            generated_content=(
+                f'Uploaded unsigned lease PDF for portal e-sign '
+                f'({safe_name}, {page_count} page(s)). '
+                f'Place signature fields, then send for signing.'
+            ),
+            status='Draft',
+            delivery_method=None,
+            kind=kind,
+            parent_document=parent,
+            template_version=version,
+        )
+        legal.pdf_file.save(safe_name, ContentFile(pdf_bytes), save=False)
+        legal.save()
+
+        sync_tenant_lease_status(tenant, 'Draft')
+        log_activity(
+            action='lease_uploaded_for_signing',
+            summary=f'Uploaded unsigned lease PDF for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            legal_document=legal,
+            metadata={'version_id': version.id, 'template_id': tpl.id, 'kind': kind},
+        )
+
+        serializer = self.get_serializer(legal)
+        data = dict(serializer.data)
+        data['template_id'] = tpl.id
+        data['template_version_id'] = version.id
+        data['page_count'] = page_count
+        data['message'] = (
+            'PDF uploaded. Place signature fields on the document, save, then Send Lease.'
+        )
+        return Response(data, status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['get'], url_path='expiring', permission_classes=[IsAuthenticated])
+    def expiring(self, request):
+        """Tenants whose lease_end falls within the next N days (default 90)."""
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Staff access required.')
+        try:
+            days = int(request.query_params.get('days') or 90)
+        except (TypeError, ValueError):
+            days = 90
+        days = max(1, min(days, 365))
+        today = timezone.now().date()
+        end = today + timedelta(days=days)
+        qs = get_tenant_queryset_for_user(
+            Tenant.objects.filter(
+                status__in=['Active', 'Approved'],
+                lease_end__isnull=False,
+                lease_end__gte=today,
+                lease_end__lte=end,
+            ).order_by('lease_end'),
+            request.user,
+        )
+        ser = TenantListSerializer(qs, many=True, context={'request': request})
+        return Response({'days': days, 'count': qs.count(), 'results': ser.data})
+
+    @action(detail=True, methods=['post'], url_path='create_renewal', permission_classes=[IsAuthenticated])
+    def create_renewal(self, request, pk=None):
+        """Clone lease options with new dates and generate a renewal lease PDF."""
+        from .activity import log_activity, sync_tenant_lease_status
+        from datetime import datetime as dt
+
+        legal_doc = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, legal_doc.tenant):
+            raise PermissionDenied('You do not have access to renew this lease.')
+        tenant = legal_doc.tenant
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        opts = dict(app.get('leaseOptions') or {})
+        start_s = (request.data.get('lease_start') or '').strip()
+        end_s = (request.data.get('lease_end') or '').strip()
+        rent = request.data.get('rent_amount')
+        try:
+            new_start = dt.strptime(start_s, '%Y-%m-%d').date() if start_s else (tenant.lease_end or timezone.now().date())
+        except ValueError:
+            return Response({'error': 'lease_start must be YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            if end_s:
+                new_end = dt.strptime(end_s, '%Y-%m-%d').date()
+            else:
+                new_end = new_start.replace(year=new_start.year + 1)
+        except ValueError:
+            return Response({'error': 'lease_end must be YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+
+        opts['leaseStart'] = new_start.isoformat()
+        opts['leaseEnd'] = new_end.isoformat()
+        if rent not in (None, ''):
+            opts['tenantRentOverride'] = str(rent)
+        app['leaseOptions'] = opts
+        tenant.application_data = app
+        tenant.lease_start = new_start
+        tenant.lease_end = new_end
+        if rent not in (None, ''):
+            try:
+                tenant.rent_amount = Decimal(str(rent).replace('$', '').replace(',', ''))
+            except Exception:
+                pass
+        tenant.save()
+
+        # Void in-flight non-signed docs then generate
+        LegalDocument.objects.filter(
+            tenant=tenant, type__iexact='Lease Agreement'
+        ).exclude(status__in=['Signed', STATUS_VOIDED]).exclude(pk=legal_doc.pk).update(status=STATUS_VOIDED)
+
+        pdf_buffer, filled_content = generate_lease_pdf(tenant)
+        renewal = LegalDocument(
+            tenant=tenant,
+            type='Lease Agreement',
+            generated_content=filled_content,
+            status='Draft',
+            kind=LegalDocument.KIND_RENEWAL,
+            parent_document=legal_doc if legal_doc.status == 'Signed' else legal_doc.parent_document or legal_doc,
+        )
+        fname = f"Renewal_Lease_{tenant.name.replace(' ', '_')}_{new_start.isoformat()}.pdf"
+        renewal.pdf_file.save(fname, ContentFile(pdf_buffer.getvalue()), save=False)
+        renewal.save()
+        sync_tenant_lease_status(tenant, 'Draft')
+        log_activity(
+            action='lease_renewal_created',
+            summary=f'Renewal draft created for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            legal_document=renewal,
+            metadata={'parent_id': legal_doc.id},
+        )
+        return Response(self.get_serializer(renewal).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='create_amendment', permission_classes=[IsAuthenticated])
+    def create_amendment(self, request, pk=None):
+        """Generate an amendment lease draft linked to the parent executed lease."""
+        from .activity import log_activity, sync_tenant_lease_status
+
+        legal_doc = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, legal_doc.tenant):
+            raise PermissionDenied('You do not have access to amend this lease.')
+        tenant = legal_doc.tenant
+        note = (request.data.get('note') or request.data.get('amendment_note') or '').strip()
+        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+        opts = dict(app.get('leaseOptions') or {})
+        if note:
+            prev = (opts.get('specialTermsNote') or '').strip()
+            opts['specialTermsNote'] = (prev + '\n\n' if prev else '') + f'AMENDMENT: {note}'
+            app['leaseOptions'] = opts
+            tenant.application_data = app
+            tenant.save(update_fields=['application_data'])
+
+        LegalDocument.objects.filter(
+            tenant=tenant, type__iexact='Lease Agreement'
+        ).exclude(status__in=['Signed', STATUS_VOIDED]).exclude(pk=legal_doc.pk).update(status=STATUS_VOIDED)
+
+        pdf_buffer, filled_content = generate_lease_pdf(tenant)
+        if note:
+            filled_content = f'LEASE AMENDMENT\n{note}\n\n' + (filled_content or '')
+        amendment = LegalDocument(
+            tenant=tenant,
+            type='Lease Agreement',
+            generated_content=filled_content,
+            status='Draft',
+            kind=LegalDocument.KIND_AMENDMENT,
+            parent_document=legal_doc if legal_doc.status == 'Signed' else legal_doc.parent_document or legal_doc,
+        )
+        fname = f"Amendment_Lease_{tenant.name.replace(' ', '_')}_{timezone.now().date().isoformat()}.pdf"
+        amendment.pdf_file.save(fname, ContentFile(pdf_buffer.getvalue()), save=False)
+        amendment.save()
+        sync_tenant_lease_status(tenant, 'Draft')
+        log_activity(
+            action='lease_amendment_created',
+            summary=f'Amendment draft created for {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            legal_document=amendment,
+            metadata={'parent_id': legal_doc.id, 'note': note},
+        )
+        return Response(self.get_serializer(amendment).data, status=status.HTTP_201_CREATED)
+
     @action(detail=False, methods=['post'])
     def generate_lease(self, request):
         """Generate lease PDF for a tenant (admin or assigned property manager)."""
@@ -2696,9 +3366,26 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from datetime import timedelta
-        from .models import LeaseSigningToken
+        from .models import DocumentTemplateVersion, LeaseSigningToken
         from .lease_signing import create_signing_token
+        from .activity import log_activity
+
+        # Freeze ad-hoc / draft template version so field positions stay stable while signing
+        tv = legal_doc.template_version
+        if tv and tv.status == DocumentTemplateVersion.STATUS_DRAFT:
+            if not tv.fields.exists():
+                return Response(
+                    {
+                        'error': (
+                            'Place at least one signature field on the uploaded PDF '
+                            'before sending it for signing.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            tv.status = DocumentTemplateVersion.STATUS_PUBLISHED
+            tv.published_at = timezone.now()
+            tv.save(update_fields=['status', 'published_at'])
 
         # Create a fresh tenant token (invalidate previous tenant token for this doc)
         signing_token = create_signing_token(legal_doc, LeaseSigningToken.ROLE_TENANT)
@@ -2734,6 +3421,14 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         legal_doc.tenant.lease_status = 'Sent'
         legal_doc.tenant.save(update_fields=['lease_status'])
+
+        log_activity(
+            action='lease_sent',
+            summary=f'Lease sent to {legal_doc.tenant.name} ({tenant_email})',
+            actor=request.user,
+            tenant=legal_doc.tenant,
+            legal_document=legal_doc,
+        )
 
         # Remind admin they will counter-sign by email after the tenant signs.
         try:
@@ -3189,12 +3884,17 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
     parser_classes = [parsers.JSONParser, parsers.MultiPartParser, parsers.FormParser]
 
     def get_permissions(self):
-        if self.action in ('create', 'check_availability', 'quote', 'booked_dates', 'validate_pin', 'guest_session'):
+        if self.action in (
+            'create', 'check_availability', 'quote', 'booked_dates',
+            'validate_pin', 'guest_session', 'pricing_recommendation', 'submit_feedback',
+        ):
             return [AllowAny()]
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        qs = ShortStayBooking.objects.select_related('property').all()
+        qs = ShortStayBooking.objects.select_related('property', 'guest').prefetch_related(
+            'messages', 'cleaning_task', 'feedback',
+        ).all()
         user = self.request.user
         if not user or not user.is_authenticated:
             return qs.none()
@@ -3272,14 +3972,20 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Enter a valid 4-digit code.'}, status=status.HTTP_400_BAD_REQUEST)
 
         from .guest_portal import build_guest_property_payload, build_guest_reservation_payload
+        from .short_stay_ops import pin_is_valid_for_access
 
         booking = ShortStayBooking.objects.filter(
             access_pin=pin,
-            status='confirmed',
+            pin_active=True,
+            status__in=('confirmed', 'checked_in'),
         ).select_related('property').first()
 
         if not booking:
             return Response({'error': 'Invalid or expired code.'}, status=status.HTTP_404_NOT_FOUND)
+
+        ok, reason = pin_is_valid_for_access(booking)
+        if not ok:
+            return Response({'error': reason or 'Invalid or expired code.'}, status=status.HTTP_404_NOT_FOUND)
 
         return Response({
             'source': 'django',
@@ -3297,6 +4003,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             return Response({'error': 'A valid 4-digit code is required'}, status=status.HTTP_400_BAD_REQUEST)
 
         from .guest_portal import build_guest_property_payload, build_guest_reservation_payload
+        from .short_stay_ops import pin_is_valid_for_access
 
         try:
             booking_id = int(reservation_id.replace('ss-', ''))
@@ -3305,12 +4012,16 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
 
         booking = ShortStayBooking.objects.filter(
             id=booking_id,
-            status='confirmed',
             access_pin=pin,
+            status__in=('confirmed', 'checked_in'),
         ).select_related('property').first()
 
         if not booking:
             return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        ok, reason = pin_is_valid_for_access(booking)
+        if not ok:
+            return Response({'error': reason or 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
 
         return Response({
             'source': 'django',
@@ -3403,10 +4114,10 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             return Response({'error': 'property_id is required'}, status=status.HTTP_400_BAD_REQUEST)
         bookings = ShortStayBooking.objects.filter(
             property_id=property_id,
-            status__in=['pending_payment', 'proof_submitted', 'confirmed'],
-        ).values('id', 'check_in', 'check_out', 'status')
+            status__in=['pending_payment', 'proof_submitted', 'confirmed', 'checked_in'],
+        ).values('id', 'check_in', 'check_out', 'status', 'guest_name')
         blocks = ShortStayBlockedDate.objects.filter(property_id=property_id).values(
-            'id', 'start_date', 'end_date', 'reason'
+            'id', 'start_date', 'end_date', 'reason', 'block_type'
         )
         return Response({
             'bookings': [
@@ -3415,6 +4126,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
                     'check_in': b['check_in'].isoformat(),
                     'check_out': b['check_out'].isoformat(),
                     'status': b['status'],
+                    'guest_name': b['guest_name'] or '',
                 }
                 for b in bookings
             ],
@@ -3424,6 +4136,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
                     'start_date': b['start_date'].isoformat(),
                     'end_date': b['end_date'].isoformat(),
                     'reason': b['reason'] or '',
+                    'block_type': b.get('block_type') or 'blocked',
                 }
                 for b in blocks
             ],
@@ -3496,6 +4209,149 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             'check_out_time': property_obj.get_short_stay_check_out_time(),
         })
 
+    @action(detail=False, methods=['get'], url_path='pricing-recommendation')
+    def pricing_recommendation(self, request):
+        property_id = request.query_params.get('property_id')
+        check_in = request.query_params.get('check_in')
+        check_out = request.query_params.get('check_out')
+        if not all([property_id, check_in, check_out]):
+            return Response(
+                {'error': 'property_id, check_in, and check_out are required'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            property_obj = Property.objects.get(id=property_id)
+        except Property.DoesNotExist:
+            return Response({'error': 'Property not found'}, status=status.HTTP_404_NOT_FOUND)
+        from datetime import datetime as dt
+        from .short_stay_ops import pricing_recommendation as recommend
+        try:
+            ci = dt.strptime(check_in, '%Y-%m-%d').date()
+            co = dt.strptime(check_out, '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'error': 'Invalid date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
+        if co <= ci:
+            return Response({'error': 'Check-out must be after check-in.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            num_guests = max(1, int(request.query_params.get('num_guests', 1)))
+        except (TypeError, ValueError):
+            num_guests = 1
+        return Response(recommend(property_obj, ci, co, num_guests))
+
+    @action(detail=True, methods=['post'], url_path='check-in')
+    def check_in_guest(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can check guests in.')
+        booking = self.get_object()
+        if booking.status not in ('confirmed',):
+            return Response({'error': 'Only confirmed bookings can be checked in.'}, status=status.HTTP_400_BAD_REQUEST)
+        from .short_stay_ops import mark_checked_in
+        mark_checked_in(booking, actor=request.user)
+        return Response(self.get_serializer(booking).data)
+
+    @action(detail=True, methods=['post'], url_path='check-out')
+    def check_out_guest(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can check guests out.')
+        booking = self.get_object()
+        if booking.status not in ('confirmed', 'checked_in'):
+            return Response({'error': 'Booking is not in a check-outable state.'}, status=status.HTTP_400_BAD_REQUEST)
+        from .short_stay_ops import mark_checked_out
+        mark_checked_out(booking, actor=request.user)
+        return Response(self.get_serializer(booking).data)
+
+    @action(detail=True, methods=['post'], url_path='revoke-pin')
+    def revoke_pin(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can revoke access codes.')
+        booking = self.get_object()
+        from .short_stay_ops import revoke_pin
+        revoke_pin(booking, actor=request.user)
+        return Response(self.get_serializer(booking).data)
+
+    @action(detail=True, methods=['post'], url_path='replace-pin')
+    def replace_pin(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can replace access codes.')
+        booking = self.get_object()
+        if booking.status not in ('confirmed', 'checked_in'):
+            return Response({'error': 'PIN can only be replaced for active stays.'}, status=status.HTTP_400_BAD_REQUEST)
+        from .short_stay_ops import replace_pin
+        replace_pin(booking, actor=request.user)
+        return Response(self.get_serializer(booking).data)
+
+    @action(detail=False, methods=['post'], url_path='expire-stale-pins')
+    def expire_stale_pins(self, request):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can expire access codes.')
+        from .short_stay_ops import expire_stale_pins
+        count = expire_stale_pins(actor=request.user)
+        return Response({'expired': count})
+
+    @action(detail=True, methods=['get', 'post'], url_path='messages')
+    def messages(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can manage guest messages.')
+        booking = self.get_object()
+        if request.method == 'GET':
+            qs = booking.messages.select_related('created_by').all()
+            return Response(ShortStayGuestMessageSerializer(qs, many=True).data)
+        body = (request.data.get('body') or '').strip()
+        if not body:
+            return Response({'error': 'body is required'}, status=status.HTTP_400_BAD_REQUEST)
+        msg = ShortStayGuestMessage.objects.create(
+            booking=booking,
+            guest=booking.guest,
+            direction=request.data.get('direction') or 'staff',
+            subject=(request.data.get('subject') or '')[:255],
+            body=body,
+            created_by=request.user,
+        )
+        from .activity import log_activity
+        log_activity(
+            action='short_stay_message',
+            summary=f'Message logged for {booking.guest_name}',
+            actor=request.user,
+            property_obj=booking.property,
+            metadata={'booking_id': booking.id, 'message_id': msg.id},
+        )
+        return Response(ShortStayGuestMessageSerializer(msg).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='request-feedback')
+    def request_feedback(self, request, pk=None):
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only staff can request feedback.')
+        booking = self.get_object()
+        if booking.status not in ('checked_out', 'confirmed', 'checked_in'):
+            return Response({'error': 'Feedback can be requested after a stay.'}, status=status.HTTP_400_BAD_REQUEST)
+        booking.feedback_requested_at = timezone.now()
+        booking.save(update_fields=['feedback_requested_at', 'updated_at'])
+        from .activity import log_activity
+        log_activity(
+            action='short_stay_feedback_requested',
+            summary=f'Feedback requested from {booking.guest_name}',
+            actor=request.user,
+            property_obj=booking.property,
+            metadata={'booking_id': booking.id},
+        )
+        return Response({'ok': True, 'feedback_requested_at': booking.feedback_requested_at})
+
+    @action(detail=True, methods=['post'], url_path='submit-feedback')
+    def submit_feedback(self, request, pk=None):
+        booking = ShortStayBooking.objects.filter(pk=pk).select_related('property', 'guest').first()
+        if not booking:
+            return Response({'error': 'Booking not found'}, status=status.HTTP_404_NOT_FOUND)
+        if hasattr(booking, 'feedback') and booking.feedback:
+            return Response({'error': 'Feedback already submitted'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = ShortStayGuestFeedbackSerializer(data={
+            **request.data,
+            'booking': booking.id,
+            'guest': booking.guest_id,
+        })
+        serializer.is_valid(raise_exception=True)
+        feedback = serializer.save(booking=booking, guest=booking.guest)
+        return Response(ShortStayGuestFeedbackSerializer(feedback).data, status=status.HTTP_201_CREATED)
+
 
 class ShortStayBlockedDateViewSet(viewsets.ModelViewSet):
     queryset = ShortStayBlockedDate.objects.select_related('property').all()
@@ -3510,6 +4366,97 @@ class ShortStayBlockedDateViewSet(viewsets.ModelViewSet):
         property_id = self.request.query_params.get('property_id')
         if property_id:
             qs = qs.filter(property_id=property_id)
+        return qs
+
+
+class ShortStayGuestViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = ShortStayGuest.objects.all()
+    serializer_class = ShortStayGuestSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if not is_staff_portal_user(self.request.user):
+            return ShortStayGuest.objects.none()
+        qs = ShortStayGuest.objects.all()
+        q = (self.request.query_params.get('q') or '').strip()
+        if q:
+            qs = qs.filter(Q(email__icontains=q) | Q(full_name__icontains=q) | Q(phone__icontains=q))
+        return qs
+
+    @action(detail=True, methods=['get'], url_path='bookings')
+    def guest_bookings(self, request, pk=None):
+        guest = self.get_object()
+        bookings = ShortStayBooking.objects.filter(guest=guest).select_related('property')
+        if is_property_manager(request.user):
+            bookings = bookings.filter(
+                property__in=filter_properties_for_user(Property.objects.all(), request.user)
+            )
+        return Response(ShortStayBookingSerializer(bookings, many=True).data)
+
+
+class ShortStayCleaningTaskViewSet(viewsets.ModelViewSet):
+    queryset = ShortStayCleaningTask.objects.select_related('property', 'booking').all()
+    serializer_class = ShortStayCleaningTaskSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'patch', 'put', 'head', 'options']
+
+    def get_queryset(self):
+        if not is_staff_portal_user(self.request.user):
+            return ShortStayCleaningTask.objects.none()
+        qs = super().get_queryset()
+        qs = qs.filter(property__in=filter_properties_for_user(Property.objects.all(), self.request.user))
+        status_filter = self.request.query_params.get('status')
+        if status_filter:
+            qs = qs.filter(status=status_filter)
+        property_id = self.request.query_params.get('property_id')
+        if property_id:
+            qs = qs.filter(property_id=property_id)
+        return qs
+
+    def perform_update(self, serializer):
+        task = serializer.save()
+        status_val = task.status
+        update_fields = []
+        if status_val == 'completed' and not task.completed_at:
+            task.completed_at = timezone.now()
+            update_fields.append('completed_at')
+        if status_val == 'verified':
+            if not task.completed_at:
+                task.completed_at = timezone.now()
+                update_fields.append('completed_at')
+            task.verified_at = timezone.now()
+            update_fields.append('verified_at')
+            # Lift cleaning block once verified ready
+            ShortStayBlockedDate.objects.filter(
+                property=task.property,
+                block_type='cleaning',
+                start_date=task.checkout_date,
+            ).delete()
+        if update_fields:
+            task.save(update_fields=update_fields + ['updated_at'])
+        from .activity import log_activity
+        log_activity(
+            action='short_stay_cleaning_updated',
+            summary=f'Cleaning task #{task.id} → {task.status}',
+            actor=self.request.user,
+            property_obj=task.property,
+            metadata={'task_id': task.id, 'booking_id': task.booking_id, 'status': task.status},
+        )
+
+
+class ShortStayGuestFeedbackViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = ShortStayGuestFeedback.objects.select_related('booking', 'booking__property', 'guest').all()
+    serializer_class = ShortStayGuestFeedbackSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        if not is_staff_portal_user(self.request.user):
+            return ShortStayGuestFeedback.objects.none()
+        qs = super().get_queryset()
+        if is_property_manager(self.request.user):
+            qs = qs.filter(
+                booking__property__in=filter_properties_for_user(Property.objects.all(), self.request.user)
+            )
         return qs
 
 
@@ -3989,3 +4936,75 @@ def sign_lease_by_token(request):
         'pdf_url': pdf_url,
         'signed_at': legal_doc.signed_at.isoformat() if legal_doc.signed_at else None,
     }, status=status.HTTP_200_OK)
+
+class ActivityLogViewSet(viewsets.ReadOnlyModelViewSet):
+    """Staff activity feed for Phase 1 audit trail."""
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        from .models import ActivityLog
+        if not is_staff_portal_user(self.request.user):
+            raise PermissionDenied('Staff access required.')
+        qs = ActivityLog.objects.select_related('tenant', 'property', 'actor').all()
+        tenant_id = self.request.query_params.get('tenant')
+        if tenant_id:
+            qs = qs.filter(tenant_id=tenant_id)
+        return qs[:200]
+
+    def list(self, request, *args, **kwargs):
+        from .models import ActivityLog
+        qs = self.get_queryset()
+        data = [
+            {
+                'id': row.id,
+                'action': row.action,
+                'summary': row.summary,
+                'actor_label': row.actor_label,
+                'tenant_id': row.tenant_id,
+                'tenant_name': row.tenant.name if row.tenant_id else '',
+                'property_id': row.property_id,
+                'legal_document_id': row.legal_document_id,
+                'metadata': row.metadata,
+                'created_at': row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in qs
+        ]
+        return Response(data)
+
+
+class PortalNotificationViewSet(viewsets.ViewSet):
+    """In-app notifications for the logged-in user."""
+    permission_classes = [IsAuthenticated]
+
+    def list(self, request):
+        from .models import PortalNotification
+        qs = PortalNotification.objects.filter(user=request.user)[:100]
+        unread = PortalNotification.objects.filter(user=request.user, read_at__isnull=True).count()
+        data = [
+            {
+                'id': n.id,
+                'title': n.title,
+                'body': n.body,
+                'category': n.category,
+                'link': n.link,
+                'tenant_id': n.tenant_id,
+                'read_at': n.read_at.isoformat() if n.read_at else None,
+                'created_at': n.created_at.isoformat() if n.created_at else None,
+            }
+            for n in qs
+        ]
+        return Response({'unread_count': unread, 'results': data})
+
+    @action(detail=True, methods=['post'], url_path='mark-read')
+    def mark_read(self, request, pk=None):
+        from .activity import mark_notification_read
+        ok = mark_notification_read(int(pk), request.user)
+        if not ok:
+            return Response({'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+        return Response({'ok': True})
+
+    @action(detail=False, methods=['post'], url_path='mark-all-read')
+    def mark_all_read(self, request):
+        from .models import PortalNotification
+        PortalNotification.objects.filter(user=request.user, read_at__isnull=True).update(read_at=timezone.now())
+        return Response({'ok': True})

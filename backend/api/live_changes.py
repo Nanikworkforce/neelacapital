@@ -17,6 +17,10 @@ MODEL_AREAS = {
     'OperatingExpense': 'expenses',
     'ShortStayBooking': 'short_stays',
     'ShortStayBlockedDate': 'short_stays',
+    'ShortStayGuest': 'short_stays',
+    'ShortStayGuestMessage': 'short_stays',
+    'ShortStayCleaningTask': 'short_stays',
+    'ShortStayGuestFeedback': 'short_stays',
 }
 
 

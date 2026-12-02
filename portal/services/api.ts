@@ -1,4 +1,4 @@
-import { Tenant, Payment, MaintenanceRequest, Listing, Property, LeaseSigningMetadata, ShortStayBooking, ShortStayBlockedDate, OperatingExpense, IncomeStatementSummary, PropertyManagerProfile, CreatePropertyManagerInput, PropertyManagerSignupInput, PropertyUnit, PropertyMonthInput, PropertyMonthInputLine, Inquiry } from '../types';
+import { Tenant, Payment, MaintenanceRequest, Listing, Property, LeaseSigningMetadata, ShortStayBooking, ShortStayBlockedDate, OperatingExpense, IncomeStatementSummary, PropertyManagerProfile, CreatePropertyManagerInput, PropertyManagerSignupInput, PropertyUnit, PropertyMonthInput, PropertyMonthInputLine, Inquiry, ShortStayGuest, ShortStayGuestMessage, ShortStayCleaningTask, ShortStayGuestFeedback, ShortStayPricingRecommendation } from '../types';
 import { getAuthHeader, clearInvalidTokens, refreshAccessToken, refreshTokenIfNeeded } from './auth';
 import { applyListingImages } from '../utils/listingImages';
 import { getApiOrigin } from '../utils/apiOrigin';
@@ -199,6 +199,9 @@ export const api = {
     createdByName: item.created_by_name || '',
     createdByIsManager: !!item.created_by_is_manager,
     createdAt: item.created_at,
+    approvalStatus: item.approval_status || 'approved',
+    approvalNotes: item.approval_notes || '',
+    approvedAt: item.approved_at || '',
   }),
 
   getTenants: async (): Promise<Tenant[]> => {
@@ -679,6 +682,20 @@ export const api = {
     return api.mapOperatingExpense(data);
   },
 
+  mapPropertyUnit: (item: any): PropertyUnit => ({
+    id: String(item.id),
+    property: String(item.property),
+    propertyName: item.property_name || '',
+    label: item.label,
+    monthlyRent: parseFloat(item.monthly_rent || 0),
+    status: item.status || 'vacant',
+    sortOrder: item.sort_order ?? 0,
+    bedrooms: item.bedrooms != null ? Number(item.bedrooms) : null,
+    bathrooms: item.bathrooms != null ? parseFloat(item.bathrooms) : null,
+    squareFootage: item.square_footage != null ? Number(item.square_footage) : null,
+    notes: item.notes || '',
+  }),
+
   getPropertyUnits: async (propertyId: string): Promise<PropertyUnit[]> => {
     const params = new URLSearchParams({ property: propertyId });
     const response = await fetchWithAuth(`${API_URL}/property-units/?${params}`, {
@@ -687,15 +704,132 @@ export const api = {
     if (!response.ok) throw new Error('Failed to fetch property units');
     const data = await response.json();
     const rows = Array.isArray(data) ? data : (data.results || []);
-    return rows.map((item: any) => ({
-      id: String(item.id),
-      property: String(item.property),
-      propertyName: item.property_name || '',
-      label: item.label,
-      monthlyRent: parseFloat(item.monthly_rent || 0),
-      status: item.status || 'vacant',
-      sortOrder: item.sort_order ?? 0,
-    }));
+    return rows.map((item: any) => api.mapPropertyUnit(item));
+  },
+
+  createPropertyUnit: async (payload: {
+    property: string;
+    label: string;
+    monthlyRent?: number;
+    status?: string;
+    bedrooms?: number | null;
+    bathrooms?: number | null;
+    squareFootage?: number | null;
+    notes?: string;
+  }): Promise<PropertyUnit> => {
+    const response = await fetchWithAuth(`${API_URL}/property-units/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({
+        property: payload.property,
+        label: payload.label,
+        monthly_rent: payload.monthlyRent ?? 0,
+        status: payload.status || 'vacant',
+        bedrooms: payload.bedrooms ?? null,
+        bathrooms: payload.bathrooms ?? null,
+        square_footage: payload.squareFootage ?? null,
+        notes: payload.notes || '',
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to create unit'));
+    }
+    return api.mapPropertyUnit(await response.json());
+  },
+
+  updatePropertyUnit: async (
+    id: string,
+    payload: Partial<{
+      label: string;
+      monthlyRent: number;
+      status: string;
+      bedrooms: number | null;
+      bathrooms: number | null;
+      squareFootage: number | null;
+      notes: string;
+    }>,
+  ): Promise<PropertyUnit> => {
+    const body: Record<string, unknown> = {};
+    if (payload.label !== undefined) body.label = payload.label;
+    if (payload.monthlyRent !== undefined) body.monthly_rent = payload.monthlyRent;
+    if (payload.status !== undefined) body.status = payload.status;
+    if (payload.bedrooms !== undefined) body.bedrooms = payload.bedrooms;
+    if (payload.bathrooms !== undefined) body.bathrooms = payload.bathrooms;
+    if (payload.squareFootage !== undefined) body.square_footage = payload.squareFootage;
+    if (payload.notes !== undefined) body.notes = payload.notes;
+    const response = await fetchWithAuth(`${API_URL}/property-units/${id}/`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to update unit'));
+    }
+    return api.mapPropertyUnit(await response.json());
+  },
+
+  deletePropertyUnit: async (id: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/property-units/${id}/`, {
+      method: 'DELETE',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to delete unit'));
+    }
+  },
+
+  getRentAging: async (): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/payments/aging/`, { headers: getHeaders(false) });
+    if (!response.ok) throw new Error('Failed to load rent aging');
+    return response.json();
+  },
+
+  getAcquisitionDeals: async (): Promise<any[]> => {
+    const r = await fetchWithAuth(`${API_URL}/acquisition-deals/`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load acquisition deals');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createAcquisitionDeal: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/acquisition-deals/`, {
+      method: 'POST', headers: getHeaders(), body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create deal');
+    return r.json();
+  },
+  updateAcquisitionDeal: async (id: string | number, payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/acquisition-deals/${id}/`, {
+      method: 'PATCH', headers: getHeaders(), body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to update deal');
+    return r.json();
+  },
+  getRehabProjects: async (): Promise<any[]> => {
+    const r = await fetchWithAuth(`${API_URL}/rehab-projects/`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load rehab projects');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createRehabProject: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/rehab-projects/`, {
+      method: 'POST', headers: getHeaders(), body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create rehab project');
+    return r.json();
+  },
+  completeRehabProject: async (id: string | number, spent?: number): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/rehab-projects/${id}/mark-complete/`, {
+      method: 'POST', headers: getHeaders(), body: JSON.stringify(spent != null ? { spent } : {}),
+    });
+    if (!r.ok) throw new Error('Failed to complete rehab project');
+    return r.json();
+  },
+  expireStaleShortStayPins: async (): Promise<{ expired: number }> => {
+    const r = await fetchWithAuth(`${API_URL}/short-stay-bookings/expire-stale-pins/`, {
+      method: 'POST', headers: getHeaders(),
+    });
+    if (!r.ok) throw new Error('Failed to expire stale PINs');
+    return r.json();
   },
 
   sendPaymentReceipt: async (paymentId: string): Promise<{ status: string; message: string; receipt_email_sent?: boolean }> => {
@@ -835,16 +969,7 @@ export const api = {
       if (!data || !Array.isArray(data)) {
         return [];
       }
-      return data.map((item: any) => ({
-        ...item,
-        id: String(item.id), // Ensure ID is always a string
-        tenantId: String(item.tenant), // Convert tenant ForeignKey ID to string
-        createdAt: item.created_at,
-        assignedTo: item.assigned_to,
-        completionAttachments: item.completion_attachments || [],
-        images: item.images || [],
-        updates: item.updates || []
-      }));
+      return data.map((item: any) => api.mapMaintenanceFromBackend(item));
     } catch (error: any) {
       // If it's already our error, rethrow it
       if (error.message?.includes('Failed to fetch maintenance requests')) {
@@ -862,9 +987,13 @@ export const api = {
     email: item.email || '',
     phone: item.phone || '',
     message: item.message || '',
-    source: item.source === 'portal' || item.source === 'zillow' ? item.source : 'website',
+    source: item.source || 'website',
     propertyAddress: item.property_address || '',
     status: (item.status as Inquiry['status']) || 'new',
+    stage: item.stage || 'new',
+    leadCategory: item.lead_category || 'rental',
+    followUpAt: item.follow_up_at || '',
+    nextAction: item.next_action || '',
     createdAt: item.created_at,
     updatedAt: item.updated_at,
   }),
@@ -909,12 +1038,19 @@ export const api = {
     return api.mapInquiryFromBackend(await response.json());
   },
 
-  updateInquiry: async (id: string, updates: Partial<Pick<Inquiry, 'status'>>): Promise<Inquiry> => {
+  updateInquiry: async (
+    id: string,
+    updates: Partial<Pick<Inquiry, 'status' | 'stage' | 'leadCategory' | 'followUpAt' | 'nextAction'>>,
+  ): Promise<Inquiry> => {
     const response = await fetchWithAuth(`${API_URL}/inquiries/${id}/`, {
       method: 'PATCH',
       headers: getHeaders(true, true),
       body: JSON.stringify({
         ...(updates.status ? { status: updates.status } : {}),
+        ...(updates.stage ? { stage: updates.stage } : {}),
+        ...(updates.leadCategory ? { lead_category: updates.leadCategory } : {}),
+        ...(updates.followUpAt !== undefined ? { follow_up_at: updates.followUpAt || null } : {}),
+        ...(updates.nextAction !== undefined ? { next_action: updates.nextAction } : {}),
       }),
     });
     if (!response.ok) {
@@ -1096,19 +1232,46 @@ export const api = {
     }
   },
 
+  mapMaintenanceFromBackend: (item: any): MaintenanceRequest => ({
+    id: String(item.id),
+    tenantId: String(item.tenant),
+    category: item.category,
+    description: item.description,
+    status: item.status,
+    priority: item.priority,
+    createdAt: item.created_at,
+    assignedTo: item.assigned_to || undefined,
+    completionAttachments: item.completion_attachments || [],
+    images: item.images || [],
+    updates: item.updates || [],
+    workOrderNumber: item.work_order_number || '',
+    scheduledFor: item.scheduled_for || '',
+    estimatedCost: item.estimated_cost != null ? parseFloat(item.estimated_cost) : null,
+    actualCost: item.actual_cost != null ? parseFloat(item.actual_cost) : null,
+    vendorId: item.vendor != null ? String(item.vendor) : null,
+    vendorName: item.vendor_name || '',
+    scopeOfWork: item.scope_of_work || '',
+  }),
+
   // Helper function to map frontend camelCase to backend snake_case for maintenance requests
   mapMaintenanceToBackend: (request: Partial<MaintenanceRequest>): any => {
-    return {
-      tenant: request.tenantId,
-      category: request.category,
-      description: request.description,
-      status: request.status,
-      priority: request.priority,
-      images: request.images || [],
-      updates: request.updates || [],
-      assigned_to: request.assignedTo || null,
-      completion_attachments: request.completionAttachments || [],
-    };
+    const body: Record<string, unknown> = {};
+    if (request.tenantId !== undefined) body.tenant = request.tenantId;
+    if (request.category !== undefined) body.category = request.category;
+    if (request.description !== undefined) body.description = request.description;
+    if (request.status !== undefined) body.status = request.status;
+    if (request.priority !== undefined) body.priority = request.priority;
+    if (request.images !== undefined) body.images = request.images;
+    if (request.updates !== undefined) body.updates = request.updates;
+    if (request.assignedTo !== undefined) body.assigned_to = request.assignedTo || null;
+    if (request.completionAttachments !== undefined) body.completion_attachments = request.completionAttachments;
+    if (request.workOrderNumber !== undefined) body.work_order_number = request.workOrderNumber;
+    if (request.scheduledFor !== undefined) body.scheduled_for = request.scheduledFor || null;
+    if (request.estimatedCost !== undefined) body.estimated_cost = request.estimatedCost;
+    if (request.actualCost !== undefined) body.actual_cost = request.actualCost;
+    if (request.vendorId !== undefined) body.vendor = request.vendorId || null;
+    if (request.scopeOfWork !== undefined) body.scope_of_work = request.scopeOfWork;
+    return body;
   },
 
   createMaintenanceRequest: async (requestData: Partial<MaintenanceRequest>): Promise<MaintenanceRequest> => {
@@ -1122,18 +1285,7 @@ export const api = {
       const error = await response.json().catch(() => ({ detail: 'Failed to create maintenance request' }));
       throw new Error(error.detail || error.message || 'Failed to create maintenance request');
     }
-    const data = await response.json();
-    // Map backend response to frontend format
-    return {
-      ...data,
-      id: String(data.id),
-      tenantId: String(data.tenant),
-      createdAt: data.created_at,
-      assignedTo: data.assigned_to,
-      completionAttachments: data.completion_attachments || [],
-      images: data.images || [],
-      updates: data.updates || []
-    };
+    return api.mapMaintenanceFromBackend(await response.json());
   },
 
   updateMaintenanceRequest: async (id: string, requestData: Partial<MaintenanceRequest>): Promise<MaintenanceRequest> => {
@@ -1147,18 +1299,7 @@ export const api = {
       const error = await response.json().catch(() => ({ detail: 'Failed to update maintenance request' }));
       throw new Error(error.detail || error.message || 'Failed to update maintenance request');
     }
-    const data = await response.json();
-    // Map backend response to frontend format
-    return {
-      ...data,
-      id: String(data.id),
-      tenantId: String(data.tenant),
-      createdAt: data.created_at,
-      assignedTo: data.assigned_to,
-      completionAttachments: data.completion_attachments || [],
-      images: data.images || [],
-      updates: data.updates || []
-    };
+    return api.mapMaintenanceFromBackend(await response.json());
   },
 
   deleteMaintenanceRequest: async (id: string): Promise<void> => {
@@ -1679,6 +1820,154 @@ export const api = {
     return await response.json();
   },
 
+  uploadLeaseForSigning: async (
+    tenantId: string,
+    file: File,
+    opts?: { kind?: string; parentDocumentId?: string | number },
+  ): Promise<any> => {
+    const form = new FormData();
+    form.append('pdf', file);
+    form.append('tenant_id', tenantId);
+    if (opts?.kind) form.append('kind', opts.kind);
+    if (opts?.parentDocumentId != null) form.append('parent_document_id', String(opts.parentDocumentId));
+    const response = await fetchWithAuth(`${API_URL}/legal-documents/upload_for_signing/`, {
+      method: 'POST',
+      headers: getHeaders(false),
+      body: form,
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to upload lease PDF' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to upload lease PDF');
+    }
+    return await response.json();
+  },
+
+  getExpiringLeases: async (days = 90): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/legal-documents/expiring/?days=${days}`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) throw new Error('Failed to load expiring leases');
+    return await response.json();
+  },
+
+  createLeaseRenewal: async (
+    legalDocumentId: string,
+    payload: { lease_start?: string; lease_end?: string; rent_amount?: string | number },
+  ): Promise<any> => {
+    const response = await fetchWithAuth(
+      `${API_URL}/legal-documents/${legalDocumentId}/create_renewal/`,
+      { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) },
+    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to create renewal' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to create renewal');
+    }
+    return await response.json();
+  },
+
+  createLeaseAmendment: async (legalDocumentId: string, note: string): Promise<any> => {
+    const response = await fetchWithAuth(
+      `${API_URL}/legal-documents/${legalDocumentId}/create_amendment/`,
+      { method: 'POST', headers: getHeaders(), body: JSON.stringify({ note }) },
+    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to create amendment' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to create amendment');
+    }
+    return await response.json();
+  },
+
+  updateReviewChecklist: async (tenantId: string, payload: Record<string, unknown>): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/review-checklist/`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to update checklist' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to update checklist');
+    }
+    return await response.json();
+  },
+
+  downloadAccountStatement: async (
+    tenantId: string,
+    format: 'pdf' | 'csv' = 'pdf',
+  ): Promise<Blob> => {
+    const response = await fetchWithAuth(
+      `${API_URL}/tenants/${tenantId}/account-statement/?format=${format}`,
+      { headers: getHeaders(false) },
+    );
+    if (!response.ok) throw new Error('Failed to download statement');
+    return await response.blob();
+  },
+
+  startMoveOut: async (tenantId: string, payload: Record<string, unknown>): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/start-move-out/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to start move-out' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to start move-out');
+    }
+    return await response.json();
+  },
+
+  completeMoveOut: async (tenantId: string, payload: Record<string, unknown> = {}): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/complete-move-out/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to complete move-out' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to complete move-out');
+    }
+    return await response.json();
+  },
+
+  rejectPaymentProof: async (paymentId: string, reason: string): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/payments/${paymentId}/reject-proof/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ reason }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to reject proof' }));
+      throw new Error(error.error || error.detail || error.message || 'Failed to reject proof');
+    }
+    return await response.json();
+  },
+
+  getActivityLogs: async (tenantId?: string): Promise<any[]> => {
+    const q = tenantId ? `?tenant=${tenantId}` : '';
+    const response = await fetchWithAuth(`${API_URL}/activity-logs/${q}`, { headers: getHeaders(false) });
+    if (!response.ok) throw new Error('Failed to load activity');
+    return await response.json();
+  },
+
+  getNotifications: async (): Promise<{ unread_count: number; results: any[] }> => {
+    const response = await fetchWithAuth(`${API_URL}/notifications/`, { headers: getHeaders(false) });
+    if (!response.ok) throw new Error('Failed to load notifications');
+    return await response.json();
+  },
+
+  markNotificationRead: async (id: string | number): Promise<void> => {
+    await fetchWithAuth(`${API_URL}/notifications/${id}/mark-read/`, {
+      method: 'POST',
+      headers: getHeaders(),
+    });
+  },
+
+  markAllNotificationsRead: async (): Promise<void> => {
+    await fetchWithAuth(`${API_URL}/notifications/mark-all-read/`, {
+      method: 'POST',
+      headers: getHeaders(),
+    });
+  },
+
   // Send lease via in-house signing (generates a one-time token link and emails tenant)
   sendLeaseInhouse: async (legalDocumentId: string): Promise<any> => {
     const response = await fetchWithAuth(
@@ -1978,6 +2267,7 @@ export const api = {
     property: String(item.property),
     propertyName: item.property_name,
     propertyAddress: item.property_address,
+    guestProfileId: item.guest_profile_id ?? item.guest ?? null,
     guestName: item.guest_name,
     guestEmail: item.guest_email,
     guestPhone: item.guest_phone,
@@ -1991,10 +2281,20 @@ export const api = {
     totalAmount: parseFloat(item.total_amount),
     paymentMethod: item.payment_method || '',
     status: item.status,
+    bookingSource: item.booking_source || 'portal',
+    specialRequests: item.special_requests || '',
     proofOfPaymentFiles: item.proof_of_payment_files || [],
     guestIdFiles: item.guest_id_files || [],
     notes: item.notes || '',
     accessPin: item.access_pin || '',
+    pinActive: !!item.pin_active,
+    pinValid: !!item.pin_valid,
+    pinDeliveredAt: item.pin_delivered_at || '',
+    pinRevokedAt: item.pin_revoked_at || '',
+    checkedInAt: item.checked_in_at || '',
+    checkedOutAt: item.checked_out_at || '',
+    hasCleaningTask: !!item.has_cleaning_task,
+    hasFeedback: !!item.has_feedback,
     createdAt: item.created_at,
   }),
 
@@ -2200,6 +2500,7 @@ export const api = {
         startDate: b.start_date,
         endDate: b.end_date,
         reason: b.reason || '',
+        blockType: b.block_type || 'blocked',
       })),
     };
   },
@@ -2218,6 +2519,7 @@ export const api = {
       startDate: item.start_date,
       endDate: item.end_date,
       reason: item.reason || '',
+      blockType: item.block_type || 'blocked',
       createdAt: item.created_at,
     }));
   },
@@ -2227,6 +2529,7 @@ export const api = {
     startDate: string;
     endDate: string;
     reason?: string;
+    blockType?: string;
   }): Promise<ShortStayBlockedDate> => {
     const response = await fetchWithAuth(`${API_URL}/short-stay-blocks/`, {
       method: 'POST',
@@ -2236,6 +2539,7 @@ export const api = {
         start_date: payload.startDate,
         end_date: payload.endDate,
         reason: payload.reason || '',
+        block_type: payload.blockType || 'blocked',
       }),
     });
     if (!response.ok) {
@@ -2250,6 +2554,7 @@ export const api = {
       startDate: item.start_date,
       endDate: item.end_date,
       reason: item.reason || '',
+      blockType: item.block_type || 'blocked',
       createdAt: item.created_at,
     };
   },
@@ -2260,6 +2565,221 @@ export const api = {
       headers: getHeaders(false, true),
     });
     if (!response.ok) throw new Error('Failed to remove blocked dates');
+  },
+
+  shortStayCheckIn: async (id: string): Promise<ShortStayBooking> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${id}/check-in/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Check-in failed'));
+    return api.mapShortStayBooking(await response.json());
+  },
+
+  shortStayCheckOut: async (id: string): Promise<ShortStayBooking> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${id}/check-out/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Check-out failed'));
+    return api.mapShortStayBooking(await response.json());
+  },
+
+  shortStayRevokePin: async (id: string): Promise<ShortStayBooking> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${id}/revoke-pin/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Revoke failed'));
+    return api.mapShortStayBooking(await response.json());
+  },
+
+  shortStayReplacePin: async (id: string): Promise<ShortStayBooking> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${id}/replace-pin/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Replace PIN failed'));
+    return api.mapShortStayBooking(await response.json());
+  },
+
+  getShortStayMessages: async (bookingId: string): Promise<ShortStayGuestMessage[]> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${bookingId}/messages/`, {
+      headers: getHeaders(false, true),
+    });
+    if (!response.ok) throw new Error('Failed to load messages');
+    const data = await response.json();
+    return (Array.isArray(data) ? data : []).map((m: any) => ({
+      id: String(m.id),
+      booking: String(m.booking),
+      direction: m.direction,
+      subject: m.subject || '',
+      body: m.body,
+      createdByEmail: m.created_by_email || '',
+      createdAt: m.created_at,
+    }));
+  },
+
+  postShortStayMessage: async (bookingId: string, body: string, subject = ''): Promise<ShortStayGuestMessage> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${bookingId}/messages/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({ body, subject, direction: 'staff' }),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to send message'));
+    const m = await response.json();
+    return {
+      id: String(m.id),
+      booking: String(m.booking),
+      direction: m.direction,
+      subject: m.subject || '',
+      body: m.body,
+      createdByEmail: m.created_by_email || '',
+      createdAt: m.created_at,
+    };
+  },
+
+  requestShortStayFeedback: async (bookingId: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-bookings/${bookingId}/request-feedback/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({}),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to request feedback'));
+  },
+
+  getShortStayGuests: async (q?: string): Promise<ShortStayGuest[]> => {
+    const params = q ? `?q=${encodeURIComponent(q)}` : '';
+    const response = await fetchWithAuth(`${API_URL}/short-stay-guests/${params}`, {
+      headers: getHeaders(false, true),
+    });
+    if (!response.ok) throw new Error('Failed to fetch guests');
+    const data = await response.json();
+    const rows = Array.isArray(data) ? data : data.results || [];
+    return rows.map((g: any) => ({
+      id: String(g.id),
+      email: g.email,
+      fullName: g.full_name || '',
+      phone: g.phone || '',
+      notes: g.notes || '',
+      stayCount: g.stay_count || g.booking_count || 0,
+      updatedAt: g.updated_at,
+    }));
+  },
+
+  getShortStayCleaningTasks: async (): Promise<ShortStayCleaningTask[]> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-cleaning-tasks/`, {
+      headers: getHeaders(false, true),
+    });
+    if (!response.ok) throw new Error('Failed to fetch cleaning tasks');
+    const data = await response.json();
+    const rows = Array.isArray(data) ? data : data.results || [];
+    return rows.map((t: any) => ({
+      id: String(t.id),
+      booking: String(t.booking),
+      property: String(t.property),
+      propertyName: t.property_name,
+      guestName: t.guest_name,
+      bookingStatus: t.booking_status,
+      checkoutDate: t.checkout_date,
+      status: t.status,
+      assignedTo: t.assigned_to || '',
+      checklist: t.checklist || {},
+      linenNotes: t.linen_notes || '',
+      damageNotes: t.damage_notes || '',
+      notes: t.notes || '',
+      completedAt: t.completed_at || '',
+      verifiedAt: t.verified_at || '',
+    }));
+  },
+
+  updateShortStayCleaningTask: async (
+    id: string,
+    updates: Partial<{ status: string; assignedTo: string; notes: string; linenNotes: string; damageNotes: string; checklist: Record<string, boolean> }>,
+  ): Promise<ShortStayCleaningTask> => {
+    const body: Record<string, unknown> = {};
+    if (updates.status != null) body.status = updates.status;
+    if (updates.assignedTo != null) body.assigned_to = updates.assignedTo;
+    if (updates.notes != null) body.notes = updates.notes;
+    if (updates.linenNotes != null) body.linen_notes = updates.linenNotes;
+    if (updates.damageNotes != null) body.damage_notes = updates.damageNotes;
+    if (updates.checklist != null) body.checklist = updates.checklist;
+    const response = await fetchWithAuth(`${API_URL}/short-stay-cleaning-tasks/${id}/`, {
+      method: 'PATCH',
+      headers: getHeaders(true, true),
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to update cleaning task'));
+    const t = await response.json();
+    return {
+      id: String(t.id),
+      booking: String(t.booking),
+      property: String(t.property),
+      propertyName: t.property_name,
+      guestName: t.guest_name,
+      bookingStatus: t.booking_status,
+      checkoutDate: t.checkout_date,
+      status: t.status,
+      assignedTo: t.assigned_to || '',
+      checklist: t.checklist || {},
+      linenNotes: t.linen_notes || '',
+      damageNotes: t.damage_notes || '',
+      notes: t.notes || '',
+      completedAt: t.completed_at || '',
+      verifiedAt: t.verified_at || '',
+    };
+  },
+
+  getShortStayFeedback: async (): Promise<ShortStayGuestFeedback[]> => {
+    const response = await fetchWithAuth(`${API_URL}/short-stay-feedback/`, {
+      headers: getHeaders(false, true),
+    });
+    if (!response.ok) throw new Error('Failed to fetch feedback');
+    const data = await response.json();
+    const rows = Array.isArray(data) ? data : data.results || [];
+    return rows.map((f: any) => ({
+      id: String(f.id),
+      booking: String(f.booking),
+      guestName: f.guest_name,
+      propertyName: f.property_name,
+      cleanlinessRating: f.cleanliness_rating || 0,
+      conditionRating: f.condition_rating || 0,
+      communicationRating: f.communication_rating || 0,
+      overallRating: f.overall_rating || 0,
+      comments: f.comments || '',
+      createdAt: f.created_at,
+    }));
+  },
+
+  getShortStayPricingRecommendation: async (
+    propertyId: string,
+    checkIn: string,
+    checkOut: string,
+    numGuests = 1,
+  ): Promise<ShortStayPricingRecommendation> => {
+    const params = new URLSearchParams({
+      property_id: propertyId,
+      check_in: checkIn,
+      check_out: checkOut,
+      num_guests: String(numGuests),
+    });
+    const response = await fetch(`${API_URL}/short-stay-bookings/pricing-recommendation/?${params}`);
+    if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to get pricing tip'));
+    const d = await response.json();
+    return {
+      baseNightlyRate: d.base_nightly_rate,
+      suggestedNightlyRate: d.suggested_nightly_rate,
+      upliftPercent: d.uplift_percent,
+      nights: d.nights,
+      reasons: d.reasons || [],
+      baseTotal: d.base_total,
+      suggestedTotal: d.suggested_total,
+      staffControlsFinalPrice: !!d.staff_controls_final_price,
+    };
   },
 
   getPropertyManagers: async (): Promise<PropertyManagerProfile[]> => {
@@ -2332,5 +2852,109 @@ export const api = {
       throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to update property manager'));
     }
     return mapPropertyManagerRow(await response.json());
+  },
+
+  // ── Phase 2 ops ──────────────────────────────────────────────────────────
+  getVendors: async (): Promise<any[]> => {
+    const r = await fetchWithAuth(`${API_URL}/vendors/?active=1`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load vendors');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createVendor: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/vendors/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create vendor');
+    return r.json();
+  },
+  getStaffTasks: async (mine = false): Promise<any[]> => {
+    const q = mine ? '?mine=1' : '';
+    const r = await fetchWithAuth(`${API_URL}/staff-tasks/${q}`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load tasks');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createStaffTask: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/staff-tasks/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create task');
+    return r.json();
+  },
+  completeStaffTask: async (id: string | number): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/staff-tasks/${id}/complete/`, { method: 'POST', headers: getHeaders() });
+    if (!r.ok) throw new Error('Failed to complete task');
+    return r.json();
+  },
+  getUnifiedCalendar: async (start: string, end: string): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/calendar/?start=${start}&end=${end}`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load calendar');
+    return r.json();
+  },
+  createCalendarEvent: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/calendar-events/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create event');
+    return r.json();
+  },
+  getDepositRecords: async (tenantId?: string): Promise<any[]> => {
+    const q = tenantId ? `?tenant=${tenantId}` : '';
+    const r = await fetchWithAuth(`${API_URL}/deposit-records/${q}`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load deposits');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createDepositRecord: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/deposit-records/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create deposit record');
+    return r.json();
+  },
+  reconcileDeposit: async (id: string | number, payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/deposit-records/${id}/reconcile/`, {
+      method: 'POST', headers: getHeaders(), body: JSON.stringify(payload),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to reconcile deposit');
+    return r.json();
+  },
+  getBudgetVsActual: async (year?: number): Promise<any> => {
+    const y = year || new Date().getFullYear();
+    const r = await fetchWithAuth(`${API_URL}/budget-lines/vs-actual/?year=${y}`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load budgets');
+    return r.json();
+  },
+  createBudgetLine: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/budget-lines/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create budget line');
+    return r.json();
+  },
+  getInspections: async (): Promise<any[]> => {
+    const r = await fetchWithAuth(`${API_URL}/inspections/`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load inspections');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createInspection: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/inspections/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create inspection');
+    return r.json();
+  },
+  getPreventiveSchedules: async (): Promise<any[]> => {
+    const r = await fetchWithAuth(`${API_URL}/preventive-schedules/`, { headers: getHeaders(false) });
+    if (!r.ok) throw new Error('Failed to load preventive schedules');
+    const data = await r.json();
+    return Array.isArray(data) ? data : data.results || [];
+  },
+  createPreventiveSchedule: async (payload: Record<string, unknown>): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/preventive-schedules/`, { method: 'POST', headers: getHeaders(), body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to create schedule');
+    return r.json();
+  },
+  completePreventiveSchedule: async (id: string | number): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/preventive-schedules/${id}/mark-complete/`, { method: 'POST', headers: getHeaders() });
+    if (!r.ok) throw new Error('Failed to mark complete');
+    return r.json();
+  },
+  approveExpense: async (id: string | number, decision: 'approved' | 'rejected', notes = ''): Promise<any> => {
+    const r = await fetchWithAuth(`${API_URL}/operating-expenses/${id}/approve/`, {
+      method: 'POST', headers: getHeaders(), body: JSON.stringify({ decision, notes }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Failed to approve expense');
+    return r.json();
   },
 };

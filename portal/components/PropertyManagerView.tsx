@@ -4,7 +4,7 @@ import {
   Building2, Users, CreditCard, Receipt, LogOut, Menu, X, Home, Plus,
   MapPin, Wallet, Calendar, FileText, Tag, Wrench, ChevronRight, ChevronDown, ChevronUp,
   AlertCircle, TrendingUp, Mail, Loader2, CheckCircle, XCircle, MessageSquare, DollarSign,
-  ArrowUpRight, Zap, CalendarDays, MessageSquareText, Gavel, Settings,
+  ArrowUpRight, Zap, CalendarDays, MessageSquareText, Gavel, Settings, ClipboardList,
 } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
 import MaintenanceView from './MaintenanceView';
@@ -16,6 +16,7 @@ import ShortStaysView from './ShortStaysView';
 import InquiriesView from './InquiriesView';
 import LegalComplianceView from './LegalComplianceView';
 import SettingsView from './SettingsView';
+import OperationsView from './OperationsView';
 import { isAuthenticated, getCurrentUser, logout, updateStoredUser } from '../services/auth';
 import { api } from '../services/api';
 import { Property, Tenant, Payment, OperatingExpense, MaintenanceRequest, TenantStatus } from '../types';
@@ -50,7 +51,7 @@ function isExcelImportTenant(t: { email?: string; name?: string }) {
 
 type Tab =
   | 'overview' | 'properties' | 'applications' | 'payments' | 'expenses' | 'maintenance'
-  | 'short-stays' | 'inquiries' | 'legal' | 'settings';
+  | 'operations' | 'short-stays' | 'inquiries' | 'legal' | 'settings';
 
 function ManagerStatCard({
   label,
@@ -578,6 +579,7 @@ const PropertyManagerView: React.FC = () => {
     { id: 'maintenance', label: 'Maintenance', icon: Wrench },
     { id: 'payments', label: 'Rent & Payments', icon: CreditCard },
     { id: 'expenses', label: 'Expenses', icon: Receipt },
+    { id: 'operations', label: 'Operations', icon: ClipboardList },
     { id: 'short-stays', label: 'Short Stays', icon: CalendarDays },
     { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText },
     { id: 'legal', label: 'Legal & Compliance', icon: Gavel },
@@ -1357,6 +1359,16 @@ const PropertyManagerView: React.FC = () => {
                             <Calendar className="w-3 h-3 flex-shrink-0" />
                             {formatDateMMDDYYYY(e.date)}
                           </p>
+                          {e.approvalStatus === 'pending' && (
+                            <span className="mt-1 inline-flex text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                              Pending admin approval
+                            </span>
+                          )}
+                          {e.approvalStatus === 'rejected' && (
+                            <span className="mt-1 inline-flex text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                              Rejected
+                            </span>
+                          )}
                         </div>
                       </div>
                       <p className="font-bold text-sm sm:text-base text-rose-700 flex-shrink-0 tabular-nums pt-0.5">{formatMoney(e.amount)}</p>
@@ -1365,6 +1377,20 @@ const PropertyManagerView: React.FC = () => {
                 </div>
               )}
             </SectionCard>
+          </div>
+        );
+      case 'operations':
+        return (
+          <div className="space-y-6 sm:space-y-8 animate-fade-in">
+            <PageHeader
+              icon={ClipboardList}
+              title="Operations"
+              subtitle="Calendar, tasks, vendors, deposits, budgets, and inspections for your portfolio"
+              accent="from-slate-700 via-emerald-700 to-teal-700"
+            />
+            <div className="rounded-2xl sm:rounded-3xl bg-white/90 backdrop-blur-sm border border-slate-200/70 shadow-sm overflow-hidden p-4 sm:p-6">
+              <OperationsView properties={properties} tenants={myTenants} />
+            </div>
           </div>
         );
       case 'short-stays':

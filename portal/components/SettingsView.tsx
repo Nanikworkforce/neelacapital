@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import LandlordSignaturePanel from './LandlordSignaturePanel';
 import { api } from '../services/api';
-import { Property } from '../types';
+import { Property, PropertyUnit } from '../types';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
 import PropertyManagersPanel from './PropertyManagersPanel';
@@ -74,6 +74,10 @@ const SettingsView: React.FC<{ mode?: 'admin' | 'manager' }> = ({ mode = 'admin'
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [editUnits, setEditUnits] = useState<PropertyUnit[]>([]);
+  const [unitLabel, setUnitLabel] = useState('');
+  const [unitRent, setUnitRent] = useState('');
+  const [unitsBusy, setUnitsBusy] = useState(false);
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
     title: '',
@@ -291,6 +295,8 @@ ________________________ Tenant`);
     });
     setImageFile(null);
     setImagePreview(null);
+    setUnitLabel('');
+    setUnitRent(property.price != null ? String(property.price) : '');
     
     // Logic: Always use upload mode, but show existing image as preview
     // Since we removed the URL option, we just set the preview if an image exists.
@@ -299,6 +305,11 @@ ________________________ Tenant`);
     }
 
     setIsEditModalOpen(true);
+    setUnitsBusy(true);
+    api.getPropertyUnits(property.id)
+      .then(setEditUnits)
+      .catch(() => setEditUnits([]))
+      .finally(() => setUnitsBusy(false));
   };
 
   const handleEditSave = async () => {
@@ -348,6 +359,20 @@ ________________________ Tenant`);
     setEditFormData({ name: '', address: '', city: '', state: '', area: '', units: 1, price: undefined, price_with_utilities: undefined, deposit: undefined, bedrooms: 2, bathrooms: 2, square_footage: 1000, status: 'vacant', furnishing_type: '', furnishings_breakdown: '', image: '' });
     setImageFile(null);
     setImagePreview(null);
+    setEditUnits([]);
+    setUnitLabel('');
+    setUnitRent('');
+  };
+
+  const refreshEditUnits = async (propertyId: string) => {
+    setUnitsBusy(true);
+    try {
+      setEditUnits(await api.getPropertyUnits(propertyId));
+    } catch {
+      /* keep prior */
+    } finally {
+      setUnitsBusy(false);
+    }
   };
 
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -857,6 +882,112 @@ ________________________ Tenant`);
                 </div>
               </div>
               
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-slate-800">Doors / units</p>
+                  {unitsBusy && <Loader2 className="w-4 h-4 animate-spin text-slate-400" />}
+                </div>
+                <p className="text-xs text-slate-500">Manage individual doors. Building “number of units” still updates the listing count.</p>
+                <ul className="divide-y divide-slate-200 bg-white rounded-lg border border-slate-200 max-h-48 overflow-y-auto">
+                  {editUnits.length === 0 && !unitsBusy ? (
+                    <li className="px-3 py-2 text-xs text-slate-500">No unit rows yet — add Door 1, Door 2, etc.</li>
+                  ) : editUnits.map((u) => (
+                    <li key={u.id} className="px-3 py-2 flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-medium text-slate-800 min-w-[4rem]">{u.label}</span>
+                      <input
+                        type="number"
+                        className="w-24 border rounded px-1.5 py-1 text-xs"
+                        defaultValue={u.monthlyRent}
+                        title="Monthly rent"
+                        onBlur={async (e) => {
+                          const n = Number(e.target.value);
+                          if (Number.isNaN(n) || n === u.monthlyRent) return;
+                          try {
+                            const updated = await api.updatePropertyUnit(u.id, { monthlyRent: n });
+                            setEditUnits((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to update rent');
+                          }
+                        }}
+                      />
+                      <select
+                        className="border rounded px-1.5 py-1 text-xs"
+                        value={u.status}
+                        onChange={async (e) => {
+                          try {
+                            const updated = await api.updatePropertyUnit(u.id, { status: e.target.value });
+                            setEditUnits((prev) => prev.map((x) => (x.id === u.id ? updated : x)));
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to update status');
+                          }
+                        }}
+                      >
+                        <option value="vacant">Vacant</option>
+                        <option value="occupied">Occupied</option>
+                        <option value="coming_soon">Coming soon</option>
+                      </select>
+                      <button
+                        type="button"
+                        className="ml-auto text-xs font-semibold text-rose-600"
+                        onClick={async () => {
+                          if (!window.confirm(`Delete ${u.label}?`)) return;
+                          try {
+                            await api.deletePropertyUnit(u.id);
+                            setEditUnits((prev) => prev.filter((x) => x.id !== u.id));
+                            setEditFormData((f) => ({ ...f, units: Math.max(1, (f.units || 1) - 1) }));
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to delete unit');
+                          }
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap gap-2 items-end">
+                  <input
+                    className="border rounded-lg px-2 py-1.5 text-sm flex-1 min-w-[7rem]"
+                    placeholder="Label e.g. Door 1"
+                    value={unitLabel}
+                    onChange={(e) => setUnitLabel(e.target.value)}
+                  />
+                  <input
+                    type="number"
+                    className="border rounded-lg px-2 py-1.5 text-sm w-28"
+                    placeholder="Rent"
+                    value={unitRent}
+                    onChange={(e) => setUnitRent(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg disabled:opacity-50"
+                    disabled={!editingProperty || !unitLabel.trim() || unitsBusy}
+                    onClick={async () => {
+                      if (!editingProperty || !unitLabel.trim()) return;
+                      setUnitsBusy(true);
+                      try {
+                        await api.createPropertyUnit({
+                          property: editingProperty.id,
+                          label: unitLabel.trim(),
+                          monthlyRent: unitRent ? Number(unitRent) : editFormData.price || 0,
+                          status: 'vacant',
+                        });
+                        setUnitLabel('');
+                        await refreshEditUnits(editingProperty.id);
+                        setEditFormData((f) => ({ ...f, units: Math.max(f.units || 1, editUnits.length + 1) }));
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Failed to add unit');
+                      } finally {
+                        setUnitsBusy(false);
+                      }
+                    }}
+                  >
+                    Add unit
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Number of Units</label>
