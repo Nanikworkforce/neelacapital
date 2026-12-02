@@ -51,6 +51,69 @@ class FlattenFormFieldsFastPathTests(TestCase):
         self.assertEqual(out, raw)
 
 
+class LeaseStampInkTests(TestCase):
+    def _sig_data_url(self) -> str:
+        import base64
+        from io import BytesIO
+
+        from PIL import Image, ImageDraw
+
+        img = Image.new('RGBA', (240, 70), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.line((8, 50, 220, 18), fill=(0, 0, 0, 255), width=4)
+        buf = BytesIO()
+        img.save(buf, format='PNG')
+        return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+    def test_stamp_places_ink_even_with_custom_place_field_ids(self):
+        """Place-fields custom keys must not prevent canonical signature ink."""
+        from pathlib import Path
+
+        import fitz
+
+        from api.lease_pdf_template import render_filled_template_pdf
+        from api.lease_stamp import stamp_signed_pdf
+
+        pdf = render_filled_template_pdf(
+            {'tenant_name': 'Jane Doe', 'landlord_initials': 'NCI'}
+        )
+        sig = self._sig_data_url()
+        # Only placer-style field present — values still carry canonical ids
+        fields = [{'id': 'custom_sig_box', 'type': 'signature', 'page': 1, 'x': 0.1, 'y': 0.1, 'width': 0.2, 'height': 0.05}]
+        values = {
+            'custom_sig_box': sig,
+            'tenant_signature': sig,
+            'tenant_signature_date': '2026-03-19',
+            'landlord_signature': sig,
+            'landlord_signature_date': '2026-03-20',
+            'tenant_initials': 'JD',
+        }
+        out = stamp_signed_pdf(pdf, fields, values)
+        doc = fitz.open(stream=out, filetype='pdf')
+        try:
+            page16 = doc[15]
+            self.assertGreaterEqual(len(page16.get_images()), 2)
+            text = page16.get_text()
+            self.assertIn('03/20/2026', text)
+            self.assertIn('03/19/2026', text)
+        finally:
+            doc.close()
+        self.assertGreater(len(out), 1000)
+
+    def test_stamp_requires_real_signature_image(self):
+        from pathlib import Path
+
+        from api.lease_stamp import stamp_signed_pdf
+
+        raw = Path('api/lease_assets/neela_texas_lease_template.pdf').read_bytes()
+        with self.assertRaises(ValueError):
+            stamp_signed_pdf(
+                raw,
+                [{'id': 'tenant_signature', 'type': 'signature'}],
+                {'tenant_signature': 'data:image/png;base64,QQ=='},
+            )
+
+
 class BrandedLeasePreferenceTests(TestCase):
     def test_neela_and_residential_want_branded(self):
         self.assertTrue(wants_branded_lease_pdf(None))

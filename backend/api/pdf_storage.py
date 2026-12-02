@@ -23,11 +23,15 @@ _PDF_CACHE_MAX = 12
 
 
 def _cache_key(name: str, extra: str = '') -> str:
-    return f'{name}|{extra}'
+    # Key by storage name only. Status used to be appended, which caused post-sign
+    # previews to miss cache and sometimes re-fetch a stale draft PDF.
+    return (name or '').lstrip('/')
 
 
 def pdf_cache_get(name: str, extra: str = '') -> bytes | None:
     key = _cache_key(name, extra)
+    if not key:
+        return None
     with _PDF_CACHE_LOCK:
         data = _PDF_BYTE_CACHE.get(key)
         if data is None:

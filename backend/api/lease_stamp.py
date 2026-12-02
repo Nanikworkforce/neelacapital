@@ -234,10 +234,10 @@ def _whiteout(page: fitz.Page, rect: fitz.Rect) -> None:
     page.draw_rect(pad, color=(1, 1, 1), fill=(1, 1, 1), width=0)
 
 
-def _stamp_text(page: fitz.Page, rect: fitz.Rect, text: str) -> None:
+def _stamp_text(page: fitz.Page, rect: fitz.Rect, text: str) -> bool:
     text = (text or '').strip()
     if not text or rect.is_empty:
-        return
+        return False
     _whiteout(page, _expand_for_text(rect))
     size = min(10.5, max(8.0, rect.height * 0.9))
     # Baseline sits on the underscore row
@@ -248,19 +248,20 @@ def _stamp_text(page: fitz.Page, rect: fitz.Rect, text: str) -> None:
         fontname='helv',
         color=(0, 0, 0),
     )
+    return True
 
 
-def _stamp_signature(page: fitz.Page, rect: fitz.Rect, data_url: str) -> None:
+def _stamp_signature(page: fitz.Page, rect: fitz.Rect, data_url: str) -> bool:
     if not isinstance(data_url, str) or not data_url.startswith('data:image'):
-        return
+        return False
     try:
         payload = data_url.split(',', 1)[1]
         image_bytes = base64.b64decode(payload)
     except Exception as e:
         logger.warning('Bad signature data URL: %s', e)
-        return
+        return False
     if not image_bytes:
-        return
+        return False
     image_bytes, aspect = _crop_signature(image_bytes)
     band = _expand_for_signature(rect)
     # Signature pads leave wide transparent margins; after cropping to the ink,
@@ -272,8 +273,10 @@ def _stamp_signature(page: fitz.Page, rect: fitz.Rect, data_url: str) -> None:
     box = fitz.Rect(rect.x0 + 2.0, rect.y1 - height + 2.0, rect.x0 + 2.0 + width, rect.y1 + 2.0)
     try:
         page.insert_image(box, stream=image_bytes, keep_proportion=True)
+        return True
     except Exception as e:
         logger.warning('Failed to insert signature image: %s', e)
+        return False
 
 
 def _crop_signature(image_bytes: bytes) -> tuple[bytes, float]:
@@ -330,7 +333,7 @@ def _coord_fallback_rect(page: fitz.Page, field: dict) -> fitz.Rect | None:
     return fitz.Rect(x * pw, y * ph, (x + w) * pw, (y + h) * ph)
 
 
-def _place_on_rect(page: fitz.Page, ftype: str, fid: str, raw: Any, rect: fitz.Rect) -> None:
+def _place_on_rect(page: fitz.Page, ftype: str, fid: str, raw: Any, rect: fitz.Rect) -> bool:
     if ftype == 'checkbox':
         checked = raw is True or str(raw).lower() in ('true', '1', 'yes', 'x')
         if checked:
@@ -342,22 +345,74 @@ def _place_on_rect(page: fitz.Page, ftype: str, fid: str, raw: Any, rect: fitz.R
                 fontname='helv',
                 color=(0, 0, 0),
             )
-    elif ftype == 'signature':
-        _stamp_signature(page, rect, str(raw))
-    else:
-        text = _format_date(raw) if 'date' in fid else str(raw).strip()
-        _stamp_text(page, rect, text)
+            return True
+        return False
+    if ftype == 'signature':
+        return _stamp_signature(page, rect, str(raw))
+    text = _format_date(raw) if 'date' in fid else str(raw).strip()
+    return _stamp_text(page, rect, text)
+
+
+_CANONICAL_SIGNATURE_IDS = (
+    'tenant_signature',
+    'landlord_signature',
+    'occupant_signature',
+)
+_CANONICAL_TEXT_IDS = (
+    'tenant_signature_date',
+    'landlord_signature_date',
+    'occupant_signature_date',
+    'tenant_initials',
+    'landlord_initials',
+    'tenant_print_name',
+    'landlord_print_name',
+    'occupant_print_name',
+)
+
+
+def _field_type_for_id(fid: str, fallback: str = 'text') -> str:
+    if fid in _CANONICAL_SIGNATURE_IDS or (fid.endswith('_signature') and not fid.endswith('_date')):
+        return 'signature'
+    if fid in _NON_STAMP_FIELD_IDS:
+        return 'checkbox'
+    return fallback
+
+
+def _iter_label_fallback_after_label(
+    doc: fitz.Document, label: str
+) -> list[tuple[int, fitz.Rect]]:
+    """
+    When underscores were removed by fill, still stamp just to the right of the label.
+    """
+    results: list[tuple[int, fitz.Rect]] = []
+    needle = (label or '').replace('\xa0', ' ')
+    if not needle:
+        return results
+    for page_index, page in enumerate(doc):
+        hits = page.search_for(needle)
+        for hit in hits or []:
+            # Signature band to the right of the label on the same baseline
+            x0 = min(page.rect.width - 40.0, hit.x1 + 4.0)
+            x1 = min(page.rect.width - 8.0, x0 + 220.0)
+            y0 = max(0.0, hit.y0 - 6.0)
+            y1 = min(page.rect.height, hit.y1 + 8.0)
+            rect = fitz.Rect(x0, y0, x1, y1)
+            if not rect.is_empty:
+                results.append((page_index, rect))
+    return results
 
 
 def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any]) -> bytes:
     """
     Stamp signature / date / initials onto the lease PDF.
 
-    Prefers DB / submitted normalized coordinates. Falls back to label search
-    (Texas branded lease safety net) when coords are missing or legacy junk.
+    Label search on the branded Texas lease is authoritative. Placed-field coords
+    are a fallback only. Canonical signature ids in `values` are always stamped
+    even when DocumentField rows use different keys (Place fields).
     """
     if not pdf_bytes or not isinstance(fields, list):
         raise ValueError('pdf_bytes and fields required')
+    values = values if isinstance(values, dict) else {}
 
     doc = fitz.open(stream=pdf_bytes, filetype='pdf')
     if len(doc) == 0:
@@ -365,73 +420,106 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
         raise ValueError('PDF has no pages')
 
     out = BytesIO()
+    placed_ids: set[str] = set()
     try:
-        field_ids = {f.get('id') for f in fields if isinstance(f, dict)}
+        field_by_id: dict[str, dict] = {}
         work_items: list[tuple[str, str, dict | None]] = []
+        seen: set[str] = set()
+
         for field in fields:
             if not isinstance(field, dict):
                 continue
             fid = field.get('id')
             ftype = field.get('type')
-            # date/initials are text stamps; keep signature/checkbox as-is
             if ftype in ('date', 'initials'):
                 ftype = 'text'
             if not fid or ftype not in ('checkbox', 'text', 'signature'):
                 continue
-            if fid in _NON_STAMP_FIELD_IDS or field.get('stamp') is False:
+            if fid in _NON_STAMP_FIELD_IDS:
+                continue
+            # Never skip canonical ink fields because a placer set stamp=false
+            if field.get('stamp') is False and fid not in _LABEL_TARGETS:
+                continue
+            if values.get(fid) is None:
+                continue
+            field_by_id[fid] = field
+            if fid not in seen:
+                work_items.append((fid, ftype, field))
+                seen.add(fid)
+
+        # Always stamp canonical branded-lease blanks when values were submitted,
+        # even if Place-fields metadata used different field_key ids.
+        for fid in list(_LABEL_TARGETS.keys()) + list(_CANONICAL_TEXT_IDS):
+            if fid in seen:
                 continue
             raw = values.get(fid)
-            if raw is None:
+            if raw in (None, ''):
                 continue
-            work_items.append((fid, ftype, field))
-
-        for extra_id in ('tenant_print_name', 'landlord_print_name', 'landlord_initials', 'occupant_print_name'):
-            if extra_id in field_ids:
-                continue
-            if values.get(extra_id) in (None, ''):
-                continue
-            work_items.append((extra_id, 'text', None))
+            ftype = _field_type_for_id(fid, 'text')
+            work_items.append((fid, ftype, field_by_id.get(fid)))
+            seen.add(fid)
 
         for fid, ftype, field in work_items:
             raw = values.get(fid)
-            if raw is None:
+            if raw in (None, ''):
                 continue
 
             placed = False
-            # 1) Label search first on branded Texas lease (survives page shifts Final = p13/p14)
             target = _LABEL_TARGETS.get(fid)
             if target:
                 kind = target.get('kind') or ftype
+                use_type = 'signature' if (kind == 'signature' or ftype == 'signature') else ftype
                 for page_index, rect in _iter_label_targets(doc, target):
-                    page = doc[page_index]
-                    use_type = 'signature' if (kind == 'signature' or ftype == 'signature') else ftype
-                    _place_on_rect(page, use_type, fid, raw, rect)
-                    placed = True
+                    if _place_on_rect(doc[page_index], use_type, fid, raw, rect):
+                        placed = True
             for extra in _EXTRA_LABEL_TARGETS.get(fid, []):
                 for page_index, rect in _iter_label_targets(doc, extra):
-                    _place_on_rect(doc[page_index], 'text', fid, raw, rect)
-                    placed = True
+                    if _place_on_rect(doc[page_index], 'text', fid, raw, rect):
+                        placed = True
 
-            # 2) Normalized coords from DocumentField / signing metadata
+            # Label exists but underscores were wiped by fill — stamp beside the label.
+            if not placed and target and target.get('kind') == 'signature':
+                label = target.get('line_contains') or ''
+                for page_index, rect in _iter_label_fallback_after_label(doc, label):
+                    if _place_on_rect(doc[page_index], 'signature', fid, raw, rect):
+                        placed = True
+
             if not placed and field:
                 page_index = max(0, int(field.get('page', 1)) - 1)
                 if page_index < len(doc):
                     page = doc[page_index]
                     rect = _coord_fallback_rect(page, field)
                     if rect is not None and not rect.is_empty:
-                        _place_on_rect(page, ftype, fid, raw, rect)
-                        placed = True
+                        if _place_on_rect(page, ftype, fid, raw, rect):
+                            placed = True
 
-            if not placed:
-                logger.info('Skipping stamp for %s — no label match and no safe coords', fid)
+            if placed:
+                placed_ids.add(fid)
+            else:
+                logger.warning('Skipping stamp for %s — no label match and no safe coords', fid)
 
-        # Flatten any leftover form widgets so stamps/values stay visible as ink
+        missing_sigs = [
+            sid for sid in _CANONICAL_SIGNATURE_IDS
+            if isinstance(values.get(sid), str)
+            and str(values.get(sid)).startswith('data:image')
+            and sid not in placed_ids
+        ]
+        if missing_sigs:
+            raise ValueError(
+                'Could not place signature ink on the lease PDF for: '
+                + ', '.join(missing_sigs)
+            )
+
         has_widgets = any(bool(list(page.widgets() or [])) for page in doc)
         if has_widgets and hasattr(doc, 'bake'):
             doc.bake(annots=True, widgets=True)
 
-        doc.save(out, deflate=True, garbage=4)
+        doc.save(out, deflate=True, garbage=3)
+        out.seek(0)
+        result = out.read()
     finally:
-        doc.close()
-    out.seek(0)
-    return out.read()
+        try:
+            doc.close()
+        except Exception:
+            pass
+    return result
