@@ -2020,7 +2020,21 @@ export const api = {
       `${API_URL}/tenants/${tenantId}/account-statement/?format=${format}`,
       { headers: getHeaders(false) },
     );
-    if (!response.ok) throw new Error('Failed to download statement');
+    if (!response.ok) {
+      let detail = 'Failed to download statement';
+      try {
+        const err = await response.json();
+        detail = err.detail || err.error || err.message || detail;
+      } catch {
+        /* non-JSON error body */
+      }
+      throw new Error(detail);
+    }
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const err = await response.json().catch(() => null);
+      throw new Error(err?.detail || err?.error || 'Failed to download statement');
+    }
     return await response.blob();
   },
 
