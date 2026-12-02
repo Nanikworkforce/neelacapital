@@ -76,18 +76,44 @@ _ACRO_EXACT = {
     'occupants': 'other_occupants',
 }
 
+# Prefer explicit *Name* labels. Bare "Tenant:" / "Resident:" often match glossary prose.
 _NAME_LABELS = (
     "Tenant's Name:",
     "Tenant’s Name:",
     'Tenant Name:',
+    'Name of Tenant:',
+    'Lessee Name:',
+    'Resident Name:',
+    'Renter Name:',
+    'Tenant Full Name:',
+    'Full Name:',
     'Tenant(s):',
     'Tenants:',
-    'Lessee Name:',
-    'Lessee:',
-    'Resident Name:',
-    'Resident:',
-    'Renter Name:',
-    'Name of Tenant:',
+)
+
+# Legal / form words that must never become a person name
+_NAME_JUNK_RE = re.compile(
+    r'\b(?:'
+    r'agreement|identified|hereinafter|referred|means|shall|party|parties|'
+    r'landlord|tenant|lessee|lessor|resident|renter|occupant|occupants|'
+    r'below|above|made|dated|county|state|between|among|collectively|'
+    r'print|signature|sign|page|section|article|exhibit|witness|whereof|'
+    r'undersigned|premises|property|address|email|phone|telephone|deposit|'
+    r'monthly|rent|lease|term|commencement|expiration'
+    r')\b',
+    re.I,
+)
+_PERSON_NAME_RE = re.compile(
+    r"^[A-Za-z][A-Za-z'\.\-]*(?:\s+[A-Za-z][A-Za-z'\.\-]*){0,3}$"
+)
+_PLACEHOLDER_EMAIL_DOMAINS = (
+    'example.com',
+    'example.org',
+    'example.net',
+    'email.com',
+    'test.com',
+    'domain.com',
+    'yourdomain.com',
 )
 _EMAIL_LABELS = (
     "Tenant's Email:",
@@ -247,13 +273,63 @@ def _parse_date(raw: str) -> str | None:
     return None
 
 
+def _sanitize_person_name_raw(raw: str) -> str:
+    """Clip spatial/text bleed before name validation."""
+    v = _clean(raw)
+    if not v:
+        return ''
+    # Stop at quotes / closing paren common in "Agreement") prose
+    v = re.split(r'["”\)\(]|,\s*(?:LLC|Inc\.?|LP|LLP)\b', v, maxsplit=1)[0]
+    v = re.split(
+        r'\b(?:Tenant\'?s|Lessee|Resident|Email|Phone|Occupant|Property|Address|'
+        r'Agreement|identified|hereinafter|referred|means|shall)\b',
+        v,
+        maxsplit=1,
+        flags=re.I,
+    )[0]
+    v = _clean(v.strip(' ,.;:"\''))
+    # Keep at most 4 name tokens
+    parts = v.split()
+    if len(parts) > 4:
+        v = ' '.join(parts[:4])
+    return v
+
+
+def _looks_like_person_name(value: str) -> bool:
+    """True only for plausible people names — reject lease boilerplate."""
+    v = _sanitize_person_name_raw(value)
+    if not v or len(v) < 2 or len(v) > 60:
+        return False
+    if _is_label_like(v):
+        return False
+    if _NAME_JUNK_RE.search(v):
+        return False
+    if re.search(r'\d', v):
+        return False
+    if not _PERSON_NAME_RE.match(v):
+        return False
+    words = v.split()
+    # Single lowercase fragments like "identified"
+    if len(words) == 1 and words[0].islower():
+        return False
+    if v.lower() in {
+        'n/a', 'na', 'none', 'tbd', 'unknown', 'identified', 'agreement',
+        'tenant', 'lessee', 'resident', 'renter', 'landlord',
+    }:
+        return False
+    # Require at least one capital letter (filled names / Title Case)
+    if not re.search(r'[A-Z]', v):
+        return False
+    return True
+
+
 def _split_name(full: str) -> tuple[str, str]:
-    full = _clean(full)
-    if not full or _is_label_like(full):
+    full = _sanitize_person_name_raw(full)
+    if not full or not _looks_like_person_name(full):
         return '', ''
     full = re.sub(r'\b(tenant|lessee|resident|renter)s?\b', '', full, flags=re.I).strip(' ,')
     parts = [p for p in full.split() if p and not _is_label_like(p)]
-    if not parts:
+    if not parts or not _looks_like_person_name(' '.join(parts)):
         return '', ''
     if len(parts) == 1:
         return parts[0], ''
@@ -261,8 +337,26 @@ def _split_name(full: str) -> tuple[str, str]:
 
 
 def _is_skipped_email(email: str) -> bool:
-    e = (email or '').lower()
-    return any(part in e for part in _SKIP_EMAIL_PARTS)
+    e = (email or '').lower().strip()
+    if any(part in e for part in _SKIP_EMAIL_PARTS):
+        return True
+    domain = e.rsplit('@', 1)[-1] if '@' in e else ''
+    if domain in _PLACEHOLDER_EMAIL_DOMAINS:
+        return True
+    return False
+
+
+def _is_placeholder_phone(phone: str) -> bool:
+    """Reject NANP 555 fictional numbers commonly used in sample leases."""
+    digits = re.sub(r'\D', '', phone or '')
+    if digits.startswith('1') and len(digits) == 11:
+        digits = digits[1:]
+    if len(digits) < 7:
+        return False
+    # Exchange 555 is reserved for fiction in the US/Canada
+    if re.search(r'555\d{4}$', digits):
+        return True
+    return False
 
 
 def _looks_like_address(value: str) -> bool:
@@ -383,10 +477,16 @@ def _extract_acroform(doc: fitz.Document) -> dict[str, str]:
                     out[key] = email
             elif key == 'phone':
                 pm = _PHONE_RE.search(_normalize_text(val))
-                out[key] = pm.group(0) if pm else val
+                phone = pm.group(0) if pm else val
+                if phone and not _is_placeholder_phone(phone):
+                    out[key] = phone
             elif key == 'property_address':
                 if _looks_like_address(val) or len(val) > 8:
                     out[key] = val
+            elif key == 'tenant_name':
+                name = _sanitize_person_name_raw(val)
+                if name and _looks_like_person_name(name):
+                    out[key] = name
             else:
                 out[key] = val
     return out
@@ -499,16 +599,9 @@ def _extract_spatial(doc: fitz.Document) -> dict[str, str]:
     out: dict[str, str] = {}
 
     name = _spatial_value_for_labels(doc, _NAME_LABELS)
-    if name and not _is_label_like(name):
-        # Stop at next field words that slipped onto the same band
-        name = re.split(
-            r'\b(?:Tenant\'?s|Lessee|Resident|Email|Phone|Occupant|Property|Address)\b',
-            name,
-            maxsplit=1,
-            flags=re.I,
-        )[0].strip(' ,')
-        if name and not _is_label_like(name):
-            out['tenant_name'] = name
+    name = _sanitize_person_name_raw(name) if name else ''
+    if name and _looks_like_person_name(name):
+        out['tenant_name'] = name
 
     email_raw = _spatial_value_for_labels(doc, _EMAIL_LABELS)
     if email_raw:
@@ -520,10 +613,13 @@ def _extract_spatial(doc: fitz.Document) -> dict[str, str]:
     phone_raw = _spatial_value_for_labels(doc, _PHONE_LABELS)
     if phone_raw:
         pm = _PHONE_RE.search(_normalize_text(phone_raw))
+        phone = ''
         if pm:
-            out['phone'] = pm.group(0)
+            phone = pm.group(0)
         elif re.search(r'\d{7,}', re.sub(r'\D', '', phone_raw)):
-            out['phone'] = phone_raw
+            phone = phone_raw
+        if phone and not _is_placeholder_phone(phone):
+            out['phone'] = phone
 
     addr = _spatial_value_for_labels(doc, _ADDRESS_LABELS)
     if addr and _looks_like_address(addr):
@@ -610,7 +706,8 @@ def _extract_text_patterns(full_text: str) -> dict[str, str]:
                 r'(?:tenant|lessee|resident)\s*\(\s*s\s*\)\s*[:\-]\s*([A-Za-z][A-Za-z\'\-\s\.]{1,60})',
             ),
         )
-    if name and not _is_label_like(name):
+    name = _sanitize_person_name_raw(name) if name else ''
+    if name and _looks_like_person_name(name):
         out['tenant_name'] = name
 
     email = _first_labeled(t, _EMAIL_LABELS)
@@ -640,7 +737,9 @@ def _extract_text_patterns(full_text: str) -> dict[str, str]:
     phone = _first_labeled(t, _PHONE_LABELS)
     if phone and not _is_label_like(phone):
         pm = _PHONE_RE.search(_normalize_text(phone))
-        out['phone'] = pm.group(0) if pm else phone
+        phone_val = pm.group(0) if pm else phone
+        if phone_val and not _is_placeholder_phone(phone_val):
+            out['phone'] = phone_val
     else:
         near = re.search(
             r'(?:tenant|lessee|resident).{0,40}?(?:phone|telephone|mobile|cell).{0,60}',
@@ -649,7 +748,7 @@ def _extract_text_patterns(full_text: str) -> dict[str, str]:
         )
         if near:
             pm = _PHONE_RE.search(_normalize_text(near.group(0)))
-            if pm:
+            if pm and not _is_placeholder_phone(pm.group(0)):
                 out['phone'] = pm.group(0)
 
     addr = _first_labeled(t, _ADDRESS_LABELS, max_len=200)
@@ -856,15 +955,22 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
                 )
 
         first, last = _split_name(merged.get('tenant_name', ''))
-        # Reject garbage name splits from next-label pollution
-        if _is_label_like(first) or _is_label_like(last):
+        # Reject garbage name splits from next-label / boilerplate pollution
+        if not _looks_like_person_name(f'{first} {last}'.strip()):
             first, last = '', ''
+
+        email = merged.get('email') or ''
+        if email and _is_skipped_email(email):
+            email = ''
+        phone = merged.get('phone') or ''
+        if phone and _is_placeholder_phone(phone):
+            phone = ''
 
         result = {
             'first_name': first,
             'last_name': last,
-            'email': merged.get('email') or '',
-            'phone': merged.get('phone') or '',
+            'email': email,
+            'phone': phone,
             'property_address': merged.get('property_address') or '',
             'unit_label': merged.get('property_address') or '',
             'rent_amount': merged.get('rent_amount') or '',
