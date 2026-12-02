@@ -1114,10 +1114,31 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                    </div>
                 )}
                  {userStatus === 'applicant_pending' && (
-                  <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-2xl p-10 text-center">
-                    <Clock className="w-16 h-16 text-blue-500 mx-auto mb-6" />
-                    <h3 className="text-2xl font-bold text-blue-900 mb-4">Application Under Review</h3>
+                  <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-2xl p-10 text-center space-y-4">
+                    <Clock className="w-16 h-16 text-blue-500 mx-auto" />
+                    <h3 className="text-2xl font-bold text-blue-900">Application Under Review</h3>
                     <p className="text-blue-700 text-lg">We are processing your background check. This usually takes 24-48 hours.</p>
+                    {(currentTenant?.applicationData?.resubmitAllowed || tempTenant?.applicationData?.resubmitAllowed) ? (
+                      <div className="max-w-xl mx-auto text-left bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-950">
+                        <p className="font-semibold mb-1">We need a little more from you</p>
+                        <p className="text-sm whitespace-pre-wrap mb-3">
+                          {(currentTenant?.applicationData?.requestResubmitMessage
+                            || tempTenant?.applicationData?.requestResubmitMessage
+                            || 'Please add income details or upload another paycheck / bank statement.')}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setView('check_status')}
+                          className="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700"
+                        >
+                          Update application (Check Status)
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-blue-800">
+                        If we email you for more documents, use Check Application Status with the same email and phone to update.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

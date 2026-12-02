@@ -397,13 +397,14 @@ export const useAuth = (): UseAuthReturn => {
   const [tempTenant, setTempTenant] = useState<Tenant | null>(null);
 
   const handleStatusFound = (status: string, tenant: any, setView: (view: string) => void) => {
+    const app = tenant.application_data || null;
     const mappedTenant: Tenant = {
       id: String(tenant.id),
       name: tenant.name || '',
       email: tenant.email || '',
       phone: tenant.phone || '',
       status: tenant.status || 'Applicant',
-      propertyUnit: tenant.property_unit || '',
+      propertyUnit: tenant.property_unit || tenant.propertyUnit || '',
       leaseStart: tenant.lease_start || null,
       leaseEnd: tenant.lease_end || null,
       rentAmount: parseFloat(tenant.rent_amount || '0'),
@@ -411,8 +412,18 @@ export const useAuth = (): UseAuthReturn => {
       balance: parseFloat(tenant.balance || '0'),
       creditScore: tenant.credit_score || null,
       backgroundCheckStatus: tenant.background_check_status || null,
-      applicationData: tenant.application_data || null,
-      leaseStatus: tenant.lease_status || null,
+      applicationData: app
+        ? {
+            submissionDate: app.submissionDate || '',
+            resubmitAllowed: Boolean(app.resubmitAllowed),
+            requestResubmitMessage: app.requestResubmitMessage || '',
+            incomeBelow3xRent: Boolean(app.incomeBelow3xRent),
+            resubmittedAt: app.resubmittedAt || '',
+            monthlyIncome: app.monthlyIncome,
+            currentEmployer: app.currentEmployer,
+          }
+        : null,
+      leaseStatus: tenant.lease_status || tenant.leaseStatus || null,
       signedLeaseUrl: tenant.signed_lease_url || null,
       photoIdFiles: tenant.photo_id_files || [],
       incomeVerificationFiles: tenant.income_verification_files || [],

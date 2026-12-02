@@ -31,7 +31,15 @@ export interface ApplicationData {
   earlyMoveInDate?: string;
   leaseOptions?: Record<string, unknown>;
   documentReviews?: Record<string, { status?: string; note?: string }>;
+  /** Soft flag: monthly income is under 3× rent (application still accepted). */
+  incomeBelow3xRent?: boolean;
+  incomeToRentRatio?: number;
+  incomeRequiredFor3x?: number;
+  additionalIncomeNote?: string;
   requestResubmitMessage?: string;
+  resubmitAllowed?: boolean;
+  resubmitRequestedAt?: string;
+  resubmittedAt?: string;
   moveOut?: {
     status?: string;
     moveOutDate?: string;
