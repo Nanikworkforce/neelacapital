@@ -34,6 +34,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [exportFrom, setExportFrom] = useState('');
   const [exportTo, setExportTo] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
   
   // Mutable State for Demo
   const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
@@ -191,22 +192,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       return;
     }
     
+    setIsCreatingInvoice(true);
     try {
-      // Create a Payment object which will trigger the invoice email automatically
       const newPayment: Partial<Payment> = {
         tenantId: selectedTenantId,
         amount: invoiceAmount,
         date: new Date().toISOString().split('T')[0],
         status: 'Pending',
-        type: 'Rent', // Default type, can be customized based on description
-        method: 'Invoice', // Indicates this is an invoice
+        type: 'Rent',
+        method: 'Invoice',
         reference: description || 'Manual Invoice',
       };
-      
-      // Save payment to backend - this will attempt to send invoice email
+
       const created = await api.createPayment(newPayment);
-      
-      // Create local invoice object for display
+
       const newInvoice: Invoice = {
         id: `inv-${Date.now()}`,
         tenantId: selectedTenantId,
@@ -215,26 +214,27 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         amount: invoiceAmount,
         period: description || 'Manual Charge',
         status: 'Pending',
-        items: [{ description: description || 'Miscellaneous Charge', amount: invoiceAmount }]
+        items: [{ description: description || 'Miscellaneous Charge', amount: invoiceAmount }],
       };
       setInvoices([newInvoice, ...invoices]);
-      
-      // Refresh data to get updated balances
-      if (onDataChange) {
-        await onDataChange();
-      }
-      
+
       setShowCreateInvoice(false);
       const tenantName = tenantsMap[selectedTenantId]?.name ?? 'tenant';
+      const emailQueued = created.invoice_email_sent !== false;
       setModalState({
         isOpen: true,
         title: 'Invoice Created',
-        message: created.invoice_email_sent === false
-          ? `Invoice created successfully, but the email could not be sent to ${tenantName}. Please check email configuration (e.g. SendGrid API key and from-address).`
-          : `Invoice created successfully and email sent to ${tenantName}!`,
-        type: created.invoice_email_sent === false ? 'info' : 'success',
+        message: emailQueued
+          ? `Invoice created for ${tenantName}. An email is being sent to their inbox.`
+          : `Invoice created for ${tenantName}, but the email could not be queued. Check Email logs / SendGrid settings if they do not receive it.`,
+        type: emailQueued ? 'success' : 'info',
       });
       resetForms();
+
+      // Refresh balances in the background — don't block the success UI
+      if (onDataChange) {
+        void onDataChange().catch((err) => console.error('Refresh after invoice failed:', err));
+      }
     } catch (error) {
       console.error('Error creating invoice:', error);
       setModalState({
@@ -243,6 +243,8 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         message: error instanceof Error ? error.message : 'Failed to create invoice',
         type: 'error',
       });
+    } finally {
+      setIsCreatingInvoice(false);
     }
   };
 
@@ -1315,8 +1317,23 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     />
                  </div>
                  <div className="flex justify-end gap-3 mt-6">
-                    <button onClick={() => setShowCreateInvoice(false)} className="px-4 py-2 text-slate-500 hover:text-slate-700">Cancel</button>
-                    <button onClick={handleCreateInvoice} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium">Create Invoice</button>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateInvoice(false)}
+                      disabled={isCreatingInvoice}
+                      className="px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateInvoice()}
+                      disabled={isCreatingInvoice || !selectedTenantId || !amount}
+                      className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 inline-flex items-center gap-2"
+                    >
+                      {isCreatingInvoice ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                      {isCreatingInvoice ? 'Creating…' : 'Create Invoice'}
+                    </button>
                  </div>
               </div>
            </div>
