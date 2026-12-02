@@ -2876,7 +2876,8 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
         try:
-            stamp_fields = fields_for_role(party, legal_doc=legal_doc) or fields
+            from .lease_signing import merge_stamp_fields
+            stamp_fields = merge_stamp_fields(fields_for_role(party, legal_doc=legal_doc), fields)
             stamp_and_save(legal_doc, pdf_bytes, stamp_fields, values, filename)
         except Exception as e:
             logger.error(f"Error stamping PDF: {e}", exc_info=True)
@@ -4940,8 +4941,8 @@ def sign_lease_by_token(request):
         else:
             party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
-        # Prefer server field map so stamps land even if the client payload is thin
-        stamp_fields = fields_for_role(role, legal_doc=legal_doc) or fields
+        from .lease_signing import merge_stamp_fields
+        stamp_fields = merge_stamp_fields(fields_for_role(role, legal_doc=legal_doc), fields)
         stamp_and_save(legal_doc, pdf_bytes, stamp_fields, values, filename)
     except Exception as e:
         logger.error(f"Error stamping PDF (token signing): {e}", exc_info=True)

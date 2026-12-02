@@ -260,13 +260,17 @@ def create_lease_download_token(legal_doc, *, days: int = 30) -> LeaseSigningTok
 
 
 def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
-    """Persist stamped PDF to Cloudinary (preferred) or local storage."""
+    """Persist stamped PDF to Cloudinary (preferred) or local storage, then save to DB."""
     from .pdf_storage import pdf_cache_invalidate_prefix, pdf_cache_set
+
+    if not signed_pdf_bytes:
+        raise ValueError('Refusing to save empty stamped PDF')
 
     old_name = (getattr(legal_doc.pdf_file, 'name', None) or '').lstrip('/')
     if old_name:
         pdf_cache_invalidate_prefix(old_name)
 
+    saved = False
     if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
         try:
             import cloudinary.uploader
@@ -286,25 +290,25 @@ def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
                 public_id=public_id_new,
                 type="upload",
                 format="pdf",
+                overwrite=True,
+                invalidate=True,
             )
             legal_doc.pdf_file.name = upload_result.get('public_id') or public_id_new
-            # Proxy URL (auth or signing token) — signed_pdf_url was never written before.
             legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
-            # Warm cache so post-sign preview does not re-download from Cloudinary.
-            pdf_cache_set(
-                legal_doc.pdf_file.name.lstrip('/'),
-                signed_pdf_bytes,
-                getattr(legal_doc, 'status', '') or '',
-            )
-            return
+            # Persist path immediately so later status updates cannot keep the draft PDF.
+            legal_doc.save(update_fields=['pdf_file', 'signed_pdf_url'])
+            pdf_cache_set(legal_doc.pdf_file.name.lstrip('/'), signed_pdf_bytes)
+            saved = True
         except Exception as e:
             logger.error(f"Cloudinary upload failed for signed PDF: {e}")
 
-    legal_doc.pdf_file.save(filename, ContentFile(signed_pdf_bytes), save=False)
-    legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
-    name = (legal_doc.pdf_file.name or '').lstrip('/')
-    if name:
-        pdf_cache_set(name, signed_pdf_bytes, getattr(legal_doc, 'status', '') or '')
+    if not saved:
+        legal_doc.pdf_file.save(filename, ContentFile(signed_pdf_bytes), save=True)
+        legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
+        legal_doc.save(update_fields=['signed_pdf_url'])
+        name = (legal_doc.pdf_file.name or '').lstrip('/')
+        if name:
+            pdf_cache_set(name, signed_pdf_bytes)
 
 
 def _persist_signature_images(legal_doc, values: dict) -> dict:
@@ -393,6 +397,24 @@ def get_saved_signature(role: str = 'landlord') -> str:
     return data if data.startswith('data:image') else ''
 
 
+def merge_stamp_fields(primary, secondary=None) -> list:
+    """Combine server + client field defs without dropping either side's ids."""
+    out: list = []
+    seen: set = set()
+    for source in (primary, secondary):
+        if not isinstance(source, list):
+            continue
+        for f in source:
+            if not isinstance(f, dict):
+                continue
+            fid = f.get('id')
+            if not fid or fid in seen:
+                continue
+            out.append(f)
+            seen.add(fid)
+    return out
+
+
 def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -> bytes:
     # Inject print names so label-based stamping can fill "Print Name:" lines
     merged = dict(values or {})
@@ -416,7 +438,35 @@ def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -
         words = [w for w in str(merged.get('landlord_print_name') or '').split() if w[:1].isalpha()]
         merged['landlord_initials'] = ''.join(w[0].upper() for w in words[:3])
     _persist_signature_images(legal_doc, merged)
-    signed_pdf_bytes = stamp_signed_pdf(pdf_bytes, fields, merged)
+
+    # Guarantee label-backed fields are present even when Place-fields used custom ids.
+    stamp_fields = list(fields or [])
+    known_ids = {f.get('id') for f in stamp_fields if isinstance(f, dict)}
+    for fid, ftype in (
+        ('tenant_signature', 'signature'),
+        ('tenant_signature_date', 'text'),
+        ('tenant_initials', 'text'),
+        ('landlord_signature', 'signature'),
+        ('landlord_signature_date', 'text'),
+        ('landlord_initials', 'text'),
+        ('occupant_signature', 'signature'),
+        ('occupant_signature_date', 'text'),
+    ):
+        if fid in known_ids:
+            continue
+        if merged.get(fid) in (None, ''):
+            continue
+        stamp_fields.append({'id': fid, 'type': ftype, 'page': 13, 'x': 0.2, 'y': 0.5, 'width': 0.3, 'height': 0.05})
+
+    party_sig = None
+    for cand in ('landlord_signature', 'tenant_signature', 'occupant_signature'):
+        if isinstance(merged.get(cand), str) and merged.get(cand).startswith('data:image'):
+            party_sig = cand
+            break
+    if not party_sig:
+        raise ValueError('A drawn signature image is required before the lease PDF can be updated.')
+
+    signed_pdf_bytes = stamp_signed_pdf(pdf_bytes, stamp_fields, merged)
     save_stamped_pdf(legal_doc, signed_pdf_bytes, filename)
     return signed_pdf_bytes
 
