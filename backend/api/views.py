@@ -245,6 +245,14 @@ class InquiryViewSet(viewsets.ModelViewSet):
             raise PermissionDenied('Only staff can delete inquiries.')
         instance.delete()
 
+    @action(detail=False, methods=['get'], url_path='unread-count')
+    def unread_count(self, request):
+        """Lightweight badge count: inquiries still marked new."""
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Staff only.')
+        count = Inquiry.objects.filter(status='new').count()
+        return Response({'count': count, 'status': 'new'})
+
     def create(self, request, *args, **kwargs):
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         first_name = (data.get('first_name') or data.get('firstName') or '').strip()
@@ -5030,32 +5038,17 @@ def sign_lease_by_token(request):
 
     values = request.data.get('values')
     fields = request.data.get('fields')
-    filled_content = request.data.get('filled_content')
+    signer_note = (request.data.get('signer_note') or request.data.get('message') or '').strip()
+    if len(signer_note) > 2000:
+        signer_note = signer_note[:2000]
     if not isinstance(values, dict):
         return Response({'error': 'values must be an object'}, status=status.HTTP_400_BAD_REQUEST)
     if not isinstance(fields, list):
         return Response({'error': 'fields must be an array'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Bake interactive blank fills into text and rebuild PDF so ticks/inputs
-    # land on the document (not only the HTML signing view).
-    try:
-        from .lease_service import bake_inline_fills
-
-        base_content = (
-            filled_content
-            if isinstance(filled_content, str) and filled_content.strip()
-            else (legal_doc.generated_content or '')
-        )
-        baked = bake_inline_fills(base_content, values)
-        if baked and baked != (legal_doc.generated_content or ''):
-            legal_doc.generated_content = baked
-            legal_doc.save(update_fields=['generated_content'])
-        # Keep the branded template PDF when available — do not rebuild a
-        # plain text PDF that drops the logo/layout. Stamp onto existing PDF.
-        pdf_bytes = None
-    except Exception as e:
-        logger.warning(f"Could not bake lease content before stamp: {e}")
-        pdf_bytes = None
+    # Signing must not rewrite lease body (co-signer, utilities, etc.).
+    # Stamp signatures onto the existing branded PDF only.
+    pdf_bytes = None
 
     if not pdf_bytes:
         if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
@@ -5096,6 +5089,8 @@ def sign_lease_by_token(request):
         'user_agent': (request_obj.META.get('HTTP_USER_AGENT') or '')[:500],
         'method': 'token_link',
     }
+    if signer_note:
+        audit['note'] = signer_note
 
     signing_token.used_at = timezone.now()
     signing_token.save(update_fields=['used_at'])
@@ -5107,6 +5102,28 @@ def sign_lease_by_token(request):
 
     if role == LST.ROLE_TENANT:
         complete_tenant_signature(legal_doc, audit)
+        if signer_note:
+            try:
+                from .activity import log_activity, notify_user
+                from django.contrib.auth import get_user_model
+                log_activity(
+                    action='lease_signer_note',
+                    summary=f'{legal_doc.tenant.name} left a note while signing',
+                    tenant=legal_doc.tenant,
+                    legal_document=legal_doc,
+                    metadata={'note': signer_note, 'party': role},
+                )
+                for staff in get_user_model().objects.filter(is_staff=True, is_active=True)[:25]:
+                    notify_user(
+                        staff,
+                        title=f'Signer note: {legal_doc.tenant.name}',
+                        body=signer_note[:500],
+                        category='lease',
+                        link='/portal/#tenants',
+                        tenant=legal_doc.tenant,
+                    )
+            except Exception as note_err:
+                logger.warning('Could not record signer note: %s', note_err)
         next_status = legal_doc.status
         if next_status == STATUS_AWAITING_OCCUPANT:
             msg = 'Tenant signature recorded. The adult occupant has been emailed to sign next.'

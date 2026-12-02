@@ -204,6 +204,7 @@ const PropertyManagerView: React.FC = () => {
   const navigate = useNavigate();
   usePageMeta(SEO_PAGES.managerPortal);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
+  const [inquiryUnreadCount, setInquiryUnreadCount] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [properties, setProperties] = useState<Property[]>([]);
@@ -565,7 +566,29 @@ const PropertyManagerView: React.FC = () => {
     if (areas.includes('maintenance')) refreshMaintenance();
     if (areas.includes('expenses')) refreshExpenses();
     if (areas.includes('properties')) api.getProperties().then(setProperties).catch(() => {});
+    if (areas.includes('inquiries')) {
+      api.getInquiryUnreadCount().then(setInquiryUnreadCount).catch(() => {});
+    }
   });
+
+  useEffect(() => {
+    if (loading || accountStatus !== 'approved') {
+      setInquiryUnreadCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      api.getInquiryUnreadCount()
+        .then((n) => { if (!cancelled) setInquiryUnreadCount(n); })
+        .catch(() => {});
+    };
+    refresh();
+    const id = window.setInterval(refresh, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [loading, accountStatus, activeTab]);
 
   const handleLogout = () => {
     logout('manager');
@@ -1730,6 +1753,7 @@ const PropertyManagerView: React.FC = () => {
         <nav className="flex-1 p-3 sm:p-4 space-y-1 overflow-y-auto overscroll-contain">
           {navItems.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
+            const badge = id === 'inquiries' ? inquiryUnreadCount : 0;
             return (
               <button
                 key={id}
@@ -1742,7 +1766,14 @@ const PropertyManagerView: React.FC = () => {
                 }`}
               >
                 <Icon className={`w-5 h-5 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-                <span className="truncate">{label}</span>
+                <span className="truncate flex-1 text-left">{label}</span>
+                {badge > 0 && (
+                  <span className={`inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-amber-400 text-slate-900'
+                  }`}>
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                )}
               </button>
             );
           })}

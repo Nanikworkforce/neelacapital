@@ -20,16 +20,23 @@ interface SidebarProps {
   setActiveTab: (tab: string) => void;
   isMobileMenuOpen: boolean;
   onLogout: () => void;
+  inquiryUnreadCount?: number;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isMobileMenuOpen, onLogout }) => {
+const Sidebar: React.FC<SidebarProps> = ({
+  activeTab,
+  setActiveTab,
+  isMobileMenuOpen,
+  onLogout,
+  inquiryUnreadCount = 0,
+}) => {
   const menuItems = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'tenants', label: 'Tenants & Leases', icon: Users },
     { id: 'short-stays', label: 'Short Stays', icon: CalendarDays },
     { id: 'income-statement', label: 'Income Statement', icon: ReceiptText },
     { id: 'payments', label: 'Rent & Payments', icon: CreditCard },
-    { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText },
+    { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText, badge: inquiryUnreadCount },
     { id: 'maintenance', label: 'Maintenance', icon: Wrench },
     { id: 'operations', label: 'Operations', icon: CalendarDays },
     { id: 'legal', label: 'Legal & Compliance', icon: Gavel },
@@ -54,6 +61,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isMobileMenu
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
+          const badge = 'badge' in item ? Number(item.badge) || 0 : 0;
           return (
             <button
               key={item.id}
@@ -67,7 +75,14 @@ const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, isMobileMenu
               aria-current={isActive ? 'page' : undefined}
             >
               <Icon className={`w-4 h-4 xl:w-5 xl:h-5 mr-2 xl:mr-3 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-white transition-colors'}`} />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate flex-1 text-left">{item.label}</span>
+              {badge > 0 && (
+                <span className={`ml-2 inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold ${
+                  isActive ? 'bg-white/20 text-white' : 'bg-amber-400 text-slate-900'
+                }`}>
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              )}
             </button>
           );
         })}

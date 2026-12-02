@@ -371,6 +371,35 @@ const renderInteractiveBody = (
   }).filter(Boolean) as React.ReactNode[];
 };
 
+/** Read-only lease body — signing must not change terms (co-signer, utilities, etc.). */
+const renderReadOnlyBody = (content: string): React.ReactNode[] => {
+  const paragraphs = content.split(/\n\n+/).filter(Boolean);
+  return paragraphs.map((para, pi) => {
+    const lines = para.split('\n').filter(Boolean);
+    if (!lines.length) return null;
+    const first = lines[0].trim();
+    const isHeader =
+      /^[A-Z][A-Z\s]{2,}$/.test(first) ||
+      /^\d+\.\s+[A-Z]/.test(first);
+    if (isHeader && lines.length === 1) {
+      return (
+        <h3 key={pi} className="font-bold text-slate-900 text-sm uppercase tracking-wide mt-7 mb-1.5 print:text-black">
+          {first}
+        </h3>
+      );
+    }
+    return (
+      <div key={pi} className="text-[13px] text-slate-800 leading-[1.55] mb-3 print:text-black space-y-1">
+        {lines.map((line, li) => (
+          <div key={li} className="break-words whitespace-pre-wrap">
+            {renderTextWithTicks(line, `ro_p${pi}l${li}`)}
+          </div>
+        ))}
+      </div>
+    );
+  }).filter(Boolean) as React.ReactNode[];
+};
+
 // ─── Content renderer ─────────────────────────────────────────────────────────
 // Returns { beforeSig, introText } — content split at the SIGNATURES section.
 function splitAtSignatures(content: string): { body: string; sigIntro: string } {
@@ -500,6 +529,7 @@ const LeaseSigningPage: React.FC = () => {
   const [pdfBlobLoading, setPdfBlobLoading] = useState(false);
   const [pdfBlobError, setPdfBlobError] = useState<string | null>(null);
   const pdfBlobUrlRef = useRef<string | null>(null);
+  const [signerNote, setSignerNote] = useState('');
 
   useEffect(() => {
     if (!token) { setError('No signing token found. Please use the link from your email.'); setLoading(false); return; }
@@ -594,11 +624,15 @@ const LeaseSigningPage: React.FC = () => {
         x: f.x ?? 0, y: f.y ?? 0, width: f.width ?? 0.1, height: f.height ?? 0.05,
         stamp: f.stamp,
       }));
-      const filled_content = bakeInlineFills(data.generated_content || '', values);
+      // Do not bake HTML blank edits into the lease — terms are locked at generate time.
       const res = await fetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ values, fields: fieldsPayload, filled_content }),
+        body: JSON.stringify({
+          values,
+          fields: fieldsPayload,
+          signer_note: signerNote.trim() || undefined,
+        }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Submission failed.');
@@ -884,8 +918,8 @@ const LeaseSigningPage: React.FC = () => {
 
           <div className="lease-paper bg-white rounded-2xl shadow-md border border-slate-200 p-8 md:p-12 print:rounded-none print:shadow-none print:border-none">
 
-            {/* Prefer branded PDF; only fall back to HTML body if no PDF URL */}
-            {!isLandlordParty && !isOccupantParty && !data?.pdf_url && renderInteractiveBody(body, values, update)}
+            {/* Prefer branded PDF; HTML fallback is read-only (no term edits). */}
+            {!isLandlordParty && !isOccupantParty && !data?.pdf_url && renderReadOnlyBody(body)}
 
             {/* ── SIGNATURES section ── */}
             <div className={`${data?.pdf_url || isLandlordParty || isOccupantParty ? '' : 'mt-8 pt-6 border-t-2 border-slate-300'} print:border-black`}>
@@ -1002,6 +1036,25 @@ const LeaseSigningPage: React.FC = () => {
                 </>
               )}
 
+              {/* Optional note to landlord — does not change the lease */}
+              {!isLandlordParty && !isOccupantParty && (
+                <div className="mb-6 no-print p-4 rounded-xl border border-slate-200 bg-slate-50">
+                  <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
+                    Message to landlord (optional)
+                  </label>
+                  <p className="text-xs text-slate-500 mb-2">
+                    Questions or requests only — this does not change the lease. Staff will follow up separately if needed.
+                  </p>
+                  <textarea
+                    value={signerNote}
+                    onChange={(e) => setSignerNote(e.target.value.slice(0, 2000))}
+                    rows={3}
+                    placeholder="e.g. I have a question about the move-in date…"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                  />
+                </div>
+              )}
+
               {/* Submit */}
               <div className="mt-6 no-print">
                 {submitError && (
@@ -1020,7 +1073,7 @@ const LeaseSigningPage: React.FC = () => {
                 <p className="text-xs text-slate-400 text-center mt-2">
                   {isLandlordParty
                     ? 'By signing, you confirm this lease for Neela Capital Investments.'
-                    : 'By signing, you agree to all terms stated in this lease.'}
+                    : 'By signing, you agree to all terms stated in this lease. Lease terms cannot be edited here.'}
                 </p>
               </div>
             </div>

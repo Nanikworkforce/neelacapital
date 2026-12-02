@@ -76,6 +76,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const [tenantsInitialTab, setTenantsInitialTab] = useState<'residents' | 'applicants'>('residents');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [inquiryUnreadCount, setInquiryUnreadCount] = useState(0);
   const appScrollRef = useRef<HTMLDivElement>(null);
 
   // State for data
@@ -136,7 +137,29 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
     if (areas.includes('payments')) api.getPayments().then(setPayments).catch(() => {});
     if (areas.includes('maintenance')) api.getMaintenanceRequests().then(setMaintenance).catch(() => {});
     if (areas.includes('properties')) api.getProperties().then(setProperties).catch(() => {});
+    if (areas.includes('inquiries')) {
+      api.getInquiryUnreadCount().then(setInquiryUnreadCount).catch(() => {});
+    }
   });
+
+  useEffect(() => {
+    if (!liveEnabled) {
+      setInquiryUnreadCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      api.getInquiryUnreadCount()
+        .then((n) => { if (!cancelled) setInquiryUnreadCount(n); })
+        .catch(() => {});
+    };
+    refresh();
+    const id = window.setInterval(refresh, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [liveEnabled, activeTab]);
 
   // When returning from /admin login, switch to admin dashboard and load data
   useEffect(() => {
@@ -487,6 +510,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
             setActiveTab={handleSidebarNavigation}
             isMobileMenuOpen={isMobileMenuOpen}
             onLogout={handleLogout}
+            inquiryUnreadCount={inquiryUnreadCount}
           />
         </Suspense>
       )}
