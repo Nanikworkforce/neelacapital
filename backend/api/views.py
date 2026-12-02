@@ -3347,34 +3347,45 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
                     tenant, template, fill_values=fill_values,
                     sign_landlord=bool(request.data.get('sign_landlord')),
                 )
-            elif custom_content:                
-                buffer = BytesIO()
-                doc = SimpleDocTemplate(buffer, pagesize=letter,
-                                       rightMargin=72, leftMargin=72,
-                                       topMargin=72, bottomMargin=18)
-                elements = []
-                styles = getSampleStyleSheet()
-                title_style = ParagraphStyle(
-                    'CustomTitle',
-                    parent=styles['Heading1'],
-                    fontSize=16,
-                    textColor=colors.HexColor('#1e293b'),
-                    spaceAfter=30,
-                    alignment=1,
+            elif custom_content:
+                # Text edits must not drop the branded Neela letterhead PDF for
+                # residential leases — always prefer generate_lease_pdf (branded fill).
+                tpl_name = (template.name or '').lower() if template else ''
+                is_notice_like = any(
+                    x in tpl_name
+                    for x in ('termination', 'notice', 'authorization', 'application', 'quit', 'pay or')
                 )
-                if not template:
-                    elements.append(Paragraph("RESIDENTIAL LEASE AGREEMENT", title_style))
-                    elements.append(Spacer(1, 0.2*inch))
-                paragraphs = custom_content.split('\n\n')
-                for para in paragraphs:
-                    if para.strip():
-                        para = para.strip().replace('\n', '<br/>')
-                        elements.append(Paragraph(para, styles['Normal']))
-                        elements.append(Spacer(1, 0.1*inch))
-                doc.build(elements)
-                buffer.seek(0)
-                filled_content = custom_content
-                pdf_buffer = buffer
+                if template and not is_notice_like:
+                    pdf_buffer, _branded_text = generate_lease_pdf(tenant, template)
+                    filled_content = custom_content
+                else:
+                    buffer = BytesIO()
+                    doc = SimpleDocTemplate(buffer, pagesize=letter,
+                                           rightMargin=72, leftMargin=72,
+                                           topMargin=72, bottomMargin=18)
+                    elements = []
+                    styles = getSampleStyleSheet()
+                    title_style = ParagraphStyle(
+                        'CustomTitle',
+                        parent=styles['Heading1'],
+                        fontSize=16,
+                        textColor=colors.HexColor('#1e293b'),
+                        spaceAfter=30,
+                        alignment=1,
+                    )
+                    if not template:
+                        elements.append(Paragraph("RESIDENTIAL LEASE AGREEMENT", title_style))
+                        elements.append(Spacer(1, 0.2*inch))
+                    paragraphs = custom_content.split('\n\n')
+                    for para in paragraphs:
+                        if para.strip():
+                            para = para.strip().replace('\n', '<br/>')
+                            elements.append(Paragraph(para, styles['Normal']))
+                            elements.append(Spacer(1, 0.1*inch))
+                    doc.build(elements)
+                    buffer.seek(0)
+                    filled_content = custom_content
+                    pdf_buffer = buffer
             else:
                 # Generate PDF from template
                 pdf_buffer, filled_content = generate_lease_pdf(tenant, template)

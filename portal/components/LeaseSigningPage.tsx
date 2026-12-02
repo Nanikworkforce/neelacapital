@@ -519,10 +519,10 @@ const LeaseSigningPage: React.FC = () => {
   }, [token]);
 
   // Fetch PDF as same-origin blob so iframe never hits Render X-Frame / connect errors.
+  // Show branded lease PDF for every party (tenant included) — not HTML-only.
   useEffect(() => {
     const pdfUrl = data?.pdf_url;
-    const showPdfPreview = data?.party === 'landlord' || data?.party === 'occupant';
-    if (!showPdfPreview || !pdfUrl) {
+    if (!pdfUrl) {
       if (pdfBlobUrlRef.current) {
         URL.revokeObjectURL(pdfBlobUrlRef.current);
         pdfBlobUrlRef.current = null;
@@ -832,17 +832,20 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z" />
               </svg>
               <span>
-                Fields already filled from your application are shown as text. Blank underlined fields and checkboxes
-                (<span className="font-semibold">[ ]</span>) are interactive — click or tap to fill them in before signing.
+                Review the full branded lease PDF below, then complete acknowledgements and your signature.
               </span>
             </div>
           )}
 
-          {(isLandlordParty || isOccupantParty) && data?.pdf_url && (
+          {data?.pdf_url && (
             <div className="mb-6 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
                 <p className="text-sm font-semibold text-slate-800">
-                  {isOccupantParty ? 'Lease PDF' : 'Tenant-signed lease PDF'}
+                  {isOccupantParty
+                    ? 'Lease PDF'
+                    : isLandlordParty
+                      ? 'Tenant-signed lease PDF'
+                      : 'Lease agreement PDF'}
                 </p>
                 <a
                   href={pdfBlobUrl || data.pdf_url}
@@ -859,7 +862,7 @@ const LeaseSigningPage: React.FC = () => {
                 </div>
               )}
               {!pdfBlobLoading && pdfBlobUrl && (
-                <iframe src={pdfBlobUrl} title="Tenant-signed lease" className="w-full min-h-[70vh] bg-slate-100" />
+                <iframe src={pdfBlobUrl} title="Lease agreement" className="w-full min-h-[70vh] bg-slate-100" />
               )}
               {!pdfBlobLoading && !pdfBlobUrl && (
                 <div className="w-full min-h-[30vh] flex flex-col items-center justify-center gap-3 bg-slate-100 px-6 py-10 text-center">
@@ -881,10 +884,11 @@ const LeaseSigningPage: React.FC = () => {
 
           <div className="lease-paper bg-white rounded-2xl shadow-md border border-slate-200 p-8 md:p-12 print:rounded-none print:shadow-none print:border-none">
 
-            {!isLandlordParty && !isOccupantParty && renderInteractiveBody(body, values, update)}
+            {/* Prefer branded PDF; only fall back to HTML body if no PDF URL */}
+            {!isLandlordParty && !isOccupantParty && !data?.pdf_url && renderInteractiveBody(body, values, update)}
 
             {/* ── SIGNATURES section ── */}
-            <div className={`${isLandlordParty || isOccupantParty ? '' : 'mt-8 pt-6 border-t-2 border-slate-300'} print:border-black`}>
+            <div className={`${data?.pdf_url || isLandlordParty || isOccupantParty ? '' : 'mt-8 pt-6 border-t-2 border-slate-300'} print:border-black`}>
               <h3 className="font-bold text-slate-900 text-sm uppercase tracking-wide mb-3 print:text-black">
                 {isLandlordParty || isOccupantParty ? 'Complete Signature' : 'Signatures'}
               </h3>
