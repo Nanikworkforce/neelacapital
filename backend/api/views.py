@@ -1109,7 +1109,11 @@ class TenantViewSet(viewsets.ModelViewSet):
         
         user = request.user
         try:
-            tenant = Tenant.objects.filter(email=user.email).first()
+            tenant = (
+                Tenant.objects.filter(email__iexact=(user.email or '').strip())
+                .order_by('-id')
+                .first()
+            )
             if not tenant:
                 return Response(
                     {'error': 'No tenant found for this user'},
@@ -1203,15 +1207,17 @@ class TenantViewSet(viewsets.ModelViewSet):
             response['Content-Disposition'] = f'attachment; filename="{original_filename}"'
         return response
 
-    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='account-statement')
-    def account_statement(self, request, pk=None):
-        """Resident or staff: PDF/CSV statement of payments and running balance."""
-        tenant = self.get_object()
-        own = get_user_tenant(request.user)
-        if not is_staff_portal_user(request.user) and (not own or own.id != tenant.id):
-            raise PermissionDenied('You can only download your own statement.')
-
-        fmt = (request.query_params.get('format') or 'pdf').lower()
+    def _account_statement_response(self, tenant, request):
+        """Build PDF/CSV HttpResponse for a tenant account statement."""
+        # Prefer `export=` — DRF steals `?format=` for content negotiation.
+        fmt = (
+            request.query_params.get('export')
+            or request.query_params.get('file_format')
+            or request.query_params.get('format')
+            or 'pdf'
+        ).lower()
+        if fmt not in ('pdf', 'csv'):
+            fmt = 'pdf'
         start_s = request.query_params.get('start')
         end_s = request.query_params.get('end')
         payments = list(tenant.payments.order_by('date', 'id'))
@@ -1221,13 +1227,8 @@ class TenantViewSet(viewsets.ModelViewSet):
             payments = [p for p in payments if str(p.date) <= end_s]
 
         rows = []
-        running = Decimal('0')
         for p in payments:
             amt = p.amount or Decimal('0')
-            if p.status == 'Paid':
-                running -= amt
-            elif p.status == 'Pending' and not p.proof_of_payment_files:
-                running += amt
             rows.append({
                 'date': str(p.date),
                 'type': p.type,
@@ -1254,11 +1255,14 @@ class TenantViewSet(viewsets.ModelViewSet):
         buffer = BytesIO()
         doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.6 * inch, bottomMargin=0.6 * inch)
         styles = getSampleStyleSheet()
+        unit_label = (tenant.property_unit or '').strip() or 'N/A'
         story = [
             Paragraph(f'Account Statement — {tenant.name}', styles['Title']),
-            Paragraph(f'Unit: {tenant.property_unit}', styles['Normal']),
+            Paragraph(f'Unit: {unit_label}', styles['Normal']),
             Spacer(1, 0.2 * inch),
         ]
+        if not rows:
+            story.append(Paragraph('No payment activity on file yet.', styles['Normal']))
         for r in rows:
             story.append(
                 Paragraph(
@@ -1275,6 +1279,40 @@ class TenantViewSet(viewsets.ModelViewSet):
         resp = HttpResponse(pdf, content_type='application/pdf')
         resp['Content-Disposition'] = f'attachment; filename="statement_{tenant.id}.pdf"'
         return resp
+
+    @action(detail=False, methods=['get'], permission_classes=[IsAuthenticated], url_path='my-account-statement')
+    def my_account_statement(self, request):
+        """Resident download — uses the logged-in user's tenant (no pk lookup)."""
+        if is_staff_portal_user(request.user):
+            return Response(
+                {'error': 'Use /tenants/<id>/account-statement/ for staff downloads.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        tenant = get_user_tenant(request.user)
+        if not tenant:
+            return Response(
+                {'error': 'No resident account found for this login.'},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return self._account_statement_response(tenant, request)
+
+    @action(detail=True, methods=['get'], permission_classes=[IsAuthenticated], url_path='account-statement')
+    def account_statement(self, request, pk=None):
+        """Resident or staff: PDF/CSV statement of payments and running balance."""
+        own = get_user_tenant(request.user)
+        if not is_staff_portal_user(request.user):
+            # Residents always get their own row — avoid get_object 404 from stale/mismatched ids.
+            if not own:
+                return Response(
+                    {'error': 'No resident account found for this login.'},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            if pk is not None and str(own.id) != str(pk):
+                raise PermissionDenied('You can only download your own statement.')
+            tenant = own
+        else:
+            tenant = self.get_object()
+        return self._account_statement_response(tenant, request)
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='start-move-out')
     def start_move_out(self, request, pk=None):

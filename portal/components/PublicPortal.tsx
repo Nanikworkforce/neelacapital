@@ -1565,7 +1565,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                     setIsDownloadingStatement(true);
                                     setStatementDownloadError(null);
                                     try {
-                                      const blob = await api.downloadAccountStatement(String(currentTenant.id), 'pdf');
+                                      // Omit id — backend resolves the logged-in resident (avoids stale-id 404)
+                                      const blob = await api.downloadAccountStatement(undefined, 'pdf');
                                       if (!blob || blob.size === 0) {
                                         throw new Error('Statement file was empty. Try again or contact the office.');
                                       }

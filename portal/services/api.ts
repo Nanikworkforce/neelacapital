@@ -2089,13 +2089,15 @@ export const api = {
   },
 
   downloadAccountStatement: async (
-    tenantId: string,
+    tenantId?: string,
     format: 'pdf' | 'csv' = 'pdf',
   ): Promise<Blob> => {
-    const response = await fetchWithAuth(
-      `${API_URL}/tenants/${tenantId}/account-statement/?format=${format}`,
-      { headers: getHeaders(false) },
-    );
+    // Residents use my-account-statement (no pk). Staff can pass a tenant id.
+    // Use export= so DRF does not treat format= as content negotiation.
+    const path = tenantId
+      ? `${API_URL}/tenants/${tenantId}/account-statement/?export=${format}`
+      : `${API_URL}/tenants/my-account-statement/?export=${format}`;
+    const response = await fetchWithAuth(path, { headers: getHeaders(false) });
     if (!response.ok) {
       let detail = 'Failed to download statement';
       try {
