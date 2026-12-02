@@ -1076,6 +1076,15 @@ export const api = {
     updatedAt: item.updated_at,
   }),
 
+  getInquiryUnreadCount: async (): Promise<number> => {
+    const response = await fetchWithAuth(`${API_URL}/inquiries/unread-count/`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) return 0;
+    const data = await response.json().catch(() => ({ count: 0 }));
+    return Number(data.count) || 0;
+  },
+
   getInquiries: async (): Promise<Inquiry[]> => {
     const response = await fetchWithAuth(`${API_URL}/inquiries/`, {
       headers: getHeaders(false, true),
