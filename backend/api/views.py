@@ -529,6 +529,26 @@ class TenantViewSet(viewsets.ModelViewSet):
                 logger.warning(f"Celery connection failed, using threading fallback for declined email: {e}")
                 send_application_declined_email_to_user(tenant.id)
 
+    @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], url_path='extract-from-lease')
+    def extract_from_lease(self, request):
+        """
+        Staff: upload a signed lease PDF (or photo) and get autofill fields
+        for Add Existing Tenant (name, email, phone, rent, deposit, dates, address).
+        multipart: lease=<file>
+        """
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only admin or property manager can extract lease data.')
+        upload = request.FILES.get('lease') or request.FILES.get('file')
+        if not upload:
+            return Response({'error': 'Upload a lease file as "lease".'}, status=status.HTTP_400_BAD_REQUEST)
+        if upload.size and upload.size > 25 * 1024 * 1024:
+            return Response({'error': 'File too large (max 25 MB).'}, status=status.HTTP_400_BAD_REQUEST)
+        from .lease_extract import extract_lease_fields_from_bytes
+
+        raw = upload.read()
+        data = extract_lease_fields_from_bytes(raw, filename=getattr(upload, 'name', '') or '')
+        return Response(data)
+
     @action(detail=False, methods=['post'], permission_classes=[IsAuthenticated], url_path='add-existing')
     def add_existing(self, request):
         """

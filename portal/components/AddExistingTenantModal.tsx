@@ -75,10 +75,82 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
   const [docs, setDocs] = useState<{ file: File; type: string }[]>([]);
   const [sendLink, setSendLink] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const [extractNote, setExtractNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
   const set = (k: keyof typeof f, v: any) => setF(prev => ({ ...prev, [k]: v }));
+
+  const matchPropertyFromAddress = (address: string, keepRent?: boolean) => {
+    const needle = address.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!needle) return;
+    const hit = properties.find((p) => {
+      const hay = `${p.name || ''} ${p.address || ''} ${p.city || ''} ${p.state || ''}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ');
+      const tokens = needle.split(/\s+/).filter((t) => t.length > 2);
+      const matched = tokens.filter((t) => hay.includes(t)).length;
+      return matched >= Math.min(2, tokens.length) || hay.includes(needle.slice(0, 18));
+    });
+    if (!hit) return;
+    setPropertyId(String(hit.id));
+    const label = formatPropertyUnitLabel(hit.name, hit.address) || hit.name || address;
+    setF((prev) => ({
+      ...prev,
+      unitLabel: label,
+      ...(!keepRent && hit.price ? { rentAmount: String(hit.price) } : {}),
+    }));
+  };
+
+  const applyLeaseExtraction = (data: Awaited<ReturnType<typeof api.extractLeaseForTenant>>) => {
+    setF((prev) => ({
+      ...prev,
+      ...(data.first_name ? { firstName: data.first_name } : {}),
+      ...(data.last_name ? { lastName: data.last_name } : {}),
+      ...(data.email ? { email: data.email } : {}),
+      ...(data.phone ? { phone: data.phone } : {}),
+      ...(data.unit_label || data.property_address
+        ? { unitLabel: data.unit_label || data.property_address || prev.unitLabel }
+        : {}),
+      ...(data.lease_start ? { leaseStart: data.lease_start } : {}),
+      ...(data.lease_end ? { leaseEnd: data.lease_end } : {}),
+      ...(data.rent_amount ? { rentAmount: data.rent_amount } : {}),
+      ...(data.deposit ? { deposit: data.deposit } : {}),
+      ...(data.other_occupants ? { otherOccupants: data.other_occupants } : {}),
+    }));
+    if (data.property_address) matchPropertyFromAddress(data.property_address, Boolean(data.rent_amount));
+    const found = data.fields_found ?? 0;
+    const warns = (data.warnings || []).filter(Boolean);
+    if (found > 0) {
+      setExtractNote(
+        `Filled ${found} field${found === 1 ? '' : 's'} from the lease${data.source ? ` (${data.source})` : ''}. Review before saving.` +
+          (warns.length ? ` ${warns.join(' ')}` : ''),
+      );
+    } else {
+      setExtractNote(warns.join(' ') || 'No fields found — fill the form manually.');
+    }
+  };
+
+  const handleLeaseAutofill = async (file: File | null) => {
+    if (!file) return;
+    setExtracting(true);
+    setError(null);
+    setExtractNote(null);
+    try {
+      const data = await api.extractLeaseForTenant(file);
+      applyLeaseExtraction(data);
+      // Also keep the file as a signed lease document for storage on save
+      setDocs((prev) => {
+        const next = [...prev, { file, type: 'Signed Lease' }];
+        return next.slice(0, 10);
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read lease');
+    } finally {
+      setExtracting(false);
+    }
+  };
 
   useEffect(() => {
     api.getProperties().then(setProperties).catch(() => setProperties([]));
@@ -241,6 +313,36 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                   <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-sm">{error}</div>
                 )}
 
+                <Section
+                  title="Upload lease to autofill"
+                  hint="Upload their signed Texas / Neela lease PDF. We’ll pull name, contact, rent, deposit, dates, and address into the form — review before saving."
+                >
+                  <label className={`flex items-center justify-center gap-2 px-4 py-4 border-2 border-dashed rounded-lg cursor-pointer text-sm transition-colors ${
+                    extracting
+                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                      : 'border-indigo-300 hover:border-indigo-500 hover:bg-indigo-50/50 text-indigo-800'
+                  }`}>
+                    {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    {extracting ? 'Reading lease…' : 'Choose lease PDF or photo'}
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      className="hidden"
+                      disabled={extracting}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        e.target.value = '';
+                        void handleLeaseAutofill(file);
+                      }}
+                    />
+                  </label>
+                  {extractNote && (
+                    <p className="mt-3 text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      {extractNote}
+                    </p>
+                  )}
+                </Section>
+
                 <Section title="Personal information">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Field label="First name" required><input className={inputCls} value={f.firstName} onChange={e => set('firstName', e.target.value)} /></Field>
@@ -333,7 +435,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                   </p>
                 </Section>
 
-                <Section title="Signed documents" hint="Upload their signed lease and any other papers (PDF or photos).">
+                <Section title="Signed documents" hint="Add more papers if needed (addendum, ID, inspection). A lease used for autofill above is already included.">
                   <label className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/40 text-sm text-slate-600">
                     <Upload className="w-4 h-4" /> Choose files
                     <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={e => { addDocs(e.target.files); e.target.value = ''; }} />

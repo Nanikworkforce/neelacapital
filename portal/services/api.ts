@@ -1848,6 +1848,35 @@ export const api = {
     return data;
   },
 
+  /** Parse a signed lease PDF/photo into Add Existing Tenant autofill fields. */
+  extractLeaseForTenant: async (file: File): Promise<{
+    first_name?: string;
+    last_name?: string;
+    email?: string;
+    phone?: string;
+    property_address?: string;
+    unit_label?: string;
+    rent_amount?: string;
+    deposit?: string;
+    lease_start?: string;
+    lease_end?: string;
+    other_occupants?: string;
+    fields_found?: number;
+    source?: string | null;
+    warnings?: string[];
+  }> => {
+    const form = new FormData();
+    form.append('lease', file);
+    const response = await fetchWithAuth(`${API_URL}/tenants/extract-from-lease/`, {
+      method: 'POST',
+      headers: getHeaders(false, true),
+      body: form,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.detail || 'Could not read lease');
+    return data;
+  },
+
   sendTenantProfileLink: async (tenantId: string): Promise<any> => {
     const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/send-profile-link/`, {
       method: 'POST',
