@@ -249,6 +249,47 @@ class InquiryApiTests(TestCase):
         self.assertEqual(Inquiry.objects.filter(email='pat@example.com', status='new').count(), 1)
 
 
+class PaymentListProofVisibilityTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.staff = User.objects.create_user(
+            email='prooflist@neela.test',
+            password='pass12345',
+            first_name='Proof',
+            last_name='Admin',
+            is_staff=True,
+        )
+        self.tenant = Tenant.objects.create(
+            name='Proof Tenant',
+            email='prooftenant@example.com',
+            phone='555-0500',
+            property_unit='5E',
+            rent_amount=Decimal('1300.00'),
+            deposit=Decimal('650.00'),
+            status='Active',
+        )
+        Payment.objects.create(
+            tenant=self.tenant,
+            amount=Decimal('1300.00'),
+            date=date.today(),
+            status='Pending',
+            type='Rent',
+            method='Zelle',
+            proof_of_payment_files=[{'filename': 'zelle.png', 'path': 'payments/t/zelle.png'}],
+        )
+        self.client.force_authenticate(self.staff)
+
+    def test_list_includes_proof_files_for_admin_queue(self):
+        resp = self.client.get('/api/payments/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        rows = resp.data if isinstance(resp.data, list) else resp.data.get('results', [])
+        self.assertTrue(rows)
+        row = next(r for r in rows if r.get('tenant') == self.tenant.id or r.get('tenant') == self.tenant.pk)
+        self.assertTrue(row.get('has_proof'))
+        self.assertEqual(row.get('review_label'), 'under_review')
+        self.assertTrue(row.get('proof_of_payment_files'))
+
+
 class PaymentConfirmApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()

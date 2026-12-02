@@ -100,9 +100,14 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
 
   const overdueTenants = initialTenants.filter(t => t.balance > 0);
 
-  const pendingPaymentsWithProof = initialPayments.filter(
-    p => p.status === 'Pending' && p.proofOfPaymentFiles && p.proofOfPaymentFiles.length > 0
-  );
+  const pendingPaymentsWithProof = initialPayments.filter((p) => {
+    if (p.status !== 'Pending' && p.status !== 'Overdue') return false;
+    return Boolean(
+      p.hasProof
+      || (p.proofOfPaymentFiles && p.proofOfPaymentFiles.length > 0)
+      || p.reviewLabel === 'under_review',
+    );
+  });
 
   const getMediaUrl = (path: string) => `${getApiOrigin()}/media/${path}`;
   // const getMediaUrl = (path: string) => `${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/media/${path}`;
@@ -760,7 +765,13 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                  <h3 className="font-bold text-slate-800 mb-4">Recent Activity</h3>
                  <div className="space-y-4">
                     {recentActivity.map((p) => {
-                      const awaitingApproval = p.status === 'Pending' && (p.proofOfPaymentFiles?.length ?? 0) > 0;
+                      const awaitingApproval =
+                        (p.status === 'Pending' || p.status === 'Overdue')
+                        && Boolean(
+                          p.hasProof
+                          || (p.proofOfPaymentFiles?.length ?? 0) > 0
+                          || p.reviewLabel === 'under_review',
+                        );
                       const isPaid = p.status === 'Paid';
                       return (
                        <div key={p.id} className="flex items-center justify-between">

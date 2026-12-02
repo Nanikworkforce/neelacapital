@@ -248,6 +248,11 @@ export const api = {
     method: item.method,
     reference: item.reference || undefined,
     proofOfPaymentFiles: item.proof_of_payment_files || [],
+    hasProof: Boolean(
+      item.has_proof
+      || (Array.isArray(item.proof_of_payment_files) && item.proof_of_payment_files.length > 0)
+      || item.review_label === 'under_review',
+    ),
     confirmedByName: item.confirmed_by_name || undefined,
     confirmedAt: item.confirmed_at || undefined,
     varianceNotes: item.variance_notes || undefined,
