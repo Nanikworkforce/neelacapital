@@ -289,6 +289,65 @@ class TenantBalanceUnitTests(TestCase):
         self.assertEqual(self.tenant.calculate_balance(), Decimal('0.00'))
 
 
+class LeaseExtractUnitTests(TestCase):
+    def test_extract_filled_flattened_neela_lease(self):
+        from api.lease_extract import extract_lease_fields_from_bytes
+        from api.lease_pdf_template import flatten_form_fields, render_filled_template_pdf
+
+        pdf = flatten_form_fields(
+            render_filled_template_pdf(
+                {
+                    '{{tenant_name}}': 'Jane Doe',
+                    '{{tenant_email}}': 'jane.doe@example.com',
+                    '{{tenant_phone}}': '555-0100',
+                    '{{property_address}}': '6705 Sherman St Unit 1',
+                    '{{rent_amount}}': '2195.00',
+                    '{{deposit_amount}}': '2195.00',
+                    '{{lease_start_date}}': '01/01/2026',
+                    '{{lease_end_date}}': '12/31/2026',
+                    '{{term_standard}}': True,
+                }
+            )
+        )
+        data = extract_lease_fields_from_bytes(pdf, 'lease.pdf')
+        self.assertEqual(data['first_name'], 'Jane')
+        self.assertEqual(data['last_name'], 'Doe')
+        self.assertEqual(data['email'], 'jane.doe@example.com')
+        self.assertIn('555', data['phone'])
+        self.assertIn('6705', data['property_address'])
+        self.assertEqual(data['rent_amount'], '2195.00')
+        self.assertEqual(data['deposit'], '2195.00')
+        self.assertEqual(data['lease_start'], '2026-01-01')
+        self.assertEqual(data['lease_end'], '2026-12-31')
+        self.assertGreaterEqual(data['fields_found'], 7)
+
+    def test_extract_generic_text_lease(self):
+        from io import BytesIO
+
+        import fitz
+
+        from api.lease_extract import extract_lease_fields_from_bytes
+
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), "Tenant's Name: John Smith")
+        page.insert_text((72, 96), "Tenant's Email: john@example.com")
+        page.insert_text((72, 120), "Tenant's Phone: 713-555-9999")
+        page.insert_text((72, 144), 'Property Address: 100 Main St Houston TX')
+        page.insert_text((72, 168), 'Monthly Rent: $1500.00')
+        page.insert_text((72, 192), 'Security Deposit: $1500.00')
+        page.insert_text((72, 216), 'Lease Start Date: 03/01/2026')
+        page.insert_text((72, 240), 'Lease End Date: 02/28/2027')
+        buf = BytesIO()
+        doc.save(buf)
+        doc.close()
+        data = extract_lease_fields_from_bytes(buf.getvalue(), 'generic.pdf')
+        self.assertEqual(data['first_name'], 'John')
+        self.assertEqual(data['email'], 'john@example.com')
+        self.assertEqual(data['rent_amount'], '1500.00')
+        self.assertEqual(data['lease_end'], '2027-02-28')
+
+
 class AccountStatementApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
