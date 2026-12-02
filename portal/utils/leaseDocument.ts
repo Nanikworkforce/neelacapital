@@ -7,6 +7,43 @@ const ACTIVE_STATUSES = new Set([
   'AwaitingLandlord',
 ]);
 
+function filenamePart(raw: unknown, maxLen = 48): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+  return (cleaned || 'Unknown').slice(0, maxLen);
+}
+
+function filenameDate(raw: unknown): string {
+  const s = String(raw || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const parsed = s ? new Date(s) : null;
+  if (parsed && !Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().slice(0, 10);
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Download name for lease PDFs, e.g.
+ * Signed_Lease_Jane_Doe_6705_Sherman_Street_2026-03-02.pdf
+ */
+export function buildLeaseDownloadFilename(opts: {
+  tenantName?: string | null;
+  propertyUnit?: string | null;
+  signedAt?: string | null;
+  prefix?: string;
+}): string {
+  const prefix = opts.prefix || 'Signed_Lease';
+  const name = filenamePart(opts.tenantName, 48);
+  const unit = filenamePart(opts.propertyUnit, 48);
+  const date = filenameDate(opts.signedAt);
+  return `${prefix}_${name}_${unit}_${date}.pdf`;
+}
+
 function leaseId(doc: any): number {
   const n = Number(doc?.id);
   return Number.isFinite(n) ? n : 0;

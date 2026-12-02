@@ -186,10 +186,11 @@ def apply_lease_dates_from_application(tenant: Tenant, *, fallback_to_today: boo
         tenant.save(update_fields=list(dict.fromkeys(update_fields)))
 
 
-def build_lease_pdf_filename(tenant: Tenant, prefix: str = 'Lease') -> str:
+def build_lease_pdf_filename(tenant: Tenant, prefix: str = 'Lease', when=None) -> str:
     """
     Human-readable lease PDF name, e.g.
     Lease_Jane_Doe_6705_Sherman_Street_2026-11-02.pdf
+    Prefer `when` (signed_at / created_at) over "today" when available.
     """
     def part(raw, max_len=48):
         cleaned = re.sub(r'[^\w\s-]', '', str(raw or '').strip())
@@ -197,7 +198,12 @@ def build_lease_pdf_filename(tenant: Tenant, prefix: str = 'Lease') -> str:
         cleaned = re.sub(r'_+', '_', cleaned).strip('_')
         return (cleaned or 'Unknown')[:max_len]
 
-    date = datetime.now().strftime('%Y-%m-%d')
+    if when is None:
+        date = datetime.now().strftime('%Y-%m-%d')
+    elif hasattr(when, 'strftime'):
+        date = when.strftime('%Y-%m-%d')
+    else:
+        date = str(when)[:10] or datetime.now().strftime('%Y-%m-%d')
     return f"{prefix}_{part(tenant.name)}_{part(tenant.property_unit)}_{date}.pdf"
 
 

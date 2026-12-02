@@ -4237,7 +4237,12 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
                 logger.warning('PDF flatten skipped for document %s: %s', pk, flatten_err)
 
         from .lease_service import build_lease_pdf_filename
-        filename = build_lease_pdf_filename(legal_doc.tenant, prefix='Lease')
+        is_signed = (legal_doc.status or '') == 'Signed'
+        filename = build_lease_pdf_filename(
+            legal_doc.tenant,
+            prefix='Lease_Signed' if is_signed else 'Lease',
+            when=legal_doc.signed_at or getattr(legal_doc, 'created_at', None),
+        )
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         # inline so blob/iframe preview works; download still works via Save As
         response['Content-Disposition'] = f'inline; filename="{filename}"'
