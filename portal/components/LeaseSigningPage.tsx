@@ -642,20 +642,22 @@ const LeaseSigningPage: React.FC = () => {
           ? data.pdf_url
           : `${BASE_URL}/api/legal-documents/${data.id}/pdf/?token=${encodeURIComponent(token)}`);
       setSignedPdfUrl(nextPdf);
-      // Prefetch as blob so the done-screen preview/download isn't blocked by X-Frame
-      try {
-        const pdfRes = await fetch(nextPdf, { method: 'GET', credentials: 'omit' });
-        if (pdfRes.ok) {
+      // Show success immediately — do not block submit on a second full PDF download.
+      setDone(true);
+      // Prefetch blob in the background for the done-screen preview/download.
+      void (async () => {
+        try {
+          const pdfRes = await fetch(nextPdf, { method: 'GET', credentials: 'omit' });
+          if (!pdfRes.ok) return;
           const blob = await pdfRes.blob();
           if (signedPdfBlobUrlRef.current) URL.revokeObjectURL(signedPdfBlobUrlRef.current);
           const blobUrl = URL.createObjectURL(blob);
           signedPdfBlobUrlRef.current = blobUrl;
           setSignedPdfBlobUrl(blobUrl);
+        } catch {
+          /* open/download can still use nextPdf */
         }
-      } catch {
-        /* open/download can still use nextPdf */
-      }
-      setDone(true);
+      })();
     } catch (e: any) {
       setSubmitError(e.message || 'Something went wrong. Please try again.');
     } finally {

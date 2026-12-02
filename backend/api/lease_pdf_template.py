@@ -26,20 +26,25 @@ def flatten_form_fields(pdf_bytes: bytes) -> bytes:
     """
     Bake AcroForm widgets into page content so filled values look like normal
     printed text (no blue/lavender field backgrounds in PDF viewers).
+
+    No-widget PDFs are returned unchanged — re-saving a ~5MB branded lease on
+    every preview was a major source of slow admin/tenant loads.
     """
     if not pdf_bytes:
         return pdf_bytes
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-    out = BytesIO()
     try:
         has_widgets = any(bool(list(page.widgets() or [])) for page in doc)
-        if has_widgets and hasattr(doc, "bake"):
+        if not has_widgets:
+            return pdf_bytes
+        if hasattr(doc, "bake"):
             doc.bake(annots=True, widgets=True)
-        doc.save(out, deflate=True, garbage=4)
+        out = BytesIO()
+        doc.save(out, deflate=True, garbage=3)
+        out.seek(0)
+        return out.read()
     finally:
         doc.close()
-    out.seek(0)
-    return out.read()
 
 
 def _is_checked(value: Any) -> bool:
