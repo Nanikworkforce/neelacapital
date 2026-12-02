@@ -163,21 +163,43 @@ WSGI_APPLICATION = 'neela_backend.wsgi.application'
 
 
 # Single database: Hostinger MySQL only (no SQLite / Neon fallback).
-_db_url = (os.environ.get("DATABASE_URL") or "").strip()
-if not _db_url:
-    raise ImproperlyConfigured(
-        "DATABASE_URL is required. Set it to the Hostinger MySQL connection string."
-    )
-if not _db_url.startswith("mysql"):
-    raise ImproperlyConfigured(
-        "DATABASE_URL must be Hostinger MySQL (mysql://...). SQLite and Postgres are not used."
-    )
-import pymysql
-pymysql.install_as_MySQLdb()
-DATABASES = {
-    "default": dj_database_url.config(default=_db_url, conn_max_age=60)
-}
-DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+# Exception: `manage.py test` / pytest use in-memory SQLite so CI never touches prod MySQL.
+_RUNNING_TESTS = (
+    os.environ.get('DJANGO_TEST', '').strip().lower() in ('1', 'true', 'yes')
+    or any(arg in ('test', 'pytest') for arg in sys.argv)
+    or any(arg.endswith('pytest') for arg in sys.argv)
+)
+if _RUNNING_TESTS:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
+    }
+    STORAGES = {
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    }
+    DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+    EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+    PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+    CELERY_TASK_ALWAYS_EAGER = True
+else:
+    _db_url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not _db_url:
+        raise ImproperlyConfigured(
+            "DATABASE_URL is required. Set it to the Hostinger MySQL connection string."
+        )
+    if not _db_url.startswith("mysql"):
+        raise ImproperlyConfigured(
+            "DATABASE_URL must be Hostinger MySQL (mysql://...). SQLite and Postgres are not used."
+        )
+    import pymysql
+    pymysql.install_as_MySQLdb()
+    DATABASES = {
+        "default": dj_database_url.config(default=_db_url, conn_max_age=60)
+    }
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 # Password validation
 # https://docs.djangoproject.com/en/5.1/ref/settings/#auth-password-validators

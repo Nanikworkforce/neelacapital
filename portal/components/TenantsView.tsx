@@ -44,22 +44,6 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     message: '',
     onConfirm: () => {},
   });
-  const [alertModal, setAlertModal] = useState<{
-    isOpen: boolean;
-    title: string;
-    message: string;
-    type: 'success' | 'error' | 'info' | 'warning';
-  }>({
-    isOpen: false,
-    title: '',
-    message: '',
-    type: 'info',
-  });
-  const showAlert = (
-    title: string,
-    message: string,
-    type: 'success' | 'error' | 'info' | 'warning' = 'info',
-  ) => setAlertModal({ isOpen: true, title, message, type });
   const [activeTab, setActiveTab] = useState<'residents' | 'applicants'>(initialTab);
   const [selectedApplicant, setSelectedApplicant] = useState<Tenant | null>(null);
   const [applicantModalTab, setApplicantModalTab] = useState<'overview' | 'screening' | 'notes' | 'lease'>('overview');
@@ -372,33 +356,9 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     }
   };
 
-  const checklistReadyForLease = () => {
-    const c = selectedApplicant?.applicationData?.reviewChecklist || {};
-    return Boolean(c.idVerified && c.incomeVerified && c.docsComplete && c.readyForLease);
-  };
-
-  const moveInChecklistReady = () => {
-    const c = selectedApplicant?.applicationData?.reviewChecklist || {};
-    return Boolean(
-      c.leaseFullySigned &&
-      c.depositReceived &&
-      c.keysReady &&
-      c.walkthroughDone,
-    );
-  };
-
   const handleApproveApplication = async () => {
     if (!selectedApplicant) return;
-    if (!checklistReadyForLease()) {
-      setApplicantModalTab('overview');
-      showAlert(
-        'Review checklist incomplete',
-        'Before you can approve this application, please open the review checklist and check these boxes:\n\n• Photo ID verified\n• Income verified\n• Documents complete\n• Ready for lease\n\nThese confirm you have reviewed the application and it is ready to move forward.',
-        'warning',
-      );
-      return;
-    }
-    
+
     setIsSaving(true);
     setProcessingAction('approve');
     setErrorMessage(null);
@@ -465,11 +425,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
       setErrorMessage('Lease must be fully signed before Finalize Move-In.');
       return;
     }
-    if (!moveInChecklistReady()) {
-      setErrorMessage('Complete move-in checklist (signed lease, deposit, keys, walkthrough) first.');
-      return;
-    }
-    
+
     setIsSaving(true);
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -1035,33 +991,6 @@ Landlord                            Tenant
     }
   };
 
-  const handleToggleChecklist = async (key: string, value: boolean) => {
-    if (!selectedApplicant?.id) return;
-    try {
-      const nextChecklist = {
-        ...(selectedApplicant.applicationData?.reviewChecklist || {}),
-        [key]: value,
-      };
-      const updated = await api.updateReviewChecklist(selectedApplicant.id, {
-        checklist: nextChecklist,
-      });
-      const appData = updated.application_data || updated.applicationData || {
-        ...selectedApplicant.applicationData,
-        reviewChecklist: nextChecklist,
-      };
-      setSelectedApplicant({
-        ...selectedApplicant,
-        applicationData: {
-          ...appData,
-          reviewChecklist: appData.reviewChecklist || nextChecklist,
-        },
-      });
-      onTenantsChange?.();
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to update checklist');
-    }
-  };
-
   const handleCreateRenewal = async () => {
     if (!generatedLeaseDoc?.id || !selectedApplicant) return;
     try {
@@ -1202,16 +1131,6 @@ Landlord                            Tenant
     const recipientEmail = (selectedApplicant?.email || '').trim();
     if (!recipientEmail) {
       setErrorMessage('This applicant has no email on file. Update their email, then try Send Lease again.');
-      return;
-    }
-
-    if (selectedApplicant?.status === TenantStatus.APPLICANT && !checklistReadyForLease()) {
-      setApplicantModalTab('overview');
-      showAlert(
-        'Almost ready to send',
-        'The lease cannot be sent yet because the review checklist is not finished.\n\nPlease check these boxes on the Overview tab:\n\n• Photo ID verified\n• Income verified\n• Documents complete\n• Ready for lease\n\nThat tells the system you have reviewed this applicant and the lease is ready to email.',
-        'warning',
-      );
       return;
     }
 
@@ -1666,37 +1585,13 @@ Landlord                            Tenant
                           </div>
                        </div>
 
+                       {(activityFeed.length > 0
+                         || selectedApplicant.status === TenantStatus.ACTIVE
+                         || selectedApplicant.status === TenantStatus.MOVING_OUT
+                         || selectedApplicant.status === TenantStatus.EVICTION_PENDING) && (
                        <div>
-                          <h4 className="font-bold text-slate-800 mb-3">Review checklist</h4>
-                          <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                             {[
-                               ['idVerified', 'Photo ID verified'],
-                               ['incomeVerified', 'Income verified'],
-                               ['backgroundClear', 'Background clear'],
-                               ['docsComplete', 'Documents complete'],
-                               ['readyForLease', 'Ready for lease'],
-                               ['depositReceived', 'Deposit received'],
-                               ['keysReady', 'Keys ready'],
-                               ['walkthroughDone', 'Walkthrough done'],
-                               ['utilitiesConfirmed', 'Utilities confirmed'],
-                               ['leaseFullySigned', 'Lease fully signed'],
-                             ].map(([key, label]) => {
-                               const checked = Boolean((selectedApplicant.applicationData?.reviewChecklist as any)?.[key]);
-                               return (
-                                 <label key={key} className="flex items-center gap-2 cursor-pointer">
-                                   <input
-                                     type="checkbox"
-                                     checked={checked}
-                                     onChange={(e) => handleToggleChecklist(key, e.target.checked)}
-                                     className="rounded border-slate-300 text-indigo-600"
-                                   />
-                                   <span className="text-slate-700">{label}</span>
-                                 </label>
-                               );
-                             })}
-                          </div>
                           {activityFeed.length > 0 && (
-                            <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-40 overflow-auto space-y-1">
+                            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-40 overflow-auto space-y-1">
                               <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Recent activity</p>
                               {activityFeed.slice(0, 8).map((row) => (
                                 <p key={row.id} className="text-xs text-slate-600">
@@ -1723,6 +1618,7 @@ Landlord                            Tenant
                             </div>
                           )}
                        </div>
+                       )}
 
                        {/* Personal Information */}
                        <div>
@@ -3374,15 +3270,6 @@ Landlord                            Tenant
         onConfirm={confirmModal.onConfirm}
         confirmText="Confirm"
         cancelText="Cancel"
-      />
-
-      <Modal
-        isOpen={alertModal.isOpen}
-        onClose={() => setAlertModal((m) => ({ ...m, isOpen: false }))}
-        title={alertModal.title}
-        message={alertModal.message}
-        type={alertModal.type}
-        confirmText="Got it"
       />
 
       {/* Document Preview Modal (Screening & ID) */}
