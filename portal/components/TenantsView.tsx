@@ -44,6 +44,22 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     message: '',
     onConfirm: () => {},
   });
+  const [alertModal, setAlertModal] = useState<{
+    isOpen: boolean;
+    title: string;
+    message: string;
+    type: 'success' | 'error' | 'info' | 'warning';
+  }>({
+    isOpen: false,
+    title: '',
+    message: '',
+    type: 'info',
+  });
+  const showAlert = (
+    title: string,
+    message: string,
+    type: 'success' | 'error' | 'info' | 'warning' = 'info',
+  ) => setAlertModal({ isOpen: true, title, message, type });
   const [activeTab, setActiveTab] = useState<'residents' | 'applicants'>(initialTab);
   const [selectedApplicant, setSelectedApplicant] = useState<Tenant | null>(null);
   const [applicantModalTab, setApplicantModalTab] = useState<'overview' | 'screening' | 'notes' | 'lease'>('overview');
@@ -374,7 +390,12 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const handleApproveApplication = async () => {
     if (!selectedApplicant) return;
     if (!checklistReadyForLease()) {
-      setErrorMessage('Mark ID, income, docs complete, and ready for lease on the review checklist before approving.');
+      setApplicantModalTab('overview');
+      showAlert(
+        'Review checklist incomplete',
+        'Before you can approve this application, please open the review checklist and check these boxes:\n\n• Photo ID verified\n• Income verified\n• Documents complete\n• Ready for lease\n\nThese confirm you have reviewed the application and it is ready to move forward.',
+        'warning',
+      );
       return;
     }
     
@@ -1185,7 +1206,12 @@ Landlord                            Tenant
     }
 
     if (selectedApplicant?.status === TenantStatus.APPLICANT && !checklistReadyForLease()) {
-      setErrorMessage('Complete the review checklist (ID, income, docs, ready for lease) before sending.');
+      setApplicantModalTab('overview');
+      showAlert(
+        'Almost ready to send',
+        'The lease cannot be sent yet because the review checklist is not finished.\n\nPlease check these boxes on the Overview tab:\n\n• Photo ID verified\n• Income verified\n• Documents complete\n• Ready for lease\n\nThat tells the system you have reviewed this applicant and the lease is ready to email.',
+        'warning',
+      );
       return;
     }
 
@@ -3348,6 +3374,15 @@ Landlord                            Tenant
         onConfirm={confirmModal.onConfirm}
         confirmText="Confirm"
         cancelText="Cancel"
+      />
+
+      <Modal
+        isOpen={alertModal.isOpen}
+        onClose={() => setAlertModal((m) => ({ ...m, isOpen: false }))}
+        title={alertModal.title}
+        message={alertModal.message}
+        type={alertModal.type}
+        confirmText="Got it"
       />
 
       {/* Document Preview Modal (Screening & ID) */}
