@@ -298,8 +298,8 @@ class LeaseExtractUnitTests(TestCase):
             render_filled_template_pdf(
                 {
                     '{{tenant_name}}': 'Jane Doe',
-                    '{{tenant_email}}': 'jane.doe@example.com',
-                    '{{tenant_phone}}': '555-0100',
+                    '{{tenant_email}}': 'jane.doe@neelatest.com',
+                    '{{tenant_phone}}': '713-456-7890',
                     '{{property_address}}': '6705 Sherman St Unit 1',
                     '{{rent_amount}}': '2195.00',
                     '{{deposit_amount}}': '2195.00',
@@ -312,8 +312,8 @@ class LeaseExtractUnitTests(TestCase):
         data = extract_lease_fields_from_bytes(pdf, 'lease.pdf')
         self.assertEqual(data['first_name'], 'Jane')
         self.assertEqual(data['last_name'], 'Doe')
-        self.assertEqual(data['email'], 'jane.doe@example.com')
-        self.assertIn('555', data['phone'])
+        self.assertEqual(data['email'], 'jane.doe@neelatest.com')
+        self.assertIn('713', data['phone'])
         self.assertIn('6705', data['property_address'])
         self.assertEqual(data['rent_amount'], '2195.00')
         self.assertEqual(data['deposit'], '2195.00')
@@ -331,8 +331,8 @@ class LeaseExtractUnitTests(TestCase):
         doc = fitz.open()
         page = doc.new_page()
         page.insert_text((72, 72), "Tenant's Name: John Smith")
-        page.insert_text((72, 96), "Tenant's Email: john@example.com")
-        page.insert_text((72, 120), "Tenant's Phone: 713-555-9999")
+        page.insert_text((72, 96), "Tenant's Email: john.smith@neelatest.com")
+        page.insert_text((72, 120), "Tenant's Phone: 713-456-7890")
         page.insert_text((72, 144), 'Property Address: 100 Main St Houston TX')
         page.insert_text((72, 168), 'Monthly Rent: $1500.00')
         page.insert_text((72, 192), 'Security Deposit: $1500.00')
@@ -343,9 +343,39 @@ class LeaseExtractUnitTests(TestCase):
         doc.close()
         data = extract_lease_fields_from_bytes(buf.getvalue(), 'generic.pdf')
         self.assertEqual(data['first_name'], 'John')
-        self.assertEqual(data['email'], 'john@example.com')
+        self.assertEqual(data['email'], 'john.smith@neelatest.com')
         self.assertEqual(data['rent_amount'], '1500.00')
         self.assertEqual(data['lease_end'], '2027-02-28')
+
+    def test_extract_rejects_glossary_boilerplate_as_name(self):
+        from io import BytesIO
+
+        import fitz
+
+        from api.lease_extract import extract_lease_fields_from_bytes
+
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text(
+            (72, 72),
+            'This Residential Lease Agreement ("Agreement") below. is made on 22 March 2027 in Harris County.',
+        )
+        page.insert_text(
+            (72, 100),
+            '"Tenant" as identified in this Agreement means the person signing below.',
+        )
+        page.insert_text((72, 128), "Tenant's Email: samantha.whitaker@example.com")
+        page.insert_text((72, 156), "Tenant's Phone: (281) 555-0171")
+        page.insert_text((72, 184), 'Monthly Rent: $1800.00')
+        buf = BytesIO()
+        doc.save(buf)
+        doc.close()
+        data = extract_lease_fields_from_bytes(buf.getvalue(), 'boilerplate.pdf')
+        self.assertEqual(data['first_name'], '')
+        self.assertEqual(data['last_name'], '')
+        self.assertEqual(data['email'], '')
+        self.assertEqual(data['phone'], '')
+        self.assertEqual(data['rent_amount'], '1800.00')
 
 
 class AccountStatementApiTests(TestCase):
