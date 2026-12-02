@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
-import { formatDateMMDDYYYY, formatDateTimeUTC, resolveLeaseDatesFromApplication } from '../utils/date';
+import { formatDateMMDDYYYY, formatDateTimeUTC, resolveLeaseDatesFromApplication, toDateInputValue } from '../utils/date';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
@@ -1275,8 +1275,9 @@ Landlord                            Tenant
       phone: current.phone,
       status: current.status,
       propertyUnit: current.propertyUnit,
-      leaseStart: dates.leaseStart || current.leaseStart || '',
-      leaseEnd: dates.leaseEnd || current.leaseEnd || '',
+      // Date inputs need YYYY-MM-DD; fall back to approved early move-in / desired move-in
+      leaseStart: toDateInputValue(dates.leaseStart) || toDateInputValue(current.leaseStart) || '',
+      leaseEnd: toDateInputValue(dates.leaseEnd) || toDateInputValue(current.leaseEnd) || '',
       rentAmount: current.rentAmount,
       deposit: current.deposit,
       balance: current.balance,
