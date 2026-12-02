@@ -403,7 +403,7 @@ export const renderPaymentInstructions = ({
                    <li>Select "Send Money" or "Send with Zelle"</li>
                    <li>Enter this Zelle email: <code className="bg-slate-100 px-1 rounded">{zelleEmail}</code></li>
                    <li>Enter the payment amount (your current balance is ${amountLabel})</li>
-                   <li>Confirm the recipient shows as {zelleName} (or your bank's matching name)</li>
+                   <li>Confirm the recipient shows as {zelleName}</li>
                    <li>Add a memo/note: "{memoHint}"</li>
                    <li>Confirm and send the payment</li>
                    <li>Upload your transaction confirmation in the portal as proof of payment</li>
