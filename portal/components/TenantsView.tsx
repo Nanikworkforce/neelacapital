@@ -4,7 +4,7 @@ import { Tenant, TenantStatus } from '../types';
 import { api } from '../services/api';
 import { getAuthHeader } from '../services/auth';
 import { 
-  Search, UserPlus, MoreVertical, CheckCircle, AlertCircle, Clock, 
+  Search, UserPlus, MoreVertical, CheckCircle, AlertCircle,
   FileText, X, Briefcase, Shield, MessageSquare, Download, ChevronRight, Loader2,
   Check, Sparkles, Send, PenTool, Printer, Edit, Trash2, Save, RefreshCw, Eye, Upload
 } from 'lucide-react';
@@ -50,7 +50,6 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [applicantModalTab, setApplicantModalTab] = useState<'overview' | 'screening' | 'notes' | 'lease'>('overview');
   
   // Application Review State
-  const [simulatingCheck, setSimulatingCheck] = useState(false);
   const [internalNotes, setInternalNotes] = useState('');
   
   // Lease Generation State
@@ -878,17 +877,6 @@ Landlord                            Tenant
     } finally {
       setIsSavingLeaseOptions(false);
     }
-  };
-
-  const runBackgroundCheck = () => {
-    setSimulatingCheck(true);
-    setTimeout(() => {
-      setSimulatingCheck(false);
-      if (selectedApplicant) {
-        const updated = { ...selectedApplicant, backgroundCheckStatus: 'Clear' as const, creditScore: 715 };
-        setSelectedApplicant(updated);
-      }
-    }, 2000);
   };
 
   const handleGenerateLease = async () => {
@@ -3028,20 +3016,6 @@ Landlord                            Tenant
                         placeholder="Unit 101"
                       />
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Credit Score
-                      </label>
-                      <input
-                        type="number"
-                        value={formData.creditScore || ''}
-                        onChange={(e) => setFormData({ ...formData, creditScore: e.target.value ? parseInt(e.target.value) : undefined })}
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-                        placeholder="700"
-                        min="300"
-                        max="850"
-                      />
-                    </div>
                   </div>
                 </div>
 
@@ -3295,7 +3269,6 @@ Landlord                            Tenant
                   ) : (
                      <>
                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 hidden md:table-cell">Submitted</th>
-                       <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 hidden lg:table-cell">Credit</th>
                        <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 hidden lg:table-cell">Income</th>
                      </>
                   )}
@@ -3317,16 +3290,7 @@ Landlord                            Tenant
                           </>
                         )}
                         {activeTab === 'applicants' && (
-                          <>
-                            <span className="text-xs text-slate-500 md:hidden mt-0.5">Submitted: {formatDateTimeUTC(t.applicationData?.submissionDate) || 'N/A'}</span>
-                            <span className="text-xs text-slate-500 lg:hidden mt-0.5">
-                              {t.backgroundCheckStatus === 'Clear' ? (
-                                <span className="text-emerald-600 font-bold">Credit: {t.creditScore}</span>
-                              ) : (
-                                <span className="text-slate-400">Credit: Pending</span>
-                              )}
-                            </span>
-                          </>
+                          <span className="text-xs text-slate-500 md:hidden mt-0.5">Submitted: {formatDateTimeUTC(t.applicationData?.submissionDate) || 'N/A'}</span>
                         )}
                       </div>
                     </td>
@@ -3375,13 +3339,6 @@ Landlord                            Tenant
                     ) : (
                       <>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-500 hidden md:table-cell">{formatDateTimeUTC(t.applicationData?.submissionDate) || 'N/A'}</td>
-                        <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 hidden lg:table-cell">
-                           {t.backgroundCheckStatus === 'Clear' ? (
-                              <span className="flex items-center text-emerald-600 text-xs font-bold"><CheckCircle className="w-3 h-3 mr-1"/> {t.creditScore}</span>
-                           ) : (
-                              <span className="flex items-center text-slate-400 text-xs"><Clock className="w-3 h-3 mr-1"/> Pending</span>
-                           )}
-                        </td>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-600 font-medium hidden lg:table-cell">
                            {(() => {
                              const flag = applicantIncomeFlag(t);
