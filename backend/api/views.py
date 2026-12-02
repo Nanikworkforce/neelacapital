@@ -1119,9 +1119,11 @@ class TenantViewSet(viewsets.ModelViewSet):
                     {'error': 'No tenant found for this user'},
                     status=status.HTTP_404_NOT_FOUND
                 )
-            # Clear leftover invoices already covered by Paid rows (fixes stale overview owed)
+            # Fast path for dashboard: refresh balance without full ledger reconcile
+            # (reconcile still runs on payment confirm / admin updates).
             try:
-                tenant.update_balance()
+                tenant.balance = tenant.calculate_balance()
+                tenant.save(update_fields=['balance'])
             except Exception:
                 pass
             serializer = self.get_serializer(tenant)
@@ -4224,14 +4226,15 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         if not pdf_bytes:
             return Response({'error': 'Could not retrieve PDF'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Flatten leftover AcroForm widgets so filled values don't show as blue boxes.
-        # No-op (and fast) when the branded lease has no widgets.
-        try:
-            from .lease_pdf_template import flatten_form_fields
+        # Signed leases are already stamped/baked — skip flatten (saves a full PDF rewrite).
+        # Draft/sent may still have AcroForm chrome; flatten those only.
+        if (legal_doc.status or '') != 'Signed':
+            try:
+                from .lease_pdf_template import flatten_form_fields
 
-            pdf_bytes = flatten_form_fields(pdf_bytes)
-        except Exception as flatten_err:
-            logger.warning('PDF flatten skipped for document %s: %s', pk, flatten_err)
+                pdf_bytes = flatten_form_fields(pdf_bytes)
+            except Exception as flatten_err:
+                logger.warning('PDF flatten skipped for document %s: %s', pk, flatten_err)
 
         from .lease_service import build_lease_pdf_filename
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix='Lease')
@@ -4239,8 +4242,9 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         # inline so blob/iframe preview works; download still works via Save As
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         response['X-Content-Type-Options'] = 'nosniff'
-        # Brief private cache: same doc reopened by admin/tenant feels instant
-        response['Cache-Control'] = 'private, max-age=120'
+        # Signed PDFs change rarely — longer browser cache for faster reopen
+        max_age = 900 if (legal_doc.status or '') == 'Signed' else 120
+        response['Cache-Control'] = f'private, max-age={max_age}'
         return response
 
     def perform_update(self, serializer):

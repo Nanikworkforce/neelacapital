@@ -52,6 +52,10 @@ function mapPropertyManagerRow(row: Record<string, unknown>): PropertyManagerPro
 let isRefreshing = false;
 let refreshPromise: Promise<void> | null = null;
 
+/** In-memory lease PDF blobs — reopen / View Signed Lease without re-downloading. */
+const _pdfBlobCache = new Map<string, { blob: Blob; at: number }>();
+const _PDF_BLOB_CACHE_MS = 15 * 60 * 1000;
+
 /**
  * Helper function to get headers with authentications.
  * @param includeContentType - Whether to include Content-Type headers
@@ -2299,11 +2303,38 @@ export const api = {
 
   // Fetch lease/legal document PDF with auth (for viewing in portal without 401)
   getLegalDocumentPdfAsBlob: async (documentId: string): Promise<Blob> => {
-    const response = await fetchWithAuth(`${API_URL}/legal-documents/${documentId}/pdf/`, {
+    const id = String(documentId);
+    const hit = _pdfBlobCache.get(id);
+    if (hit && Date.now() - hit.at < _PDF_BLOB_CACHE_MS) {
+      return hit.blob;
+    }
+    const response = await fetchWithAuth(`${API_URL}/legal-documents/${id}/pdf/`, {
       headers: getHeaders(false),
     });
     if (!response.ok) throw new Error('Failed to load PDF');
-    return response.blob();
+    const blob = await response.blob();
+    _pdfBlobCache.set(id, { blob, at: Date.now() });
+    // Cap cache size (branded leases are large)
+    if (_pdfBlobCache.size > 8) {
+      const oldest = [..._pdfBlobCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (oldest) _pdfBlobCache.delete(oldest[0]);
+    }
+    return blob;
+  },
+
+  /** Sync peek for UI — avoid "Loading PDF…" when we already have the bytes. */
+  peekLegalDocumentPdfBlob: (documentId: string): Blob | null => {
+    const hit = _pdfBlobCache.get(String(documentId));
+    if (hit && Date.now() - hit.at < _PDF_BLOB_CACHE_MS) return hit.blob;
+    return null;
+  },
+
+  invalidateLegalDocumentPdfBlob: (documentId?: string) => {
+    if (documentId == null) {
+      _pdfBlobCache.clear();
+      return;
+    }
+    _pdfBlobCache.delete(String(documentId));
   },
 
   // In-house e-signing: fetch PDF URL + normalized field definitions
