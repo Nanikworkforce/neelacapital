@@ -2,7 +2,12 @@ Options -MultiViews
 RewriteEngine On
 RewriteBase /
 
-# Admin & property manager (portal SPA at site root paths)
+# Prefer real files/dirs first (deploy ships /admin and /manager index.html copies).
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Admin & property manager fallback → portal SPA
 RewriteRule ^admin/?$ /portal/index.html [L]
 RewriteRule ^admin/.*$ /portal/index.html [L]
 RewriteRule ^manager/?$ /portal/index.html [L]

@@ -43,10 +43,11 @@ root.render(
         <Route path="/manager/signup" element={<PropertyManagerSignupPage />} />
         <Route path="/manager" element={<PropertyManagerView />} />
 
-        {/* Legacy redirects from old /portal/admin|manager URLs */}
-        <Route path="/portal/admin" element={<Navigate to="/admin" replace />} />
-        <Route path="/portal/manager/login" element={<Navigate to="/manager/login" replace />} />
-        <Route path="/portal/manager" element={<Navigate to="/manager" replace />} />
+        {/* Also serve under /portal/* so Hostinger still works if root /admin|/manager miss */}
+        <Route path="/portal/admin" element={<AdminEntry />} />
+        <Route path="/portal/manager/login" element={<PropertyManagerLoginPage />} />
+        <Route path="/portal/manager/signup" element={<PropertyManagerSignupPage />} />
+        <Route path="/portal/manager" element={<PropertyManagerView />} />
 
         {/* Tenant / public portal under /portal */}
         <Route path="/portal/short-stays/:propertyId" element={<ShortStaysPublicPage />} />
