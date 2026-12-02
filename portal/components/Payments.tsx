@@ -411,7 +411,7 @@ export const renderPaymentInstructions = ({
              </div>
              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
                 <p className="text-sm text-amber-800">
-                   <strong>Important:</strong> This is the same Zelle destination listed on your lease. Payments may take 1–3 business days to process — send at least 3 days before the due date.
+                   <strong>Important:</strong> Payments may take 1–3 business days to process — send at least 3 days before the due date.
                 </p>
              </div>
           </div>
