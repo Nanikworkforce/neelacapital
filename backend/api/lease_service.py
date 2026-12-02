@@ -1188,10 +1188,21 @@ def generate_lease_pdf(tenant: Tenant, template: LeaseTemplate = None, fill_valu
     use_branded = False
     try:
         from .lease_pdf_template import render_filled_template_pdf, template_pdf_available
-        use_branded = template_pdf_available() and (
-            'neela' in (template.name or '').lower()
-            or 'texas residential' in (template.name or '').lower()
-        )
+
+        def _wants_branded_lease_pdf(tpl) -> bool:
+            """Residential lease packets use the Neela letterhead PDF; notices/apps stay text."""
+            if not tpl:
+                return True
+            n = (tpl.name or '').lower()
+            if any(x in n for x in ('termination', 'notice', 'authorization', 'application', 'quit', 'pay or')):
+                return False
+            return (
+                'neela' in n
+                or 'residential lease' in n
+                or 'texas residential' in n
+            )
+
+        use_branded = template_pdf_available() and _wants_branded_lease_pdf(template)
         if use_branded:
             from .adobe_pdf_services import fill_lease_pdf_with_adobe, pdf_services_configured
             from .lease_prepare_acroform import ensure_fillable_template
