@@ -244,14 +244,19 @@ def fields_for_role(role: str, legal_doc=None):
     return tenant_signing_fields()
 
 
-def create_signing_token(legal_doc, role: str) -> LeaseSigningToken:
+def create_signing_token(legal_doc, role: str, *, days: int = 7) -> LeaseSigningToken:
     """Replace any existing unused/used token for this doc+role with a fresh one."""
     LeaseSigningToken.objects.filter(legal_document=legal_doc, role=role).delete()
     return LeaseSigningToken.objects.create(
         legal_document=legal_doc,
         role=role,
-        expires_at=timezone.now() + timedelta(days=7),
+        expires_at=timezone.now() + timedelta(days=max(1, int(days))),
     )
+
+
+def create_lease_download_token(legal_doc, *, days: int = 30) -> LeaseSigningToken:
+    """Longer-lived token for email 'Download signed lease' links (PDF access only)."""
+    return create_signing_token(legal_doc, LeaseSigningToken.ROLE_DOWNLOAD, days=days)
 
 
 def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:

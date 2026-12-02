@@ -33,12 +33,39 @@ def get_frontend_url() -> str:
     return (getattr(settings, 'FRONTEND_URL', None) or 'https://neelacapital.com/portal').rstrip('/')
 
 
+def get_backend_public_url() -> str:
+    """Public API origin for absolute links in emails (PDF download, etc.)."""
+    explicit = (
+        getattr(settings, 'BACKEND_PUBLIC_URL', None)
+        or os.environ.get('BACKEND_PUBLIC_URL')
+        or ''
+    ).strip().rstrip('/')
+    if explicit:
+        return explicit
+    host = (
+        getattr(settings, 'RENDER_EXTERNAL_HOSTNAME', None)
+        or os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+        or ''
+    ).strip()
+    if host:
+        return f"https://{host}"
+    return 'https://neela-backend-dfmg.onrender.com'
+
+
 def get_admin_login_url() -> str:
     return f"{get_site_url()}/admin"
 
 
 def get_tenant_login_url() -> str:
     return f"{get_frontend_url()}/tenant"
+
+
+# Shared email CTA style: black background, white text (readable in all clients)
+EMAIL_CTA_STYLE = (
+    "display:inline-block;background-color:#000000;color:#ffffff !important;"
+    "padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;"
+    "font-size:16px;line-height:1.4;text-align:center;border:2px solid #000000;"
+)
 
 
 # tasks.py
@@ -1368,6 +1395,7 @@ def _send_lease_ready_for_signing(legal_document_id, token=None):
         'lease_type': legal_doc.type,
         'rent_amount': legal_doc.tenant.rent_amount,
         'signing_url': signing_url,
+        'cta_style': EMAIL_CTA_STYLE,
     }
 
     html_message = render_to_string('emails/lease_ready_for_signing.html', context)
@@ -1412,7 +1440,9 @@ def send_lease_ready_for_signing(legal_document_id, token=None):
 def _send_lease_signed_confirmation(legal_document_id):
     """
     Internal function to send email to tenant and manager when lease is signed.
+    Always includes account setup link + absolute signed-PDF download link.
     """
+    from .lease_signing import create_lease_download_token
     from .models import LegalDocument
     from accounts.user_service import create_user_from_tenant, generate_password_reset_token, get_password_reset_url
     
@@ -1452,41 +1482,65 @@ def _send_lease_signed_confirmation(legal_document_id):
             email_type=f"lease signed admin notification (document {legal_doc.id})"
         )
 
-    if not legal_doc.tenant.email:
+    recipient = (legal_doc.tenant.email or '').strip()
+    if not recipient:
         logger.warning(f"Tenant {legal_doc.tenant.id} has no email address for lease signed confirmation.")
         return
     
-    # Notify Tenant
-    if legal_doc.tenant.email:
-        subject = f'Lease Signed - Confirmation - {legal_doc.tenant.property_unit}'
-        
-        # Generate setup URL if needed
-        setup_url = None
-        try:
-            # Ensure user exists
-            user, created = create_user_from_tenant(legal_doc.tenant)
-            
-            # If user needs to set a password (newly created or no usable password)
-            if created or not user.has_usable_password():
-                token, uidb64 = generate_password_reset_token(user)
-                frontend_url = get_frontend_url()
-                setup_url = get_password_reset_url(uidb64, token, frontend_url)
-                logger.info(f"Generated setup URL for tenant {legal_doc.tenant.id} in confirmation email")
-        except Exception as e:
-            logger.error(f"Error generating setup URL for tenant {legal_doc.tenant.id}: {e}")
+    subject = f'Lease Signed - Confirmation - {legal_doc.tenant.property_unit}'
 
-        context = {
-            'tenant_name': legal_doc.tenant.name,
-            'property_unit': legal_doc.tenant.property_unit,
-            'signed_date': legal_doc.signed_at or legal_doc.created_at,
-            'lease_start': legal_doc.tenant.lease_start,
-            'lease_end': legal_doc.tenant.lease_end,
-            'signed_pdf_url': legal_doc.signed_pdf_url,
-            'setup_url': setup_url,
-        }
-        
-        html_message = render_to_string('emails/lease_signed_confirmation.html', context)
-        plain_message = f"""
+    # Always create/ensure user + password setup link after full execution
+    setup_url = None
+    try:
+        user, created = create_user_from_tenant(legal_doc.tenant)
+        # Always include a fresh setup/reset link so the confirmation email is actionable
+        token, uidb64 = generate_password_reset_token(user)
+        setup_url = get_password_reset_url(uidb64, token, get_frontend_url())
+        logger.info(
+            "Generated setup URL for tenant %s in confirmation email (created=%s, has_password=%s)",
+            legal_doc.tenant.id,
+            created,
+            user.has_usable_password(),
+        )
+    except Exception as e:
+        logger.error(
+            f"Error generating setup URL for tenant {legal_doc.tenant.id}: {e}",
+            exc_info=True,
+        )
+
+    # Absolute PDF URL with download token (relative /api/... links fail in email clients)
+    signed_pdf_url = None
+    try:
+        dl_token = create_lease_download_token(legal_doc, days=30)
+        signed_pdf_url = (
+            f"{get_backend_public_url()}/api/legal-documents/{legal_doc.id}/pdf/"
+            f"?token={dl_token.token}"
+        )
+        # Keep a usable absolute URL on the document for later portal/email reuse
+        legal_doc.signed_pdf_url = signed_pdf_url
+        legal_doc.save(update_fields=['signed_pdf_url'])
+    except Exception as e:
+        logger.error(
+            f"Error creating download link for document {legal_doc.id}: {e}",
+            exc_info=True,
+        )
+        # Fallback: site-relative path won't work in most mail clients, but keep something
+        if legal_doc.signed_pdf_url and str(legal_doc.signed_pdf_url).startswith('http'):
+            signed_pdf_url = legal_doc.signed_pdf_url
+
+    context = {
+        'tenant_name': legal_doc.tenant.name,
+        'property_unit': legal_doc.tenant.property_unit,
+        'signed_date': legal_doc.signed_at or legal_doc.created_at,
+        'lease_start': legal_doc.tenant.lease_start,
+        'lease_end': legal_doc.tenant.lease_end,
+        'signed_pdf_url': signed_pdf_url,
+        'setup_url': setup_url,
+        'cta_style': EMAIL_CTA_STYLE,
+    }
+    
+    html_message = render_to_string('emails/lease_signed_confirmation.html', context)
+    plain_message = f"""
         Lease Signed - Confirmation
         
         Dear {legal_doc.tenant.name},
@@ -1496,38 +1550,45 @@ def _send_lease_signed_confirmation(legal_document_id):
         Property Unit: {legal_doc.tenant.property_unit}
         Signed Date: {legal_doc.signed_at or legal_doc.created_at}
         """
-        
-        if legal_doc.tenant.lease_start:
-            plain_message += f"Lease Start: {legal_doc.tenant.lease_start}\n"
-        if legal_doc.tenant.lease_end:
-            plain_message += f"Lease End: {legal_doc.tenant.lease_end}\n"
-        
-        plain_message += """
+    
+    if legal_doc.tenant.lease_start:
+        plain_message += f"Lease Start: {legal_doc.tenant.lease_start}\n"
+    if legal_doc.tenant.lease_end:
+        plain_message += f"Lease End: {legal_doc.tenant.lease_end}\n"
+    
+    plain_message += """
         A copy of your signed lease agreement has been saved to your account.
         """
-        
-        if setup_url:
-            plain_message += f"""
+    
+    if setup_url:
+        plain_message += f"""
             
             To access your tenant portal and view your lease, please set up your password using the link below:
             {setup_url}
             """
+    if signed_pdf_url:
+        plain_message += f"""
+            
+            Download your signed lease:
+            {signed_pdf_url}
+            """
 
-        plain_message += """
+    plain_message += """
         Welcome! We're excited to have you as a tenant.
         
         Best regards,
         Neela Property Management Team
         """
-        
-        send_email_with_logging(
-            subject=subject,
-            message=plain_message,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[legal_doc.tenant.email],
-            html_message=html_message,
-            email_type=f"lease signed confirmation email (document {legal_doc.id})"
-        )
+    
+    send_email_with_logging(
+        subject=subject,
+        message=plain_message,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[recipient],
+        html_message=html_message,
+        email_type=f"lease signed confirmation email (document {legal_doc.id})",
+        raise_on_failure=True,
+    )
 
 
 def _send_landlord_lease_ready_to_sign(legal_document_id: int, token: str | None = None):
@@ -1587,7 +1648,7 @@ Neela Property Management Team
     if signing_url:
         html_message += f"""
         <p style="margin:24px 0;">
-          <a href="{signing_url}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">
+          <a href="{signing_url}" style="{EMAIL_CTA_STYLE}">
             Review &amp; Complete Signature
           </a>
         </p>
@@ -1709,7 +1770,7 @@ Neela Property Management Team
     <strong>{legal_doc.tenant.property_unit}</strong>. As an adult occupant listed
     on the lease, please review and add your signature.</p>
     <p style="margin:24px 0;">
-      <a href="{signing_url}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;">
+      <a href="{signing_url}" style="{EMAIL_CTA_STYLE}">
         Review &amp; Sign Lease
       </a>
     </p>

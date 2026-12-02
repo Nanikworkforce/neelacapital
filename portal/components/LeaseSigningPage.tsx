@@ -219,7 +219,31 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
 
 // ─── Interactive inline field renderer ───────────────────────────────────────
 // Converts blank fields (____) to text inputs and [ ] / ☐ to checkboxes inline.
+// Pre-filled [x]/[✓] in text render as ticks; split regex stays empty-only so
+// field ids (p{n}l{n}_t{n}) stay stable for bake/submit.
 const BLANK_SPLIT_RE = /(_{4,}|\[\s*\]|☐)/g;
+const CHECKED_IN_TEXT_RE = /(\[(?:x|X|✓|✔)\]|☑)/g;
+
+const TickMark = () => (
+  <span
+    className="inline-flex items-center justify-center w-[1.05em] h-[1.05em] mx-0.5 align-middle border border-slate-800 text-[11px] leading-none font-bold text-slate-900 print:border-black"
+    aria-label="checked"
+  >
+    ✓
+  </span>
+);
+
+const renderTextWithTicks = (text: string, keyPrefix: string): React.ReactNode => {
+  const parts = text.split(CHECKED_IN_TEXT_RE);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) =>
+    /^\[(?:x|X|✓|✔)\]$/.test(part) || part === '☑' ? (
+      <TickMark key={`${keyPrefix}_tick_${i}`} />
+    ) : (
+      <React.Fragment key={`${keyPrefix}_txt_${i}`}>{part}</React.Fragment>
+    ),
+  );
+};
 
 const bakeInlineFills = (
   content: string,
@@ -232,7 +256,7 @@ const bakeInlineFills = (
         .split('\n')
         .map((line, li) => {
           const tokens = line.split(BLANK_SPLIT_RE);
-          if (tokens.length === 1) return line;
+          if (tokens.length === 1) return line.replace(CHECKED_IN_TEXT_RE, '[✓]');
           return tokens
             .map((token, ti) => {
               const fid = `p${pi}l${li}_t${ti}`;
@@ -241,9 +265,9 @@ const bakeInlineFills = (
                 return v || token;
               }
               if (/^\[\s*\]$/.test(token) || token === '☐') {
-                return vals[fid] ? '[x]' : '[ ]';
+                return vals[fid] ? '[✓]' : '[ ]';
               }
-              return token;
+              return token.replace(CHECKED_IN_TEXT_RE, '[✓]');
             })
             .join('');
         })
@@ -260,7 +284,7 @@ const renderLineInteractive = (
 ): React.ReactNode => {
   // Split line by 4+ underscores (blank fields) or unchecked checkbox markers
   const tokens = line.split(BLANK_SPLIT_RE);
-  if (tokens.length === 1) return <>{tokens[0]}</>;
+  if (tokens.length === 1) return <>{renderTextWithTicks(tokens[0], keyPrefix)}</>;
 
   return (
     <>
@@ -304,12 +328,12 @@ const renderLineInteractive = (
                   className="w-4 h-4 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500"
                 />
               </label>
-              <span className="print-only">{checked ? '[x]' : '[ ]'}</span>
+              <span className="print-only">{checked ? <TickMark /> : '[ ]'}</span>
             </React.Fragment>
           );
         }
 
-        return <span key={ti}>{token}</span>;
+        return <React.Fragment key={ti}>{renderTextWithTicks(token, fid)}</React.Fragment>;
       })}
     </>
   );

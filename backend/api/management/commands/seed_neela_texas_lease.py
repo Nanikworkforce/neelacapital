@@ -65,10 +65,7 @@ If Rent is paid after the due date, which includes any statutory rent grace peri
 If the Tenant pays rent with a check not honored by the Landlord's financial institution due to non-sufficient funds (NSF), a stop payment, or any other reason, the Tenant agrees to pay a penalty equal to {{nsf_fixed}} {{nsf_amount}} {{nsf_max_statutory}} the maximum allowable statutory amount for each occurrence.
 
 12. UTILITIES & SERVICES
-{{utilities_tenant}} The Landlord is not responsible for any utilities and services.
-{{utilities_landlord}} The Landlord is responsible for the following utilities and services: {{utilities_list}}
-Utilities and Services Included in the Rent:
-{{util_water}} Water  {{util_electricity}} Electricity  {{util_gas}} Gas  {{util_internet}} Internet  {{util_other}} Other: {{utilities_other}}
+{{utilities_clause}}
 
 13. PETS
 {{pets_none}} No pets are allowed on the Property except for animals legally recognized as service animals under applicable laws or those designated as emotional support animals by a licensed medical professional. All service and emotional support animals must comply with any applicable regulations and must be registered with the Landlord prior to or during the Term.
