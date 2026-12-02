@@ -17,6 +17,7 @@ import LeaseSigningOverlay from './LeaseSigningOverlay';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
+import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import { 
   MapPin, BedDouble, Bath, Maximize, Check, ArrowLeft, 
@@ -277,7 +278,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     const fetchLeaseForStatus = async () => {
       try {
         const docs = await api.getLegalDocuments(tenantIdToUse);
-        const lease = docs.find((doc: any) => doc.type === 'Lease Agreement');
+        const lease = pickPrimaryLeaseDocument(docs);
         if (isMounted && lease) {
           setLeaseDocument(lease);
           setCurrentLeaseId(lease.id);
@@ -414,10 +415,11 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       setLeaseError(null);
       try {
         const docs = await api.getLegalDocuments(tenantIdToUse);
-        const lease = docs.find((doc: any) => doc.type === 'Lease Agreement');
+        const lease = pickPrimaryLeaseDocument(docs);
         if (isMounted) {
           if (lease) {
             setLeaseDocument(lease);
+            setCurrentLeaseId(lease.id);
           } else {
             setLeaseError('No lease document found. Please contact your property manager.');
           }
@@ -508,11 +510,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
   const refreshLeaseDocument = async () => {
     const tenantIdToUse = currentTenant?.id || tenantId;
-    if (!tenantIdToUse || !leaseDocument?.id) return;
+    if (!tenantIdToUse) return;
     try {
       const docs = await api.getLegalDocuments(tenantIdToUse);
-      const lease = docs.find((doc: any) => doc.type === 'Lease Agreement' && String(doc.id) === String(leaseDocument.id));
-      if (lease) setLeaseDocument(lease);
+      const lease = pickPrimaryLeaseDocument(docs);
+      if (lease) {
+        setLeaseDocument(lease);
+        setCurrentLeaseId(lease.id);
+      }
     } catch {
       // ignore
     }
@@ -531,7 +536,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       try {
         const docs = await api.getLegalDocuments(tenantIdToUse);
         if (isMounted) {
-          setDocuments(docs);
+          // Hide replaced/voided lease drafts so tenants open the signed PDF, not blanks
+          setDocuments(
+            (docs || []).filter(
+              (d: any) => !(d?.type === 'Lease Agreement' && String(d?.status || '') === 'Voided'),
+            ),
+          );
         }
       } catch (error) {
         console.error("Error fetching documents:", error);

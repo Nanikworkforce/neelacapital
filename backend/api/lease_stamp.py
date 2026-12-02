@@ -465,6 +465,7 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
                 continue
 
             placed = False
+            stamped_pages: set[int] = set()
             target = _LABEL_TARGETS.get(fid)
             if target:
                 kind = target.get('kind') or ftype
@@ -472,17 +473,24 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
                 for page_index, rect in _iter_label_targets(doc, target):
                     if _place_on_rect(doc[page_index], use_type, fid, raw, rect):
                         placed = True
+                        stamped_pages.add(page_index)
             for extra in _EXTRA_LABEL_TARGETS.get(fid, []):
                 for page_index, rect in _iter_label_targets(doc, extra):
                     if _place_on_rect(doc[page_index], 'text', fid, raw, rect):
                         placed = True
+                        stamped_pages.add(page_index)
 
-            # Label exists but underscores were wiped by fill — stamp beside the label.
-            if not placed and target and target.get('kind') == 'signature':
+            # Label exists but underscores were wiped / wrapped — stamp beside
+            # every label occurrence that still lacks ink (covers lead-disclosure
+            # ACKNOWLEDGMENT page even when the execution page already stamped).
+            if target and target.get('kind') == 'signature':
                 label = target.get('line_contains') or ''
                 for page_index, rect in _iter_label_fallback_after_label(doc, label):
+                    if page_index in stamped_pages:
+                        continue
                     if _place_on_rect(doc[page_index], 'signature', fid, raw, rect):
                         placed = True
+                        stamped_pages.add(page_index)
 
             if not placed and field:
                 page_index = max(0, int(field.get('page', 1)) - 1)
