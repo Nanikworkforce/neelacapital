@@ -1922,12 +1922,12 @@ def payment_details_defaults(tenant) -> dict:
         'pay_to': pay_to,
         'memo': f'Rent - {tenant.property_unit}',
         'methods': '\n'.join([
-            f'PRIMARY — Zelle to {pay_to} ({zelle_who}) — same as your lease',
+            f'PRIMARY — Zelle to {pay_to} ({zelle_who})',
             f'Tenant portal (upload proof after paying): {portal_url}',
             'Cash, check, or money order only if arranged with your property manager',
         ]),
         'note': (
-            'Please pay by Zelle first (details above match your lease). '
+            'Please pay by Zelle first using the details above. '
             'After you pay, upload proof of payment in the tenant portal so we can confirm receipt.'
         ),
         'company': company,

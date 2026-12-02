@@ -35,7 +35,7 @@ export const defaultRentPaymentInfo = (): RentPaymentInfo => ({
     phone: DEFAULT_OFFICE_PHONE,
     hours: 'Monday–Friday, 9:00 AM – 5:00 PM',
   },
-  methods_note: `Primary payment method is Zelle to ${DEFAULT_ZELLE_EMAIL} (same details as your lease).`,
+  methods_note: `Preferred payment method is Zelle to ${DEFAULT_ZELLE_EMAIL}.`,
 });
 
 let cached: RentPaymentInfo | null = null;
