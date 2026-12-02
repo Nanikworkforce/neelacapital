@@ -91,8 +91,19 @@ const LeaseTemplateDesigner: React.FC = () => {
     try {
       const rows = await api.getLeaseTemplates();
       const list = (rows || []).filter((t: TemplateRow) => t.is_active !== false);
-      setTemplates(list);
-      if (!templateId && list[0]) setTemplateId(list[0].id);
+      // Prefer branded Neela Texas lease for place-fields work
+      const sorted = [...list].sort((a, b) => {
+        const score = (name: string) => {
+          const n = (name || '').toLowerCase();
+          if (n === 'neela texas residential lease') return 0;
+          if (n.includes('neela texas')) return 1;
+          if (n.includes('residential lease') && !n.includes('application')) return 2;
+          return 5;
+        };
+        return score(a.name) - score(b.name);
+      });
+      setTemplates(sorted);
+      if (!templateId && sorted[0]) setTemplateId(sorted[0].id);
     } catch (e: any) {
       setError(e.message || 'Failed to load templates');
     } finally {
@@ -111,12 +122,15 @@ const LeaseTemplateDesigner: React.FC = () => {
       const rows = await api.getLeaseTemplateVersions(tid);
       setVersions(rows || []);
       const prefer =
-        rows?.find((v: VersionRow) => v.status === 'draft') ||
         rows?.find((v: VersionRow) => v.status === 'published') ||
+        rows?.find((v: VersionRow) => v.status === 'draft') ||
         rows?.[0];
       setVersionId(prefer?.id ?? null);
       setFields(prefer?.fields || []);
       setPage(1);
+      if (!prefer) {
+        setError('No PDF version found for this template. Upload a lease PDF version first.');
+      }
     } catch (e: any) {
       setError(e.message || 'Failed to load versions');
       setVersions([]);
@@ -411,7 +425,24 @@ const LeaseTemplateDesigner: React.FC = () => {
           </div>
         </div>
 
-        {error && <p className="mt-3 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">{error}</p>}
+        {error && (
+          <div className="mt-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-start justify-between gap-3">
+            <div>
+              <p className="font-semibold">Could not show the lease PDF</p>
+              <p className="mt-1 text-red-700/90">{error}</p>
+              <p className="mt-2 text-xs text-red-600/80">
+                Tip: select <strong>Neela Texas Residential Lease</strong> and its published version, or use Upload PDF draft.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setError(null)}
+              className="shrink-0 text-xs font-semibold text-red-700 hover:text-red-900 px-2 py-1 rounded-lg hover:bg-red-100"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         {message && <p className="mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">{message}</p>}
         {!isDraft && selectedVersion && (
           <p className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">

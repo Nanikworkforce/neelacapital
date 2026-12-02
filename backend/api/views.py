@@ -2695,6 +2695,8 @@ class LeaseTemplateViewSet(viewsets.ModelViewSet):
     )
     def version_pdf(self, request, pk=None, vid=None):
         """Auth'd inline PDF preview for a template version (blob-friendly)."""
+        from pathlib import Path
+
         from .models import DocumentTemplateVersion
 
         template = self.get_object()
@@ -2702,29 +2704,64 @@ class LeaseTemplateViewSet(viewsets.ModelViewSet):
             version = template.versions.get(pk=vid)
         except DocumentTemplateVersion.DoesNotExist:
             return Response({'error': 'Version not found'}, status=status.HTTP_404_NOT_FOUND)
-        if not version.pdf_file:
-            return Response({'error': 'No PDF on this version'}, status=status.HTTP_404_NOT_FOUND)
+
+        def _branded_neela_asset() -> bytes | None:
+            """Packaged letterhead PDF shipped with the app (fast, reliable)."""
+            name = (template.name or '').lower()
+            if 'neela' not in name and 'neela texas' not in name:
+                return None
+            asset = Path(__file__).resolve().parent / 'lease_assets' / 'neela_texas_lease_template.pdf'
+            try:
+                if asset.is_file():
+                    return asset.read_bytes()
+            except Exception as e:
+                logger.warning('Could not read branded lease asset: %s', e)
+            return None
 
         pdf_bytes = None
-        try:
-            version.pdf_file.open('rb')
-            pdf_bytes = version.pdf_file.read()
-            version.pdf_file.close()
-        except Exception as e:
-            logger.warning('Could not read template version PDF %s: %s', vid, e)
+        if version.pdf_file:
+            try:
+                version.pdf_file.open('rb')
+                pdf_bytes = version.pdf_file.read()
+                version.pdf_file.close()
+            except Exception as e:
+                logger.warning('Could not read template version PDF %s: %s', vid, e)
+                pdf_bytes = None
 
-        if not pdf_bytes and hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
-            public_id = (version.pdf_file.name or '').lstrip('/')
-            pdf_bytes = download_cloudinary_file(public_id)
+            # Cloudinary can hang on many public_id variants — only try briefly when
+            # we do not already have a local branded fallback for this template.
+            if (
+                not pdf_bytes
+                and hasattr(settings, 'CLOUDINARY_STORAGE')
+                and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
+            ):
+                branded = _branded_neela_asset()
+                if branded:
+                    pdf_bytes = branded
+                else:
+                    public_id = (version.pdf_file.name or '').lstrip('/')
+                    pdf_bytes = download_cloudinary_file(public_id)
 
         if not pdf_bytes:
-            return Response({'error': 'Could not retrieve PDF'}, status=status.HTTP_404_NOT_FOUND)
+            pdf_bytes = _branded_neela_asset()
+
+        if not pdf_bytes:
+            return Response(
+                {
+                    'error': (
+                        'This template version has no PDF file available. '
+                        'Upload a PDF for this version, or run seed_texas_template_version --force.'
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = (
             f'inline; filename="template_{template.id}_v{version.version_number}.pdf"'
         )
         response['X-Content-Type-Options'] = 'nosniff'
+        response['Cache-Control'] = 'private, max-age=60'
         return response
 
     @action(
