@@ -80,7 +80,7 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
         ['Deposit', money(draft.deposit), true],
         ['Lease start', draft.lease_start, false],
         ['Rent due', draft.rent_due, false],
-        ['Pay to', draft.pay_to, false],
+        ['Zelle (primary)', draft.pay_to, true],
         ['Payment memo', draft.memo, false],
       ] as [string, string, boolean][]).filter((r) => r[1].trim())
     : [];
@@ -116,10 +116,10 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
                   <Field label="Deposit" prefix="$" value={draft.deposit} onChange={set('deposit')} />
                   <Field label="Lease start" value={draft.lease_start} onChange={set('lease_start')} />
                   <Field label="Rent due" value={draft.rent_due} onChange={set('rent_due')} />
-                  <Field label="Pay to" value={draft.pay_to} onChange={set('pay_to')} />
+                  <Field label="Zelle pay to (primary — same as lease)" value={draft.pay_to} onChange={set('pay_to')} />
                   <Field label="Payment memo" value={draft.memo} onChange={set('memo')} />
                 </div>
-                <Field label="How to pay (one per line)" value={draft.methods} onChange={set('methods')} rows={4} />
+                <Field label="How to pay (Zelle first — one per line)" value={draft.methods} onChange={set('methods')} rows={4} />
                 <Field label="Extra note" value={draft.note} onChange={set('note')} rows={3} />
                 <Field label="Signed by" value={draft.company} onChange={set('company')} />
                 <p className="text-[11px] text-slate-400">Leave a field empty to remove that line from the email.</p>

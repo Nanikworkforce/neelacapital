@@ -39,7 +39,7 @@ Acceptable Payment Methods:
 {{pay_ach}} ACH (electronic bank transfer)
 {{pay_cash}} Cash
 {{pay_check}} Check
-{{pay_zelle}} Zelle: neelarealestatellc@gmail.com (Preferable)
+{{pay_zelle}} Zelle: neelarealestatellc@gmail.com (Preferable / primary)
 {{pay_other}} Other: {{payment_other}}
 
 6. TERM

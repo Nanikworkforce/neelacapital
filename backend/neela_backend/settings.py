@@ -319,6 +319,16 @@ LANDLORD_EMAIL = os.environ.get('LANDLORD_EMAIL', '').strip() or None
 LANDLORD_NAME = os.environ.get('LANDLORD_NAME', '').strip() or None
 LANDLORD_ADDRESS = os.environ.get('LANDLORD_ADDRESS', '').strip() or None
 LANDLORD_PHONE = os.environ.get('LANDLORD_PHONE', '').strip() or None
+# Zelle / rent pay-to — must match the lease (Preferable payment method)
+ZELLE_PAYMENT_EMAIL = (
+    os.environ.get('ZELLE_PAYMENT_EMAIL', '').strip()
+    or 'neelarealestatellc@gmail.com'
+)
+ZELLE_PAYMENT_NAME = (
+    os.environ.get('ZELLE_PAYMENT_NAME', '').strip()
+    or 'Neela Real Estate LLC'
+)
+RENT_PAYMENT_EMAIL = os.environ.get('RENT_PAYMENT_EMAIL', '').strip() or ZELLE_PAYMENT_EMAIL
 # Social profiles shown in the main website footer (served by /api/site-settings/)
 SOCIAL_FACEBOOK_URL = (
     os.environ.get('SOCIAL_FACEBOOK_URL', '').strip()

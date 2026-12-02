@@ -526,6 +526,36 @@ class PlaceFieldsPdfFallbackTests(TestCase):
         self.assertGreater(len(resp.content), 1000)
 
 
+class ZellePaymentDetailsTests(TestCase):
+    def test_defaults_use_lease_zelle_as_primary(self):
+        from api.email_service import payment_details_defaults
+        from api.payment_info import DEFAULT_ZELLE_EMAIL, zelle_email
+
+        self.assertEqual(zelle_email(), DEFAULT_ZELLE_EMAIL)
+        tenant = Tenant.objects.create(
+            name='Pay Tenant',
+            email='pay@example.com',
+            phone='555',
+            property_unit='Unit 7',
+            rent_amount=Decimal('1100.00'),
+            deposit=Decimal('550.00'),
+            status='Approved',
+        )
+        d = payment_details_defaults(tenant)
+        self.assertEqual(d['pay_to'], DEFAULT_ZELLE_EMAIL)
+        self.assertIn('PRIMARY — Zelle', d['methods'])
+        self.assertIn(DEFAULT_ZELLE_EMAIL, d['methods'])
+
+    def test_site_settings_exposes_zelle(self):
+        from api.payment_info import DEFAULT_ZELLE_EMAIL
+
+        client = APIClient()
+        resp = client.get('/api/site-settings/')
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['payment']['primary_method'], 'zelle')
+        self.assertEqual(resp.data['payment']['zelle']['email'], DEFAULT_ZELLE_EMAIL)
+
+
 class LeaseDatesFromApplicationTests(TestCase):
     def test_apply_copies_desired_move_in_without_inventing_today(self):
         from api.lease_service import apply_lease_dates_from_application

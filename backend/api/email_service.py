@@ -1893,12 +1893,8 @@ def send_lease_signed_confirmation(legal_document_id):
 
 
 def _payment_pay_to_email() -> str:
-    return (
-        (getattr(settings, 'RENT_PAYMENT_EMAIL', None) or '').strip()
-        or (getattr(settings, 'LANDLORD_EMAIL', None) or '').strip()
-        or (getattr(settings, 'DEFAULT_FROM_EMAIL', None) or '').strip()
-        or 'payments@neelacapital.com'
-    )
+    from .payment_info import zelle_email
+    return zelle_email()
 
 
 PAYMENT_DETAIL_FIELDS = (
@@ -1909,8 +1905,11 @@ PAYMENT_DETAIL_FIELDS = (
 
 def payment_details_defaults(tenant) -> dict:
     """Editable draft of the payment-details email shown to staff before sending."""
+    from .payment_info import zelle_email, zelle_name
+
     company = getattr(settings, 'PROPERTY_MANAGER_NAME', None) or 'Neela Capital'
-    pay_to = _payment_pay_to_email()
+    pay_to = zelle_email()
+    zelle_who = zelle_name()
     portal_url = f"{get_frontend_url()}/tenant"
     return {
         'subject': f'Payment Details — {tenant.property_unit}',
@@ -1923,11 +1922,14 @@ def payment_details_defaults(tenant) -> dict:
         'pay_to': pay_to,
         'memo': f'Rent - {tenant.property_unit}',
         'methods': '\n'.join([
-            f'Tenant portal: {portal_url}',
-            f'Zelle / electronic transfer to: {pay_to}',
-            'Cash, check, or money order arranged with your property manager',
+            f'PRIMARY — Zelle to {pay_to} ({zelle_who}) — same as your lease',
+            f'Tenant portal (upload proof after paying): {portal_url}',
+            'Cash, check, or money order only if arranged with your property manager',
         ]),
-        'note': 'After you pay, upload proof of payment in the tenant portal so we can confirm receipt.',
+        'note': (
+            'Please pay by Zelle first (details above match your lease). '
+            'After you pay, upload proof of payment in the tenant portal so we can confirm receipt.'
+        ),
         'company': company,
     }
 
@@ -1963,7 +1965,7 @@ def _send_lease_payment_details_to_tenant(tenant_id, overrides=None):
         ('Deposit', _money_text(d['deposit']), True),
         ('Lease start', d['lease_start'], False),
         ('Rent due', d['rent_due'], False),
-        ('Pay to', d['pay_to'], False),
+        ('Zelle (primary)', d['pay_to'], True),
         ('Payment memo', d['memo'], False),
     ]
     rows = [r for r in rows if r[1]]

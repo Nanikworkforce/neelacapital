@@ -19,7 +19,7 @@ import {
 } from '../utils/propertyGrouping';
 
 const PAYMENT_OPTIONS = [
-  { id: 'Zelle', label: 'Zelle', payTo: 'payments@neelacapital.com', desc: 'Bank transfer' },
+  { id: 'Zelle', label: 'Zelle', payTo: 'neelarealestatellc@gmail.com', desc: 'Bank transfer (preferred)' },
   { id: 'Venmo', label: 'Venmo', payTo: '@NeelaCapital', desc: 'Social payment' },
   { id: 'CashApp', label: 'CashApp', payTo: '$NeelaCapital', desc: 'Mobile payment' },
   { id: 'PayPal', label: 'PayPal', payTo: 'neelacapital@paypal.com', desc: 'PayPal app or web' },

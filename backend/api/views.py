@@ -4844,12 +4844,17 @@ def _clean_signature_image(data_url: str) -> str:
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def site_settings(request):
-    """Public settings for the main website (footer social links)."""
+    """Public settings for the main website (footer social links + rent payment info)."""
+    from .payment_info import rent_payment_instructions_public
+
     social = [
         {'platform': 'Facebook', 'url': getattr(settings, 'SOCIAL_FACEBOOK_URL', '') or ''},
         {'platform': 'Instagram', 'url': getattr(settings, 'SOCIAL_INSTAGRAM_URL', '') or ''},
     ]
-    response = Response({'social': [s for s in social if s['url']]})
+    response = Response({
+        'social': [s for s in social if s['url']],
+        'payment': rent_payment_instructions_public(),
+    })
     response['Cache-Control'] = 'public, max-age=600'
     return response
 

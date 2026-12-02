@@ -6,6 +6,13 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
+import { getApiOrigin } from '../utils/apiOrigin';
+import {
+  DEFAULT_ZELLE_EMAIL,
+  DEFAULT_ZELLE_NAME,
+  loadRentPaymentInfo,
+  type RentPaymentInfo,
+} from '../utils/paymentInfo';
 
 export type PaymentSubTab = 'history' | 'payment-options';
 export type PaymentMethod = 'zelle' | 'cashapp' | 'venmo' | 'applepay' | 'ach' | 'card' | 'cash' | null;
@@ -179,9 +186,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
            ) : !manualPaymentMode ? (
              <>
               <div className="space-y-3">
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Instant Pay</p>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Primary — Zelle</p>
+                <button
+                  type="button"
+                  onClick={() => setModalMethod('Zelle')}
+                  className="w-full flex items-center justify-between gap-3 py-3.5 px-4 border-2 border-emerald-300 bg-emerald-50 rounded-lg hover:bg-emerald-100 transition-colors font-medium text-sm text-emerald-900"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-emerald-700" /> Zelle
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-600 text-white px-2 py-0.5 rounded">Preferred</span>
+                </button>
+                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-3">Other digital</p>
                 <div className="grid grid-cols-2 gap-3">
-                  {['Zelle', 'Venmo', 'CashApp', 'Apple Pay'].map(method => (
+                  {['Venmo', 'CashApp', 'Apple Pay'].map(method => (
                     <button 
                         key={method} 
                         onClick={() => setModalMethod(method)}
@@ -332,30 +350,42 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 export interface RenderPaymentInstructionsProps {
   method: string;
   residentBalance: number;
+  paymentInfo?: RentPaymentInfo | null;
 }
 
-export const renderPaymentInstructions = ({ method, residentBalance }: RenderPaymentInstructionsProps): React.ReactNode => {
+export const renderPaymentInstructions = ({
+  method,
+  residentBalance,
+  paymentInfo,
+}: RenderPaymentInstructionsProps): React.ReactNode => {
   // Normalize method name for comparison (just in case)
   const m = method.toLowerCase().replace(' ', '');
+  const zelleEmail = paymentInfo?.zelle?.email || DEFAULT_ZELLE_EMAIL;
+  const zelleName = paymentInfo?.zelle?.name || DEFAULT_ZELLE_NAME;
+  const memoHint = paymentInfo?.zelle?.memo_hint || 'Rent - [Your Unit Number]';
+  const amountLabel = Number.isFinite(residentBalance)
+    ? residentBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : String(residentBalance);
   
   return (
     <div className="space-y-4 animate-in slide-in-from-right-4">
-       {/* Zelle Instructions */}
+       {/* Zelle Instructions — same destination as the lease */}
        {(m === 'zelle') && (
           <div className="space-y-4">
-             <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4">
+             <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-4">
                 <div className="flex items-start">
-                   <Info className="w-5 h-5 text-indigo-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-indigo-900 mb-2">Property Manager Zelle Information</p>
-                      <div className="space-y-2 text-sm text-indigo-800">
-                         <div className="flex items-center justify-between">
-                            <span className="font-medium">Email:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">payments@property.com</span>
+                   <Info className="w-5 h-5 text-emerald-700 mt-0.5 mr-3 flex-shrink-0" />
+                   <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-emerald-900 mb-1">Zelle (primary — same as your lease)</p>
+                      <p className="text-xs text-emerald-800 mb-3">Send rent to this Zelle address only.</p>
+                      <div className="space-y-2 text-sm text-emerald-900">
+                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                            <span className="font-medium">Zelle email:</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded border border-emerald-100 break-all">{zelleEmail}</span>
                          </div>
-                         <div className="flex items-center justify-between">
-                            <span className="font-medium">Phone:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">(555) 123-4567</span>
+                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                            <span className="font-medium">Pay to name:</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded border border-emerald-100">{zelleName}</span>
                          </div>
                       </div>
                    </div>
@@ -366,17 +396,17 @@ export const renderPaymentInstructions = ({ method, residentBalance }: RenderPay
                 <ol className="list-decimal list-inside space-y-2 text-slate-700">
                    <li>Open your bank's mobile app or website and navigate to Zelle</li>
                    <li>Select "Send Money" or "Send with Zelle"</li>
-                   <li>Enter the email or phone number listed above</li>
-                   <li>Enter the payment amount (your current balance is ${residentBalance}.00)</li>
-                   <li>Review the recipient name to ensure it matches your property manager</li>
-                   <li>Add a memo/note: "Rent - [Your Unit Number]"</li>
+                   <li>Enter this Zelle email: <code className="bg-slate-100 px-1 rounded">{zelleEmail}</code></li>
+                   <li>Enter the payment amount (your current balance is ${amountLabel})</li>
+                   <li>Confirm the recipient shows as {zelleName} (or your bank's matching name)</li>
+                   <li>Add a memo/note: "{memoHint}"</li>
                    <li>Confirm and send the payment</li>
-                   <li>Save your transaction confirmation for your records</li>
+                   <li>Upload your transaction confirmation in the portal as proof of payment</li>
                 </ol>
              </div>
              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
                 <p className="text-sm text-amber-800">
-                   <strong>Important:</strong> Payments may take 1-3 business days to process. Please send payments at least 3 days before your due date to avoid late fees.
+                   <strong>Important:</strong> This is the same Zelle destination listed on your lease. Payments may take 1–3 business days to process — send at least 3 days before the due date.
                 </p>
              </div>
           </div>
@@ -633,6 +663,7 @@ export interface UsePaymentsReturn {
   setPaymentSubTab: (tab: PaymentSubTab) => void;
   selectedPaymentMethod: PaymentMethod;
   setSelectedPaymentMethod: (method: PaymentMethod) => void;
+  paymentInfo: RentPaymentInfo | null;
   
   // Handlers
   downloadReceipt: (paymentId: string) => void;
@@ -645,7 +676,17 @@ export const usePayments = (currentTenant: Tenant | null, tenantId?: string): Us
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [paymentSubTab, setPaymentSubTab] = useState<PaymentSubTab>('history');
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod>(null);
+  // Zelle is the primary / lease-preferred method — open that by default.
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod>('zelle');
+  const [paymentInfo, setPaymentInfo] = useState<RentPaymentInfo | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadRentPaymentInfo(getApiOrigin()).then((info) => {
+      if (alive) setPaymentInfo(info);
+    });
+    return () => { alive = false; };
+  }, []);
 
   // Fetch payments when payments tab is opened or tenant changes
   useEffect(() => {
@@ -754,6 +795,7 @@ ${payment.reference ? `Reference: ${payment.reference}` : ''}
     setPaymentSubTab,
     selectedPaymentMethod,
     setSelectedPaymentMethod,
+    paymentInfo,
     downloadReceipt,
     submitPaymentWithProof,
   };
