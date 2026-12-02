@@ -75,19 +75,28 @@ class Tenant(models.Model):
         # Admin invoices / late fees (Pending, no proof yet). Ignore Pending+proof
         # (awaiting admin approval) so they do not affect rent/deposit/income figures.
         # Failed / rejected proofs never add to paid or pending charge here.
-        pending_charges = Decimal('0')
-        for payment in self.payments.filter(status='Pending').only('amount', 'type', 'proof_of_payment_files'):
-            has_proof = bool(payment.proof_of_payment_files)
-            if has_proof:
-                continue
-            pending_charges += payment.amount or Decimal('0')
+        # Invoice rows that only restate rent+deposit are skipped (no double-count).
+        from .payment_reconcile import pending_charge_counts_toward_balance
 
         # Existing tenants added by staff carry month-by-month history: each
         # unpaid month is its own Pending charge, so paid months don't offset rent.
         if (self.application_data or {}).get('addedByStaff'):
+            pending_charges = Decimal('0')
+            for payment in self.payments.filter(status='Pending').only(
+                'amount', 'type', 'method', 'proof_of_payment_files', 'status'
+            ):
+                if pending_charge_counts_toward_balance(payment, baseline=Decimal('0')):
+                    pending_charges += payment.amount or Decimal('0')
             return unpaid_deposit + pending_charges
 
         rent_due = self.first_period_rent_due()
+        baseline = rent_due + unpaid_deposit
+        pending_charges = Decimal('0')
+        for payment in self.payments.filter(status='Pending').only(
+            'amount', 'type', 'method', 'proof_of_payment_files', 'status'
+        ):
+            if pending_charge_counts_toward_balance(payment, baseline=baseline):
+                pending_charges += payment.amount or Decimal('0')
         return rent_due + unpaid_deposit - total_paid + pending_charges
 
     def first_period_rent_due(self):
@@ -165,6 +174,11 @@ class Tenant(models.Model):
     
     def update_balance(self):
         """Update the balance field with the calculated value"""
+        try:
+            from .payment_reconcile import reconcile_tenant_payments
+            reconcile_tenant_payments(self)
+        except Exception:
+            pass
         self.balance = self.calculate_balance()
         self.save(update_fields=['balance'])
 

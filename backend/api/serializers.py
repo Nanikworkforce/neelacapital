@@ -406,6 +406,9 @@ class PaymentListSerializer(serializers.ModelSerializer):
         if obj.status == 'Paid':
             return 'confirmed'
         if obj.status == 'Failed':
+            reason = (getattr(obj, 'rejection_reason', None) or '')
+            if reason.lower().startswith('cleared'):
+                return 'cleared'
             return 'rejected'
         has_proof = bool(obj.proof_of_payment_files)
         if has_proof and obj.status in ('Pending', 'Overdue'):
@@ -450,6 +453,9 @@ class PaymentSerializer(serializers.ModelSerializer):
         if obj.status == 'Paid':
             return 'confirmed'
         if obj.status == 'Failed':
+            reason = (getattr(obj, 'rejection_reason', None) or '')
+            if reason.lower().startswith('cleared'):
+                return 'cleared'
             return 'rejected'
         has_proof = bool(obj.proof_of_payment_files)
         if has_proof and obj.status in ('Pending', 'Overdue'):

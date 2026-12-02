@@ -1015,7 +1015,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                        <div className="text-right shrink-0">
                          <p className="font-bold text-slate-800">${pay.amount}</p>
                          <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
-                           pay.status === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
+                           pay.status === 'Paid' || pay.reviewLabel === 'confirmed' ? 'bg-emerald-100 text-emerald-800'
+                           : pay.reviewLabel === 'cleared' ? 'bg-slate-100 text-slate-600'
+                           : pay.reviewLabel === 'rejected' || pay.status === 'Failed' ? 'bg-rose-100 text-rose-700'
+                           : 'bg-slate-100 text-slate-700'
                          }`}>{(pay.reviewLabel || pay.status || '').replace('_', ' ')}</span>
                        </div>
                      </div>
@@ -1056,6 +1059,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                           <td className="px-4 py-4">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-semibold capitalize ${
                               pay.reviewLabel === 'confirmed' || pay.status === 'Paid' ? 'bg-emerald-100 text-emerald-800'
+                              : pay.reviewLabel === 'cleared' ? 'bg-slate-100 text-slate-600'
                               : pay.reviewLabel === 'rejected' || pay.status === 'Failed' ? 'bg-rose-100 text-rose-700'
                               : pay.reviewLabel === 'under_review' ? 'bg-amber-100 text-amber-800'
                               : 'bg-slate-100 text-slate-700'
