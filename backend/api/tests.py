@@ -526,6 +526,47 @@ class PlaceFieldsPdfFallbackTests(TestCase):
         self.assertGreater(len(resp.content), 1000)
 
 
+class LeaseDatesFromApplicationTests(TestCase):
+    def test_apply_copies_desired_move_in_without_inventing_today(self):
+        from api.lease_service import apply_lease_dates_from_application
+
+        tenant = Tenant.objects.create(
+            name='Date Prefill',
+            email='dates@example.com',
+            phone='555',
+            property_unit='Unit 1',
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            status='Applicant',
+            application_data={
+                'desiredMoveInDate': '2026-04-01',
+                'desiredLeaseMonths': 12,
+            },
+        )
+        apply_lease_dates_from_application(tenant, fallback_to_today=False)
+        tenant.refresh_from_db()
+        self.assertEqual(str(tenant.lease_start), '2026-04-01')
+        self.assertEqual(str(tenant.lease_end), '2027-04-01')
+
+    def test_apply_skips_when_no_desired_move_in_and_no_fallback(self):
+        from api.lease_service import apply_lease_dates_from_application
+
+        tenant = Tenant.objects.create(
+            name='No Dates',
+            email='nodates@example.com',
+            phone='555',
+            property_unit='Unit 2',
+            rent_amount=Decimal('1000.00'),
+            deposit=Decimal('500.00'),
+            status='Applicant',
+            application_data={'desiredLeaseMonths': 12},
+        )
+        apply_lease_dates_from_application(tenant, fallback_to_today=False)
+        tenant.refresh_from_db()
+        self.assertIsNone(tenant.lease_start)
+        self.assertIsNone(tenant.lease_end)
+
+
 class TenantProfilePrefillTests(TestCase):
     def test_build_details_maps_application_aliases_and_files(self):
         from api.views import build_tenant_profile_details, _normalize_profile_dob

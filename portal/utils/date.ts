@@ -77,6 +77,67 @@ export function formatDateTimeUTC(value: Date | string | null | undefined): stri
   return `${month}/${day}/${year} ${displayHours}:${minutes} ${ampm} UTC`;
 }
 
+/** Normalize to YYYY-MM-DD for <input type="date"> / API fields. */
+export function toDateInputValue(value: Date | string | null | undefined): string {
+  if (value == null || value === '') return '';
+  const s = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const us = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (us) {
+    const [, m, d, y] = us;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  const date = new Date(s);
+  if (Number.isNaN(date.getTime())) return '';
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Add N calendar months to a YYYY-MM-DD (or Date); returns YYYY-MM-DD. */
+export function addMonthsToDateString(rawDate: string | null | undefined, months: number): string {
+  const start = toDateInputValue(rawDate);
+  if (!start) return '';
+  const [y, m, d] = start.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const base = new Date(y, m - 1, d);
+  const targetMonth = base.getMonth() + months;
+  const result = new Date(base.getFullYear(), targetMonth, 1);
+  const lastDay = new Date(result.getFullYear(), result.getMonth() + 1, 0).getDate();
+  result.setDate(Math.min(d, lastDay));
+  return toDateInputValue(result);
+}
+
+/**
+ * Prefer saved lease_start/end; otherwise derive from application desiredMoveInDate
+ * + desiredLeaseMonths (default 12).
+ */
+export function resolveLeaseDatesFromApplication(input: {
+  leaseStart?: string | null;
+  leaseEnd?: string | null;
+  applicationData?: Record<string, unknown> | null;
+}): { leaseStart: string; leaseEnd: string } {
+  const app = (input.applicationData || {}) as Record<string, unknown>;
+  const start =
+    toDateInputValue(input.leaseStart) ||
+    toDateInputValue(app.desiredMoveInDate as string | undefined);
+  let months = 12;
+  try {
+    months = Math.max(1, Math.min(60, parseInt(String(app.desiredLeaseMonths ?? 12), 10) || 12));
+  } catch {
+    months = 12;
+  }
+  const opts = (app.leaseOptions && typeof app.leaseOptions === 'object')
+    ? (app.leaseOptions as Record<string, unknown>)
+    : {};
+  if (String(opts.termType || '').toLowerCase() === 'twelve_month') months = 12;
+
+  const end =
+    toDateInputValue(input.leaseEnd) ||
+    (start ? addMonthsToDateString(start, months) : '');
+  return { leaseStart: start, leaseEnd: end };
+}
+
 /**
  * Human-readable relative time for activity feeds (e.g. "5m ago", "Yesterday").
  * Future or invalid dates fall back to MM/DD/YYYY — never negative "Xm ago".

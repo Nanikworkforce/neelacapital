@@ -89,9 +89,17 @@ def _format_occupant_block(name='', relationship='', age='', dob='', index=None)
     )
 
 
-def apply_lease_dates_from_application(tenant: Tenant) -> None:
-    """Persist lease_start/lease_end from application when missing (monthly rent unchanged)."""
+def apply_lease_dates_from_application(tenant: Tenant, *, fallback_to_today: bool = True) -> None:
+    """
+    Persist lease_start/lease_end from application when missing (monthly rent unchanged).
+
+    fallback_to_today: used when generating a lease packet (needs concrete dates).
+    Pass False on application create / admin edit so we only copy the applicant's
+    desired move-in / term and never invent today's date.
+    """
     app = tenant.application_data or {}
+    if not isinstance(app, dict):
+        app = {}
     update_fields = []
     opts = app.get('leaseOptions') if isinstance(app.get('leaseOptions'), dict) else {}
 
@@ -103,7 +111,7 @@ def apply_lease_dates_from_application(tenant: Tenant) -> None:
                 update_fields.append('lease_start')
         except ValueError:
             pass
-        if not tenant.lease_start:
+        if not tenant.lease_start and fallback_to_today:
             tenant.lease_start = datetime.now().date()
             update_fields.append('lease_start')
 

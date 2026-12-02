@@ -182,6 +182,14 @@ class TenantSerializer(serializers.ModelSerializer):
         # so we must save these JSON fields first.
         tenant.save(update_fields=['photo_id_files', 'income_verification_files', 'background_check_files'])
         tenant.update_balance()  # Auto-calculate balance
+
+        # Copy desired move-in / lease term from the application onto lease_start/end
+        try:
+            from .lease_service import apply_lease_dates_from_application
+            apply_lease_dates_from_application(tenant, fallback_to_today=False)
+            tenant.refresh_from_db()
+        except Exception:
+            pass
         
         return tenant
     
@@ -200,6 +208,15 @@ class TenantSerializer(serializers.ModelSerializer):
         
         # Recalculate balance after update
         tenant.update_balance()
+
+        # If staff left lease dates blank, fill from application desired move-in / term
+        try:
+            if not tenant.lease_start or not tenant.lease_end:
+                from .lease_service import apply_lease_dates_from_application
+                apply_lease_dates_from_application(tenant, fallback_to_today=False)
+                tenant.refresh_from_db()
+        except Exception:
+            pass
         
         return tenant
     
