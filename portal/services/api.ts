@@ -1756,8 +1756,21 @@ export const api = {
       `${API_URL}/lease-templates/${templateId}/versions/${versionId}/pdf/`,
       { headers: getHeaders(false) },
     );
-    if (!response.ok) throw new Error('Failed to load template PDF');
-    return await response.blob();
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({} as Record<string, string>));
+      throw new Error(
+        err.error || err.detail || 'Could not open the template PDF. Upload a PDF for this version or pick Neela Texas Residential Lease.',
+      );
+    }
+    const blob = await response.blob();
+    if (!blob || blob.size < 100) {
+      throw new Error('Template PDF was empty. Re-upload the lease PDF for this version.');
+    }
+    // Some proxies return JSON/HTML with a 200 — reject non-PDF payloads early.
+    if (blob.type && !blob.type.includes('pdf') && !blob.type.includes('octet-stream')) {
+      throw new Error('Server did not return a PDF for this template version.');
+    }
+    return blob;
   },
 
   saveLeaseTemplateVersionFields: async (
