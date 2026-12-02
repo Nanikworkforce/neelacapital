@@ -42,6 +42,15 @@ def _minimal_pdf_bytes() -> bytes:
         return b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
 
 
+class FlattenFormFieldsFastPathTests(TestCase):
+    def test_no_widgets_returns_same_bytes(self):
+        from api.lease_pdf_template import flatten_form_fields
+
+        raw = _minimal_pdf_bytes()
+        out = flatten_form_fields(raw)
+        self.assertEqual(out, raw)
+
+
 class BrandedLeasePreferenceTests(TestCase):
     def test_neela_and_residential_want_branded(self):
         self.assertTrue(wants_branded_lease_pdf(None))

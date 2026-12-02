@@ -261,6 +261,12 @@ def create_lease_download_token(legal_doc, *, days: int = 30) -> LeaseSigningTok
 
 def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
     """Persist stamped PDF to Cloudinary (preferred) or local storage."""
+    from .pdf_storage import pdf_cache_invalidate_prefix, pdf_cache_set
+
+    old_name = (getattr(legal_doc.pdf_file, 'name', None) or '').lstrip('/')
+    if old_name:
+        pdf_cache_invalidate_prefix(old_name)
+
     if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
         try:
             import cloudinary.uploader
@@ -284,12 +290,21 @@ def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
             legal_doc.pdf_file.name = upload_result.get('public_id') or public_id_new
             # Proxy URL (auth or signing token) — signed_pdf_url was never written before.
             legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
+            # Warm cache so post-sign preview does not re-download from Cloudinary.
+            pdf_cache_set(
+                legal_doc.pdf_file.name.lstrip('/'),
+                signed_pdf_bytes,
+                getattr(legal_doc, 'status', '') or '',
+            )
             return
         except Exception as e:
             logger.error(f"Cloudinary upload failed for signed PDF: {e}")
 
     legal_doc.pdf_file.save(filename, ContentFile(signed_pdf_bytes), save=False)
     legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
+    name = (legal_doc.pdf_file.name or '').lstrip('/')
+    if name:
+        pdf_cache_set(name, signed_pdf_bytes, getattr(legal_doc, 'status', '') or '')
 
 
 def _persist_signature_images(legal_doc, values: dict) -> dict:

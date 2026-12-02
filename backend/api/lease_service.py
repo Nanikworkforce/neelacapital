@@ -1408,6 +1408,19 @@ def save_lease_document(
             uploaded_public_id = upload_result.get('public_id') or public_id
             legal_doc.pdf_file.name = uploaded_public_id
             legal_doc.save()
+
+            # Warm process cache so admin PDF preview after generate skips Cloudinary.
+            try:
+                from .pdf_storage import pdf_cache_set
+
+                pdf_buffer.seek(0)
+                pdf_cache_set(
+                    uploaded_public_id.lstrip('/'),
+                    pdf_buffer.read(),
+                    getattr(legal_doc, 'status', '') or '',
+                )
+            except Exception:
+                pass
             
             logger.info(f"Saved legal_doc.pdf_file.name: {legal_doc.pdf_file.name}")
             

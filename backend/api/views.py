@@ -65,97 +65,13 @@ from .permissions import (
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
 
-def download_cloudinary_file(resource_path, resource_types=None, formats=None):
-    """
-    Download a file from Cloudinary using API authentication.
-    Handles authenticated delivery and returns file bytes.
-    
-    Args:
-        resource_path: The path/public_id of the file in Cloudinary
-    
-    Returns:
-        bytes: The file content, or None if failed
-    """
-    try:
-        # Remove leading slash and get clean path
-        clean_path = (resource_path or '').lstrip('/').replace('\\', '/')
-        if not clean_path:
-            return None
-
-        # After tenant/landlord stamp, public_id may be stored with or without .pdf /
-        # with or without a media/ prefix. Try common variants.
-        candidates = []
-        for pid in (
-            clean_path,
-            clean_path[:-4] if clean_path.lower().endswith('.pdf') else f"{clean_path}.pdf",
-            clean_path[6:] if clean_path.startswith('media/') else f"media/{clean_path}",
-        ):
-            if pid and pid not in candidates:
-                candidates.append(pid)
-            no_ext = pid[:-4] if pid.lower().endswith('.pdf') else pid
-            if no_ext and no_ext not in candidates:
-                candidates.append(no_ext)
-
-        resource_types = resource_types or ['raw']
-        formats = formats or ['pdf']
-        delivery_types = ['upload', 'authenticated', 'private']
-
-        for public_id in candidates:
-            logger.info(f"Attempting to download Cloudinary file: {public_id}")
-
-            for resource_type in resource_types:
-                for file_format in formats:
-                    for delivery_type in delivery_types:
-                        try:
-                            if hasattr(cloudinary.utils, 'private_download_url'):
-                                if not file_format:
-                                    continue
-                                download_url = cloudinary.utils.private_download_url(
-                                    public_id,
-                                    format=file_format,
-                                    resource_type=resource_type,
-                                    type=delivery_type,
-                                    attachment=False,
-                                )
-                                response = requests.get(download_url, timeout=30)
-                                if response.status_code == 200:
-                                    logger.info(
-                                        f"Downloaded Cloudinary file via {resource_type}/{delivery_type}: {public_id}"
-                                    )
-                                    return response.content
-                        except Exception as e:
-                            logger.warning(f"Error with {public_id}/{resource_type}/{delivery_type}: {e}")
-                            continue
-
-            # Admin API fallback for this candidate
-            for resource_type in resource_types:
-                try:
-                    resource_info = cloudinary.api.resource(
-                        public_id,
-                        resource_type=resource_type,
-                        type='upload',
-                    )
-                except Exception:
-                    continue
-                secure_url = resource_info.get('secure_url')
-                if not secure_url:
-                    continue
-                try:
-                    response = requests.get(secure_url, timeout=30)
-                    if response.status_code == 200:
-                        logger.info(f"Downloaded Cloudinary file via Admin API: {public_id}")
-                        return response.content
-                except Exception as e:
-                    logger.warning(f"Admin API secure_url failed for {public_id}: {e}")
-
-        logger.error(f"All download methods failed for: {clean_path} (tried {candidates})")
-        return None
-
-    except Exception as e:
-        logger.error(f"Error in download_cloudinary_file: {e}")
-        import traceback
-        traceback.print_exc()
-        return None
+# Cloudinary / FileField reads live in pdf_storage (short timeouts + storage-first).
+from .pdf_storage import (  # noqa: E402
+    download_cloudinary_file,
+    pdf_cache_invalidate_prefix,
+    read_filefield_bytes,
+    read_legal_document_pdf_bytes,
+)
 
 # ==================== Contact Manager (Email-only) ====================
 
@@ -2671,27 +2587,13 @@ class LeaseTemplateViewSet(viewsets.ModelViewSet):
 
         pdf_bytes = None
         if version.pdf_file:
-            try:
-                version.pdf_file.open('rb')
-                pdf_bytes = version.pdf_file.read()
-                version.pdf_file.close()
-            except Exception as e:
-                logger.warning('Could not read template version PDF %s: %s', vid, e)
-                pdf_bytes = None
-
-            # Cloudinary can hang on many public_id variants — only try briefly when
-            # we do not already have a local branded fallback for this template.
-            if (
-                not pdf_bytes
-                and hasattr(settings, 'CLOUDINARY_STORAGE')
-                and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
-            ):
-                branded = _branded_neela_asset()
-                if branded:
-                    pdf_bytes = branded
-                else:
-                    public_id = (version.pdf_file.name or '').lstrip('/')
-                    pdf_bytes = download_cloudinary_file(public_id)
+            # Prefer packaged Neela letterhead for Neela-named templates (fast, reliable)
+            # before any Cloudinary round-trip.
+            branded = _branded_neela_asset()
+            if branded:
+                pdf_bytes = branded
+            else:
+                pdf_bytes = read_filefield_bytes(version.pdf_file)
 
         if not pdf_bytes:
             pdf_bytes = _branded_neela_asset()
@@ -2930,17 +2832,8 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         if not isinstance(fields, list):
             return Response({'error': 'fields must be an array'}, status=status.HTTP_400_BAD_REQUEST)
 
-        pdf_bytes = None
-        if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
-            public_id = (legal_doc.pdf_file.name or '').lstrip('/')
-            pdf_bytes = download_cloudinary_file(public_id)
-        if not pdf_bytes:
-            try:
-                legal_doc.pdf_file.open('rb')
-                pdf_bytes = legal_doc.pdf_file.read()
-                legal_doc.pdf_file.close()
-            except Exception as e:
-                logger.warning(f"Could not read PDF file from storage: {e}")
+        # Bypass cache so we stamp the latest bytes (not a stale preview copy).
+        pdf_bytes = read_legal_document_pdf_bytes(legal_doc, use_cache=False)
         if not pdf_bytes:
             return Response({'error': 'Could not retrieve PDF'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
@@ -3911,24 +3804,12 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         if not legal_doc.pdf_file:
             return Response({'error': 'No PDF found'}, status=status.HTTP_404_NOT_FOUND)
 
-        pdf_bytes = None
-        if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
-            public_id = (legal_doc.pdf_file.name or "").lstrip("/")
-            logger.info(f"Attempting to download PDF for document {pk}, path: {public_id}")
-            pdf_bytes = download_cloudinary_file(public_id)
-            if pdf_bytes:
-                logger.info(f"Successfully retrieved PDF for document {pk} ({len(pdf_bytes)} bytes)")
-        if not pdf_bytes:
-            try:
-                legal_doc.pdf_file.open('rb')
-                pdf_bytes = legal_doc.pdf_file.read()
-                legal_doc.pdf_file.close()
-            except Exception as e:
-                logger.warning(f"Could not read PDF file for document {pk}: {e}")
+        pdf_bytes = read_legal_document_pdf_bytes(legal_doc)
         if not pdf_bytes:
             return Response({'error': 'Could not retrieve PDF'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Flatten leftover AcroForm widgets so filled values don't show as blue boxes
+        # Flatten leftover AcroForm widgets so filled values don't show as blue boxes.
+        # No-op (and fast) when the branded lease has no widgets.
         try:
             from .lease_pdf_template import flatten_form_fields
 
@@ -3942,6 +3823,8 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         # inline so blob/iframe preview works; download still works via Save As
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         response['X-Content-Type-Options'] = 'nosniff'
+        # Brief private cache: same doc reopened by admin/tenant feels instant
+        response['Cache-Control'] = 'private, max-age=120'
         return response
 
     def perform_update(self, serializer):
@@ -5044,19 +4927,7 @@ def sign_lease_by_token(request):
 
     # Signing must not rewrite lease body (co-signer, utilities, etc.).
     # Stamp signatures onto the existing branded PDF only.
-    pdf_bytes = None
-
-    if not pdf_bytes:
-        if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE.get('CLOUD_NAME'):
-            public_id = (legal_doc.pdf_file.name or '').lstrip('/')
-            pdf_bytes = download_cloudinary_file(public_id)
-        if not pdf_bytes:
-            try:
-                legal_doc.pdf_file.open('rb')
-                pdf_bytes = legal_doc.pdf_file.read()
-                legal_doc.pdf_file.close()
-            except Exception as e:
-                logger.warning(f"Could not read PDF for token signing: {e}")
+    pdf_bytes = read_legal_document_pdf_bytes(legal_doc, use_cache=False)
     if not pdf_bytes:
         return Response({'error': 'Could not retrieve PDF'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
