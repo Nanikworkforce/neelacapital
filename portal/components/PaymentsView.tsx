@@ -62,6 +62,18 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [selectedNoticeType, setSelectedNoticeType] = useState<string>('Notice of Late Rent');
   const [isSendingNotice, setIsSendingNotice] = useState(false);
   const [confirmingPaymentId, setConfirmingPaymentId] = useState<string | null>(null);
+  const [reviewModal, setReviewModal] = useState<{
+    mode: 'confirm' | 'reject';
+    paymentId: string;
+    tenantName: string;
+    invoiceAmount: number;
+    method?: string;
+    type?: string;
+  } | null>(null);
+  const [reviewAmount, setReviewAmount] = useState('');
+  const [reviewNotes, setReviewNotes] = useState('');
+  const [reviewReason, setReviewReason] = useState('Proof could not be verified.');
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [proofPreview, setProofPreview] = useState<{
     url: string;
     filename: string;
@@ -234,65 +246,91 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     }
   };
 
-  const handleConfirmPayment = async (paymentId: string) => {
+  const openConfirmReview = (paymentId: string) => {
     const pay = initialPayments.find((p) => p.id === paymentId);
-    let confirmedAmount = pay?.amount;
-    let varianceNotes = '';
-    if (pay) {
-      const raw = window.prompt(
-        `Confirm amount received (invoice $${pay.amount}). Change only if the transfer differs.`,
-        String(pay.amount),
-      );
-      if (raw == null) return;
-      confirmedAmount = Number(raw);
-      if (Number.isNaN(confirmedAmount)) {
-        setModalState({ isOpen: true, title: 'Invalid amount', message: 'Enter a valid number.', type: 'error' });
-        return;
-      }
-      if (confirmedAmount !== pay.amount) {
-        varianceNotes = window.prompt('Why does the confirmed amount differ from the invoice?', '') || '';
-        if (!varianceNotes.trim()) {
-          setModalState({
-            isOpen: true,
-            title: 'Notes required',
-            message: 'Add a short note when the confirmed amount differs from the invoice.',
-            type: 'error',
-          });
-          return;
-        }
-      }
-    }
-    setConfirmingPaymentId(paymentId);
-    try {
-      await api.confirmPayment(paymentId, {
-        confirmedAmount,
-        varianceNotes: varianceNotes || undefined,
-      });
-      setModalState({
-        isOpen: true,
-        title: 'Payment Confirmed',
-        message: 'Payment approved. Only the confirmed amount counts toward collections and balance. A receipt email was sent.',
-        type: 'success',
-      });
-      if (onDataChange) await onDataChange();
-    } catch (error) {
-      setModalState({
-        isOpen: true,
-        title: 'Confirm Failed',
-        message: error instanceof Error ? error.message : 'Failed to confirm payment',
-        type: 'error',
-      });
-    } finally {
-      setConfirmingPaymentId(null);
-    }
+    if (!pay) return;
+    setReviewError(null);
+    setReviewAmount(String(pay.amount));
+    setReviewNotes('');
+    setReviewReason('Proof could not be verified.');
+    setReviewModal({
+      mode: 'confirm',
+      paymentId,
+      tenantName: paymentTenantName(pay),
+      invoiceAmount: pay.amount,
+      method: pay.method,
+      type: pay.type,
+    });
   };
 
-  const handleRejectProof = async (paymentId: string) => {
-    const reason = window.prompt('Reason for rejecting this proof', 'Proof could not be verified.') || '';
-    if (!reason.trim()) return;
-    setConfirmingPaymentId(paymentId);
+  const openRejectReview = (paymentId: string) => {
+    const pay = initialPayments.find((p) => p.id === paymentId);
+    if (!pay) return;
+    setReviewError(null);
+    setReviewAmount(String(pay.amount));
+    setReviewNotes('');
+    setReviewReason('Proof could not be verified.');
+    setReviewModal({
+      mode: 'reject',
+      paymentId,
+      tenantName: paymentTenantName(pay),
+      invoiceAmount: pay.amount,
+      method: pay.method,
+      type: pay.type,
+    });
+  };
+
+  const closeReviewModal = () => {
+    if (confirmingPaymentId) return;
+    setReviewModal(null);
+    setReviewError(null);
+  };
+
+  const submitReviewModal = async () => {
+    if (!reviewModal) return;
+    setReviewError(null);
+
+    if (reviewModal.mode === 'confirm') {
+      const confirmedAmount = Number(reviewAmount);
+      if (Number.isNaN(confirmedAmount) || confirmedAmount < 0) {
+        setReviewError('Enter a valid amount received.');
+        return;
+      }
+      const amountDiffers = Math.abs(confirmedAmount - reviewModal.invoiceAmount) > 0.001;
+      if (amountDiffers && !reviewNotes.trim()) {
+        setReviewError('Add a short note when the confirmed amount differs from the invoice.');
+        return;
+      }
+      setConfirmingPaymentId(reviewModal.paymentId);
+      try {
+        await api.confirmPayment(reviewModal.paymentId, {
+          confirmedAmount,
+          varianceNotes: amountDiffers ? reviewNotes.trim() : undefined,
+        });
+        setReviewModal(null);
+        setModalState({
+          isOpen: true,
+          title: 'Payment Confirmed',
+          message: 'Payment approved. Only the confirmed amount counts toward collections and balance. A receipt email was sent.',
+          type: 'success',
+        });
+        if (onDataChange) await onDataChange();
+      } catch (error) {
+        setReviewError(error instanceof Error ? error.message : 'Failed to confirm payment');
+      } finally {
+        setConfirmingPaymentId(null);
+      }
+      return;
+    }
+
+    if (!reviewReason.trim()) {
+      setReviewError('Enter a reason for rejecting this proof.');
+      return;
+    }
+    setConfirmingPaymentId(reviewModal.paymentId);
     try {
-      await api.rejectPaymentProof(paymentId, reason.trim());
+      await api.rejectPaymentProof(reviewModal.paymentId, reviewReason.trim());
+      setReviewModal(null);
       setModalState({
         isOpen: true,
         title: 'Proof Rejected',
@@ -301,12 +339,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       });
       if (onDataChange) await onDataChange();
     } catch (error) {
-      setModalState({
-        isOpen: true,
-        title: 'Reject Failed',
-        message: error instanceof Error ? error.message : 'Failed to reject proof',
-        type: 'error',
-      });
+      setReviewError(error instanceof Error ? error.message : 'Failed to reject proof');
     } finally {
       setConfirmingPaymentId(null);
     }
@@ -1069,7 +1102,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     </div>
                     <div className="flex gap-2">
                       <button
-                        onClick={() => handleConfirmPayment(pay.id)}
+                        onClick={() => openConfirmReview(pay.id)}
                         disabled={confirmingPaymentId === pay.id}
                         className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
                       >
@@ -1077,7 +1110,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                         Confirm
                       </button>
                       <button
-                        onClick={() => handleRejectProof(pay.id)}
+                        onClick={() => openRejectReview(pay.id)}
                         disabled={confirmingPaymentId === pay.id}
                         className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-white border border-red-300 text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
                       >
@@ -1141,7 +1174,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                           </td>
                           <td className="px-6 py-4 text-right space-x-2 whitespace-nowrap">
                              <button
-                               onClick={() => handleConfirmPayment(pay.id)}
+                               onClick={() => openConfirmReview(pay.id)}
                                disabled={confirmingPaymentId === pay.id}
                                className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                              >
@@ -1153,7 +1186,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                Confirm
                              </button>
                              <button
-                               onClick={() => handleRejectProof(pay.id)}
+                               onClick={() => openRejectReview(pay.id)}
                                disabled={confirmingPaymentId === pay.id}
                                className="inline-flex items-center gap-1.5 bg-white border border-red-300 text-red-700 hover:bg-red-50 px-3 py-1.5 rounded text-xs font-bold disabled:opacity-50"
                              >
@@ -1588,6 +1621,136 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     </a>
                   </div>
                 )}
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+
+      {/* Confirm / reject proof — in-app modal (no browser URL-bar prompt) */}
+      {reviewModal && (
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[230] bg-black/50 flex items-center justify-center p-4 backdrop-blur-sm"
+            style={{ position: 'fixed', inset: 0 }}
+            onClick={closeReviewModal}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {reviewModal.mode === 'confirm' ? 'Confirm payment' : 'Reject proof'}
+                  </h3>
+                  <p className="text-sm text-slate-500 mt-0.5">
+                    {reviewModal.tenantName}
+                    {reviewModal.method ? ` · ${reviewModal.method}` : ''}
+                    {reviewModal.type ? ` · ${reviewModal.type}` : ''}
+                    {` · invoice $${reviewModal.invoiceAmount.toLocaleString()}`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeReviewModal}
+                  disabled={!!confirmingPaymentId}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg disabled:opacity-50"
+                  aria-label="Close"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="px-5 py-4 space-y-4">
+                {reviewModal.mode === 'confirm' ? (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-700 mb-1">
+                        Amount received
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={reviewAmount}
+                          onChange={(e) => setReviewAmount(e.target.value)}
+                          className="w-full pl-7 pr-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-slate-900"
+                          autoFocus
+                        />
+                      </div>
+                      <p className="mt-1.5 text-xs text-slate-500">
+                        Change only if the transfer differs from the invoice amount.
+                      </p>
+                    </div>
+                    {Math.abs(Number(reviewAmount || 0) - reviewModal.invoiceAmount) > 0.001 && (
+                      <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-1">
+                          Why does the amount differ? <span className="text-rose-500">*</span>
+                        </label>
+                        <textarea
+                          value={reviewNotes}
+                          onChange={(e) => setReviewNotes(e.target.value)}
+                          rows={3}
+                          placeholder="e.g. Tenant sent $50 less; remainder expected next week"
+                          className="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none text-sm text-slate-900 resize-y"
+                        />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                      Reason for rejection <span className="text-rose-500">*</span>
+                    </label>
+                    <textarea
+                      value={reviewReason}
+                      onChange={(e) => setReviewReason(e.target.value)}
+                      rows={3}
+                      className="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:border-rose-500 outline-none text-sm text-slate-900 resize-y"
+                      autoFocus
+                    />
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      The tenant will see this reason and can upload a clearer proof.
+                    </p>
+                  </div>
+                )}
+
+                {reviewError && (
+                  <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-800">
+                    {reviewError}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-4 border-t border-slate-100 flex gap-3 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={closeReviewModal}
+                  disabled={!!confirmingPaymentId}
+                  className="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-white font-medium disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void submitReviewModal()}
+                  disabled={!!confirmingPaymentId}
+                  className={`flex-1 px-4 py-2.5 text-white rounded-lg font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
+                    reviewModal.mode === 'confirm'
+                      ? 'bg-emerald-600 hover:bg-emerald-700'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  {confirmingPaymentId ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+                  {confirmingPaymentId
+                    ? 'Saving…'
+                    : reviewModal.mode === 'confirm'
+                      ? 'Confirm payment'
+                      : 'Reject proof'}
+                </button>
               </div>
             </div>
           </div>
