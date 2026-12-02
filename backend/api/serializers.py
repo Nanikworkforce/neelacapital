@@ -43,6 +43,12 @@ class TenantListSerializer(serializers.ModelSerializer):
         rep['background_check_files'] = helper._normalize_file_entries(
             instance.id, rep.get('background_check_files')
         )
+        try:
+            rep['deposit_paid'] = bool(instance.deposit_is_paid())
+            rep['deposit_pending'] = bool(instance.deposit_payment_pending())
+        except Exception:
+            rep['deposit_paid'] = False
+            rep['deposit_pending'] = False
         return rep
 
 
@@ -117,6 +123,12 @@ class TenantSerializer(serializers.ModelSerializer):
         rep['photo_id_files'] = self._normalize_file_entries(instance.id, rep.get('photo_id_files'))
         rep['income_verification_files'] = self._normalize_file_entries(instance.id, rep.get('income_verification_files'))
         rep['background_check_files'] = self._normalize_file_entries(instance.id, rep.get('background_check_files'))
+        try:
+            rep['deposit_paid'] = bool(instance.deposit_is_paid())
+            rep['deposit_pending'] = bool(instance.deposit_payment_pending())
+        except Exception:
+            rep['deposit_paid'] = False
+            rep['deposit_pending'] = False
         return rep
     
     def create(self, validated_data):

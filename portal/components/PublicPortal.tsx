@@ -140,8 +140,27 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
   const [paymentModalMode, setPaymentModalMode] = useState<'rent' | 'deposit'>('rent');
   const depositAmount = currentTenant ? parseFloat(String(currentTenant.deposit || 0)) : 0;
-  const hasPaidDeposit = payments.some((p) => p.type === 'Deposit' && p.status === 'Paid');
-  const hasPendingDeposit = payments.some((p) => p.type === 'Deposit' && p.status === 'Pending');
+  const rentAmount = currentTenant ? parseFloat(String(currentTenant.rentAmount || 0)) : 0;
+  const moveInDue = rentAmount + depositAmount;
+  const paymentCollected = (p: (typeof payments)[number]) =>
+    Number(p.confirmedAmount != null ? p.confirmedAmount : p.amount) || 0;
+  // Deposit can be a typed Deposit payment OR one move-in payment covering rent+deposit.
+  const hasPaidDeposit =
+    !!currentTenant?.depositPaid ||
+    payments.some((p) => p.type === 'Deposit' && p.status === 'Paid') ||
+    (moveInDue > 0 &&
+      payments.some((p) => p.status === 'Paid' && paymentCollected(p) + 0.01 >= moveInDue));
+  const hasPendingDeposit =
+    !hasPaidDeposit &&
+    (!!currentTenant?.depositPending ||
+      payments.some((p) => p.type === 'Deposit' && p.status === 'Pending') ||
+      (moveInDue > 0 &&
+        payments.some(
+          (p) =>
+            p.status === 'Pending' &&
+            !!p.proofOfPaymentFiles?.length &&
+            Number(p.amount || 0) + 0.01 >= moveInDue,
+        )));
   const needsDepositPayment =
     !!currentTenant &&
     depositAmount > 0 &&
@@ -1185,8 +1204,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             </p>
                             <p className="text-xs sm:text-sm opacity-90 mt-1">
                               {hasPendingDeposit
-                                ? `We received your proof for $${depositAmount.toLocaleString()}. An admin will confirm once verified — the lease does not treat this as paid until then.`
-                                : `Your lease lists a deposit of $${depositAmount.toLocaleString()}. It is not marked paid until you submit proof and an admin confirms it.`}
+                                ? `We received your move-in / deposit proof ($${depositAmount.toLocaleString()} deposit). An admin will confirm it — then this notice clears.`
+                                : `Your lease lists a $${depositAmount.toLocaleString()} deposit. If you already paid rent + deposit together at signing, submit that proof once (or ask the office to confirm it) and this will clear.`}
                             </p>
                           </div>
                         </div>
