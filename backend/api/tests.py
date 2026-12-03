@@ -377,6 +377,62 @@ class LeaseExtractUnitTests(TestCase):
         self.assertEqual(data['phone'], '')
         self.assertEqual(data['rent_amount'], '1800.00')
 
+    def test_ai_field_sanitize_rejects_boilerplate(self):
+        from api.lease_extract_ai import _coerce_ai_fields, _sanitize_ai_fields
+
+        raw = _coerce_ai_fields(
+            {
+                'first_name': 'identified',
+                'last_name': 'Agreement") below',
+                'email': 'samantha.whitaker@example.com',
+                'phone': '(281) 555-0171',
+                'rent_amount': '$1,800',
+                'lease_start': '03/22/2027',
+            }
+        )
+        clean = _sanitize_ai_fields(raw)
+        self.assertNotIn('first_name', clean)
+        self.assertNotIn('email', clean)
+        self.assertNotIn('phone', clean)
+        self.assertEqual(clean.get('rent_amount'), '1800.00')
+        self.assertEqual(clean.get('lease_start'), '2027-03-22')
+
+    def test_ai_merge_fills_gaps_only(self):
+        from api.lease_extract_ai import _merge_ai_into_result
+
+        base = {
+            'first_name': '',
+            'last_name': '',
+            'email': 'keep@neelatest.com',
+            'phone': '',
+            'property_address': '',
+            'unit_label': '',
+            'rent_amount': '1500.00',
+            'deposit': '',
+            'lease_start': '',
+            'lease_end': '',
+            'other_occupants': '',
+            'source': 'text',
+            'fields_found': 2,
+            'warnings': [],
+        }
+        merged = _merge_ai_into_result(
+            base,
+            {
+                'first_name': 'Alex',
+                'last_name': 'Rivera',
+                'email': 'overwrite@neelatest.com',
+                'rent_amount': '999.00',
+                'phone': '713-456-7890',
+            },
+            'ai-groq-llama',
+        )
+        self.assertEqual(merged['first_name'], 'Alex')
+        self.assertEqual(merged['email'], 'keep@neelatest.com')
+        self.assertEqual(merged['rent_amount'], '1500.00')
+        self.assertEqual(merged['phone'], '713-456-7890')
+        self.assertIn('hybrid', merged['source'])
+
 
 class AccountStatementApiTests(TestCase):
     def setUp(self):
