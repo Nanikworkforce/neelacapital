@@ -426,12 +426,49 @@ class LeaseExtractUnitTests(TestCase):
                 'phone': '713-456-7890',
             },
             'ai-groq-llama',
+            prefer_ai=False,
         )
         self.assertEqual(merged['first_name'], 'Alex')
         self.assertEqual(merged['email'], 'keep@neelatest.com')
         self.assertEqual(merged['rent_amount'], '1500.00')
         self.assertEqual(merged['phone'], '713-456-7890')
         self.assertIn('hybrid', merged['source'])
+
+    def test_gemini_primary_overwrites_deterministic(self):
+        from api.lease_extract_ai import _merge_ai_into_result
+
+        base = {
+            'first_name': 'identified',
+            'last_name': 'Agreement',
+            'email': '',
+            'phone': '',
+            'property_address': '',
+            'unit_label': '',
+            'rent_amount': '1500.00',
+            'deposit': '',
+            'lease_start': '',
+            'lease_end': '',
+            'other_occupants': '',
+            'source': 'text',
+            'fields_found': 2,
+            'warnings': [],
+        }
+        merged = _merge_ai_into_result(
+            base,
+            {
+                'first_name': 'Alex',
+                'last_name': 'Rivera',
+                'email': 'alex@neelatest.com',
+                'rent_amount': '1850.00',
+            },
+            'ai-gemini',
+            prefer_ai=True,
+        )
+        self.assertEqual(merged['first_name'], 'Alex')
+        self.assertEqual(merged['last_name'], 'Rivera')
+        self.assertEqual(merged['email'], 'alex@neelatest.com')
+        self.assertEqual(merged['rent_amount'], '1850.00')
+        self.assertTrue(str(merged['source']).startswith('ai-gemini'))
 
 
 class AccountStatementApiTests(TestCase):

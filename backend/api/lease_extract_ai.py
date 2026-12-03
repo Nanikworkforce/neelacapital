@@ -221,46 +221,69 @@ def _sanitize_ai_fields(fields: dict[str, str]) -> dict[str, str]:
     return out
 
 
-def _merge_ai_into_result(result: dict[str, Any], ai_fields: dict[str, str], source_tag: str) -> dict[str, Any]:
+def _recount_fields(merged: dict[str, Any]) -> int:
+    count_keys = (
+        'first_name',
+        'email',
+        'phone',
+        'property_address',
+        'rent_amount',
+        'deposit',
+        'lease_start',
+        'lease_end',
+        'other_occupants',
+    )
+    return sum(1 for k in count_keys if str(merged.get(k) or '').strip())
+
+
+def _merge_ai_into_result(
+    result: dict[str, Any],
+    ai_fields: dict[str, str],
+    source_tag: str,
+    *,
+    prefer_ai: bool = False,
+) -> dict[str, Any]:
+    """
+    Merge AI fields into result.
+    prefer_ai=True → Gemini wins over deterministic values (primary mode).
+    prefer_ai=False → only fill empty gaps (backup mode).
+    """
     if not ai_fields:
         return result
     merged = dict(result)
-    filled_any = False
+    changed = False
     for key, val in ai_fields.items():
         if not val:
             continue
         existing = str(merged.get(key) or '').strip()
-        if existing:
+        if existing and not prefer_ai:
+            continue
+        if existing == val:
             continue
         merged[key] = val
-        filled_any = True
-        if key == 'property_address' and not str(merged.get('unit_label') or '').strip():
+        changed = True
+        if key == 'property_address' and (
+            prefer_ai or not str(merged.get('unit_label') or '').strip()
+        ):
             merged['unit_label'] = val
 
-    if filled_any:
+    if changed:
         prev = merged.get('source')
-        if prev and prev not in (None, source_tag):
+        if prefer_ai:
+            merged['source'] = source_tag if not prev or prev == source_tag else f'{source_tag}+{prev}'
+        elif prev and prev not in (None, source_tag):
             merged['source'] = f'hybrid+{source_tag}'
         else:
             merged['source'] = source_tag
-        # Recount fields_found
-        count_keys = (
-            'first_name',
-            'email',
-            'phone',
-            'property_address',
-            'rent_amount',
-            'deposit',
-            'lease_start',
-            'lease_end',
-            'other_occupants',
-        )
-        merged['fields_found'] = sum(1 for k in count_keys if str(merged.get(k) or '').strip())
+        merged['fields_found'] = _recount_fields(merged)
         warns = list(merged.get('warnings') or [])
-        note = f'AI ({source_tag}) filled missing fields — review before saving.'
+        note = (
+            f'AI ({source_tag}) primary extract — review before saving.'
+            if prefer_ai
+            else f'AI ({source_tag}) filled missing fields — review before saving.'
+        )
         if note not in warns:
             warns.append(note)
-        # Drop the "could not auto-read" warning if we now have data
         if merged['fields_found'] > 0:
             warns = [
                 w
@@ -413,40 +436,45 @@ def enrich_lease_fields_with_ai(
     pdf_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """
-    Fill gaps using Gemini (primary). Groq is optional backup only.
-    Never overwrites non-empty fields. Safe no-op when keys missing / AI off.
+    Gemini runs first and wins on fields it returns; classic extract keeps leftovers.
+    Groq is optional backup only. Safe no-op when AI is off / no keys.
     """
     if not ai_enabled():
-        return result
-    if not _needs_ai(result, full_text):
         return result
 
     before = _critical_filled(result)
     enriched = dict(result)
     warns = list(enriched.get('warnings') or [])
-    prefer_vision = not (full_text or '').strip() or len((full_text or '').strip()) < 400
 
-    # 1) Gemini first — works with only GEMINI_API_KEY on Render
+    # 1) Gemini FIRST — overwrites deterministic when it has a confident value
     if _gemini_key():
         gem_fields = _call_gemini(
             full_text=full_text,
             pdf_bytes=pdf_bytes,
-            prefer_vision=True if prefer_vision else bool(pdf_bytes),
+            prefer_vision=True,  # always send page images so scans work
         )
-        enriched = _merge_ai_into_result(enriched, gem_fields, 'ai-gemini')
+        enriched = _merge_ai_into_result(
+            enriched, gem_fields, 'ai-gemini', prefer_ai=True
+        )
+    elif _needs_ai(result, full_text) and not _groq_key():
+        warns.append('AI autofill skipped — set GEMINI_API_KEY on Render.')
+        enriched['warnings'] = list(dict.fromkeys([*(result.get('warnings') or []), *warns]))
+        return enriched
 
-    # 2) Optional Groq Llama — only if still weak and key is set
+    # 2) Optional Groq — only fill gaps Gemini left empty
     still_weak = _critical_filled(enriched) < 4 or not str(enriched.get('first_name') or '').strip()
     if still_weak and _groq_key() and full_text.strip():
         groq_fields = _call_groq_text(full_text)
-        enriched = _merge_ai_into_result(enriched, groq_fields, 'ai-groq-llama')
+        enriched = _merge_ai_into_result(
+            enriched, groq_fields, 'ai-groq-llama', prefer_ai=False
+        )
 
-    if _critical_filled(enriched) <= before and _needs_ai(result, full_text):
-        if not _gemini_key() and not _groq_key():
-            warns.append('AI autofill skipped — set GEMINI_API_KEY on Render.')
-        else:
-            warns.append('AI autofill ran but could not confidently fill more fields.')
-        enriched = dict(result)
-        enriched['warnings'] = list(dict.fromkeys([*(result.get('warnings') or []), *warns]))
+    if (
+        _gemini_key()
+        and _critical_filled(enriched) <= before
+        and _needs_ai(result, full_text)
+    ):
+        warns.append('Gemini ran but could not confidently fill more fields.')
+        enriched['warnings'] = list(dict.fromkeys([*(enriched.get('warnings') or []), *warns]))
 
     return enriched
