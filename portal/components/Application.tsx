@@ -1275,12 +1275,26 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                     {selectedListing && parseMonthlyIncome(formData.monthlyIncome) > 0 && (() => {
                       const { rent } = applicationPricing(selectedListing, formData.withUtilities);
                       const snap = incomeGuidelineSnapshot(parseMonthlyIncome(formData.monthlyIncome), rent);
-                      if (!snap.incomeBelow3xRent) return null;
+                      const required = snap.incomeRequiredFor3x.toLocaleString();
+                      const below = snap.incomeBelow3xRent;
                       return (
-                        <p className="mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                          Guideline: income is usually about 3× rent (about ${snap.incomeRequiredFor3x.toLocaleString()}/mo for this unit).
-                          You can still apply — our team may ask for a co-applicant paycheck or more pay stubs after review.
-                        </p>
+                        <div
+                          className={`mt-2 text-sm rounded-lg px-3 py-2 border ${
+                            below
+                              ? 'text-amber-900 bg-amber-50 border-amber-200'
+                              : 'text-slate-700 bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          <p className="font-semibold">Income guideline</p>
+                          <p className="mt-1">
+                            We generally look for household income of about <strong>3× the monthly rent</strong> for this
+                            unit (about <strong>${required}/mo</strong>).
+                          </p>
+                          <p className="mt-1">
+                            If your income is below that, you can still apply — we’ll review your application and may
+                            ask for more income details or documentation where applicable.
+                          </p>
+                        </div>
                       );
                     })()}
                   </div>
