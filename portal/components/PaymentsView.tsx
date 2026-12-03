@@ -725,15 +725,9 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
 
       {financeAutoBilling !== null && (
         <div className={`rounded-xl border px-4 py-3 text-sm ${financeAutoBilling ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
-          {financeAutoBilling ? (
-            <>
-              <strong>Monthly auto-billing is on.</strong> Active residents get a rent invoice each month from Payment Rules (Settings). You can still create one-off invoices here.
-            </>
-          ) : (
-            <>
-              <strong>Monthly auto-billing is off.</strong> Turn it on under Settings → Payment Rules, or keep creating invoices manually.
-            </>
-          )}
+          <strong>
+            {financeAutoBilling ? 'Monthly auto-billing is on.' : 'Monthly auto-billing is off.'}
+          </strong>
         </div>
       )}
 
