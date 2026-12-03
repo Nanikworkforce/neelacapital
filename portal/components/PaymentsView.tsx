@@ -978,7 +978,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         {/* 2. INVOICES TAB */}
         {activeTab === 'invoices' && (
            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-fade-in">
-              <div className="p-4 border-b border-slate-200 flex items-center gap-4 bg-slate-50">
+              <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-slate-50">
                  <div className="relative flex-1 max-w-md">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input 

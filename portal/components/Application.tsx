@@ -970,7 +970,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                     Applicant Information
                   </h3>
                   
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-slate-700 mb-1">
                         First Name <span className="text-rose-500">*</span>
@@ -1120,7 +1120,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                         const isAdult = !Number.isNaN(ageNum) && ageNum >= 18;
                         return (
                         <div key={index} className="flex flex-wrap items-end gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                          <div className="flex-1 min-w-[120px]">
+                          <div className="flex-1 min-w-0 w-full sm:min-w-[120px]">
                             <label className="block text-xs font-medium text-slate-500 mb-1">Name</label>
                             <input 
                               type="text" 
@@ -1149,7 +1149,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                             />
                           </div>
                           {isAdult && (
-                            <div className="flex-1 min-w-[160px]">
+                            <div className="flex-1 min-w-0 w-full sm:min-w-[160px]">
                               <label className="block text-xs font-medium text-slate-500 mb-1">
                                 Email <span className="font-normal text-slate-400">(optional)</span>
                               </label>
@@ -1685,7 +1685,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                 {/* 7. Form Action Buttons */}
                 <div className="space-y-3">
                   {/* Save Draft and Clear Form Buttons */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button 
                       type="button"
                       onClick={handleSaveDraft}

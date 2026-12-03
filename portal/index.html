@@ -51,9 +51,9 @@
       ::-webkit-scrollbar-thumb:hover { 
         background: rgba(148, 163, 184, 0.7); 
       }
-      /* Smooth transitions */
-      * {
-        transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+      /* Smooth transitions — only interactive/surface classes, not every node */
+      a, button, input, select, textarea, [role="button"], .transition-all, .transition-colors, .transition-transform {
+        transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
       }
     </style>
 <link rel="stylesheet" href="/index.css">

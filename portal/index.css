@@ -570,3 +570,32 @@
     font-size: 16px;
   }
 }
+
+/* Responsive helpers for dense admin tables / filters */
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-scroll > table {
+  min-width: 640px;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.filter-bar > * {
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+@media (min-width: 640px) {
+  .filter-bar > * {
+    flex: 0 1 auto;
+  }
+}
