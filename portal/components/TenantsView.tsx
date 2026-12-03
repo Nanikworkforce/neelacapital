@@ -1048,14 +1048,15 @@ Landlord                            Tenant
     }
   };
 
-  const handleCreateRenewal = async () => {
+  const handleCreateRenewal = async (emailTenant = false) => {
     if (!generatedLeaseDoc?.id || !selectedApplicant) return;
     try {
       const start = selectedApplicant.leaseEnd || new Date().toISOString().slice(0, 10);
       const doc = await api.createLeaseRenewal(String(generatedLeaseDoc.id), {
         lease_start: start,
         rent_amount: selectedApplicant.rentAmount,
-      });
+        email_tenant: emailTenant,
+      } as any);
       setGeneratedLeaseDoc({
         ...doc,
         id: String(doc.id),
@@ -1064,10 +1065,32 @@ Landlord                            Tenant
       });
       setGeneratedLease(doc.generated_content || '(Renewal draft ready)');
       setLeaseStatus('Draft');
-      setSuccessMessage('Renewal draft created. Review and send for signature.');
+      setSuccessMessage(
+        emailTenant
+          ? 'Renewal draft created and offered to the tenant. Current lease dates stay until they sign.'
+          : 'Renewal draft created (live lease dates unchanged). Review, then Send Lease — or Offer to tenant from the expiring list.',
+      );
       onTenantsChange?.();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : 'Failed to create renewal');
+    }
+  };
+
+  const handleOfferRenewalFromList = async (tenantRow: any) => {
+    try {
+      const start = tenantRow.lease_end || tenantRow.leaseEnd || new Date().toISOString().slice(0, 10);
+      await api.offerLeaseRenewal(String(tenantRow.id), {
+        lease_start: start,
+        rent_amount: tenantRow.rent_amount ?? tenantRow.rentAmount,
+      });
+      setSuccessMessage(`Renewal offered to ${tenantRow.name}. They can accept or decline in the portal.`);
+      onTenantsChange?.();
+      try {
+        const data = await api.getExpiringLeases(90);
+        setExpiringLeases(data?.results || []);
+      } catch { /* ignore */ }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Could not offer renewal');
     }
   };
 
@@ -1478,6 +1501,13 @@ Landlord                            Tenant
                   <option value="not_renew">Will not renew</option>
                   <option value="undecided">Undecided</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() => handleOfferRenewalFromList(t)}
+                  className="px-2 py-0.5 rounded border border-amber-400 bg-white text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Offer renewal
+                </button>
               </li>
               );
             })}
@@ -2612,7 +2642,8 @@ Landlord                            Tenant
                              )}
                              {leaseStatus === 'Signed' && (
                                <div className="flex flex-wrap gap-2">
-                                 <button type="button" onClick={handleCreateRenewal} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50">Create renewal</button>
+                                 <button type="button" onClick={() => handleCreateRenewal(false)} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50">Create renewal</button>
+                                 <button type="button" onClick={() => handleCreateRenewal(true)} className="px-3 py-2 text-xs font-semibold rounded-lg border border-indigo-300 text-indigo-700 hover:bg-indigo-50">Offer renewal to tenant</button>
                                  <button type="button" onClick={handleCreateAmendment} className="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50">Create amendment</button>
                                </div>
                              )}

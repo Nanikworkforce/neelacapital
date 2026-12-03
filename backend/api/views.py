@@ -1375,10 +1375,12 @@ class TenantViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='renewal-decision')
     def renewal_decision(self, request, pk=None):
         """Record tenant/staff renewal intent: renew | not_renew | undecided."""
-        from .activity import log_activity
+        from .activity import log_activity, notify_tenant_user
 
         tenant = self.get_object()
-        if not user_can_manage_tenant_lease(request.user, tenant):
+        user_email = (getattr(request.user, 'email', '') or '').strip().lower()
+        is_self = user_email and user_email == (tenant.email or '').strip().lower()
+        if not (is_self or user_can_manage_tenant_lease(request.user, tenant)):
             raise PermissionDenied('You do not have access to this tenant.')
         decision = (request.data.get('decision') or '').strip().lower()
         if decision not in ('renew', 'not_renew', 'undecided'):
@@ -1393,7 +1395,17 @@ class TenantViewSet(viewsets.ModelViewSet):
             'notes': notes,
             'recordedAt': timezone.now().isoformat(),
             'recordedBy': getattr(request.user, 'email', '') or str(request.user.pk),
+            'recordedByRole': 'tenant' if is_self and not is_staff_portal_user(request.user) else 'staff',
         }
+        offer = dict(app.get('renewalOffer') or {})
+        if offer and offer.get('status') in ('offered', 'draft', 'accepted'):
+            if decision == 'renew':
+                offer['status'] = 'accepted'
+                offer['decidedAt'] = timezone.now().isoformat()
+            elif decision == 'not_renew':
+                offer['status'] = 'declined'
+                offer['decidedAt'] = timezone.now().isoformat()
+            app['renewalOffer'] = offer
         tenant.application_data = app
         tenant.save(update_fields=['application_data'])
         log_activity(
@@ -1403,7 +1415,101 @@ class TenantViewSet(viewsets.ModelViewSet):
             tenant=tenant,
             metadata=app['renewalDecision'],
         )
+        if is_self and decision in ('renew', 'not_renew'):
+            try:
+                from .email_service import notify_staff_renewal_decision
+                notify_staff_renewal_decision(tenant.id, decision)
+            except Exception:
+                logger.warning('Could not notify staff of renewal decision', exc_info=True)
+            try:
+                notify_tenant_user(
+                    tenant,
+                    title='Renewal response saved',
+                    body=(
+                        'Thanks — we recorded that you want to renew. Staff will send the renewal lease to sign.'
+                        if decision == 'renew'
+                        else 'Thanks — we recorded that you do not plan to renew.'
+                    ),
+                    category='renewal',
+                )
+            except Exception:
+                pass
         return Response(TenantSerializer(tenant, context={'request': request}).data)
+
+    @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='offer-renewal')
+    def offer_renewal(self, request, pk=None):
+        """Staff: create renewal draft (without changing live lease dates) and email the tenant."""
+        from .activity import log_activity, notify_tenant_user
+        from datetime import datetime as dt
+
+        tenant = self.get_object()
+        if not user_can_manage_tenant_lease(request.user, tenant):
+            raise PermissionDenied('You do not have access to this tenant.')
+        if tenant.status not in ('Active', 'Approved'):
+            return Response({'error': 'Renewals are only for current residents.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        parent = (
+            LegalDocument.objects.filter(
+                tenant=tenant, type__iexact='Lease Agreement', status='Signed'
+            )
+            .order_by('-signed_at', '-id')
+            .first()
+        )
+        if not parent:
+            return Response({'error': 'No signed lease found to renew.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        start_s = (request.data.get('lease_start') or '').strip()
+        end_s = (request.data.get('lease_end') or '').strip()
+        rent = request.data.get('rent_amount')
+        try:
+            new_start = (
+                dt.strptime(start_s, '%Y-%m-%d').date()
+                if start_s
+                else (tenant.lease_end or timezone.now().date())
+            )
+        except ValueError:
+            return Response({'error': 'lease_start must be YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            if end_s:
+                new_end = dt.strptime(end_s, '%Y-%m-%d').date()
+            else:
+                new_end = new_start.replace(year=new_start.year + 1)
+        except ValueError:
+            return Response({'error': 'lease_end must be YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
+
+        renewal = _create_renewal_draft(
+            parent,
+            new_start=new_start,
+            new_end=new_end,
+            rent=rent,
+            actor=request.user,
+            email_tenant=True,
+        )
+        log_activity(
+            action='lease_renewal_offered',
+            summary=f'Renewal offered to {tenant.name}',
+            actor=request.user,
+            tenant=tenant,
+            legal_document=renewal,
+            metadata={'lease_start': new_start.isoformat(), 'lease_end': new_end.isoformat()},
+        )
+        try:
+            notify_tenant_user(
+                tenant,
+                title='Lease renewal offer',
+                body=f'Your renewal offer is ready ({new_start} → {new_end}). Open the portal to accept or decline.',
+                category='renewal',
+            )
+        except Exception:
+            pass
+        tenant.refresh_from_db()
+        return Response(
+            {
+                'tenant': TenantSerializer(tenant, context={'request': request}).data,
+                'legal_document': LegalDocumentSerializer(renewal, context={'request': request}).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
     @action(detail=True, methods=['post'], permission_classes=[IsAuthenticated], url_path='complete-move-out')
     def complete_move_out(self, request, pk=None):
@@ -3488,19 +3594,21 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='create_renewal', permission_classes=[IsAuthenticated])
     def create_renewal(self, request, pk=None):
-        """Clone lease options with new dates and generate a renewal lease PDF."""
-        from .activity import log_activity, sync_tenant_lease_status
+        """Clone lease options with new dates and generate a renewal lease PDF.
+
+        Does NOT overwrite the live tenant lease dates/rent until the renewal is fully signed.
+        """
+        from .activity import log_activity
         from datetime import datetime as dt
 
         legal_doc = self.get_object()
         if not user_can_manage_tenant_lease(request.user, legal_doc.tenant):
             raise PermissionDenied('You do not have access to renew this lease.')
         tenant = legal_doc.tenant
-        app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
-        opts = dict(app.get('leaseOptions') or {})
         start_s = (request.data.get('lease_start') or '').strip()
         end_s = (request.data.get('lease_end') or '').strip()
         rent = request.data.get('rent_amount')
+        email_tenant = str(request.data.get('email_tenant') or '').lower() in ('1', 'true', 'yes')
         try:
             new_start = dt.strptime(start_s, '%Y-%m-%d').date() if start_s else (tenant.lease_end or timezone.now().date())
         except ValueError:
@@ -3513,39 +3621,14 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         except ValueError:
             return Response({'error': 'lease_end must be YYYY-MM-DD'}, status=status.HTTP_400_BAD_REQUEST)
 
-        opts['leaseStart'] = new_start.isoformat()
-        opts['leaseEnd'] = new_end.isoformat()
-        if rent not in (None, ''):
-            opts['tenantRentOverride'] = str(rent)
-        app['leaseOptions'] = opts
-        tenant.application_data = app
-        tenant.lease_start = new_start
-        tenant.lease_end = new_end
-        if rent not in (None, ''):
-            try:
-                tenant.rent_amount = Decimal(str(rent).replace('$', '').replace(',', ''))
-            except Exception:
-                pass
-        tenant.save()
-
-        # Void in-flight non-signed docs then generate
-        LegalDocument.objects.filter(
-            tenant=tenant, type__iexact='Lease Agreement'
-        ).exclude(status__in=['Signed', STATUS_VOIDED]).exclude(pk=legal_doc.pk).update(status=STATUS_VOIDED)
-
-        pdf_buffer, filled_content = generate_lease_pdf(tenant)
-        renewal = LegalDocument(
-            tenant=tenant,
-            type='Lease Agreement',
-            generated_content=filled_content,
-            status='Draft',
-            kind=LegalDocument.KIND_RENEWAL,
-            parent_document=legal_doc if legal_doc.status == 'Signed' else legal_doc.parent_document or legal_doc,
+        renewal = _create_renewal_draft(
+            legal_doc,
+            new_start=new_start,
+            new_end=new_end,
+            rent=rent,
+            actor=request.user,
+            email_tenant=email_tenant,
         )
-        fname = f"Renewal_Lease_{tenant.name.replace(' ', '_')}_{new_start.isoformat()}.pdf"
-        renewal.pdf_file.save(fname, ContentFile(pdf_buffer.getvalue()), save=False)
-        renewal.save()
-        sync_tenant_lease_status(tenant, 'Draft')
         log_activity(
             action='lease_renewal_created',
             summary=f'Renewal draft created for {tenant.name}',
@@ -5096,6 +5179,187 @@ def site_settings(request):
     })
     response['Cache-Control'] = 'public, max-age=600'
     return response
+
+
+def _create_renewal_draft(legal_doc, *, new_start, new_end, rent, actor=None, email_tenant=False):
+    """
+    Generate a renewal PDF using temporary date/rent overrides.
+    Live tenant.lease_start / lease_end / rent_amount stay unchanged until signing completes.
+    """
+    from .activity import sync_tenant_lease_status
+    from .email_service import run_async, send_renewal_offer_to_tenant
+
+    tenant = legal_doc.tenant
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    opts = dict(app.get('leaseOptions') or {})
+
+    prev_start, prev_end, prev_rent = tenant.lease_start, tenant.lease_end, tenant.rent_amount
+    rent_decimal = None
+    if rent not in (None, ''):
+        try:
+            rent_decimal = Decimal(str(rent).replace('$', '').replace(',', ''))
+        except Exception:
+            rent_decimal = None
+
+    opts['leaseStart'] = new_start.isoformat()
+    opts['leaseEnd'] = new_end.isoformat()
+    if rent_decimal is not None:
+        opts['monthlyRent'] = str(rent_decimal)
+    app['leaseOptions'] = opts
+
+    # Temporarily apply proposed terms so generate_lease_pdf fills the right dates
+    tenant.application_data = app
+    tenant.lease_start = new_start
+    tenant.lease_end = new_end
+    if rent_decimal is not None:
+        tenant.rent_amount = rent_decimal
+    tenant.save()
+
+    LegalDocument.objects.filter(
+        tenant=tenant, type__iexact='Lease Agreement'
+    ).exclude(status__in=['Signed', STATUS_VOIDED]).exclude(pk=legal_doc.pk).update(status=STATUS_VOIDED)
+
+    try:
+        pdf_buffer, filled_content = generate_lease_pdf(tenant)
+    finally:
+        # Restore live lease terms immediately
+        tenant.lease_start = prev_start
+        tenant.lease_end = prev_end
+        tenant.rent_amount = prev_rent
+        tenant.save(update_fields=['lease_start', 'lease_end', 'rent_amount'])
+
+    renewal = LegalDocument(
+        tenant=tenant,
+        type='Lease Agreement',
+        generated_content=filled_content,
+        status='Draft',
+        kind=LegalDocument.KIND_RENEWAL,
+        parent_document=legal_doc if legal_doc.status == 'Signed' else legal_doc.parent_document or legal_doc,
+    )
+    fname = f"Renewal_Lease_{tenant.name.replace(' ', '_')}_{new_start.isoformat()}.pdf"
+    renewal.pdf_file.save(fname, ContentFile(pdf_buffer.getvalue()), save=False)
+    renewal.save()
+
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    app['renewalOffer'] = {
+        'status': 'offered' if email_tenant else 'draft',
+        'lease_start': new_start.isoformat(),
+        'lease_end': new_end.isoformat(),
+        'rent_amount': str(rent_decimal if rent_decimal is not None else (prev_rent or '')),
+        'legal_document_id': renewal.id,
+        'offeredAt': timezone.now().isoformat(),
+        'offeredBy': getattr(actor, 'email', '') or (str(actor.pk) if actor else ''),
+    }
+    # Keep proposed dates in leaseOptions for later activation; live columns restored above
+    opts = dict(app.get('leaseOptions') or {})
+    opts['leaseStart'] = new_start.isoformat()
+    opts['leaseEnd'] = new_end.isoformat()
+    if rent_decimal is not None:
+        opts['monthlyRent'] = str(rent_decimal)
+    app['leaseOptions'] = opts
+    tenant.application_data = app
+    tenant.save(update_fields=['application_data'])
+
+    sync_tenant_lease_status(tenant, 'Draft')
+
+    if email_tenant:
+        try:
+            run_async(send_renewal_offer_to_tenant, tenant.id, renewal.id)
+            app['renewalOffer']['status'] = 'offered'
+            tenant.application_data = app
+            tenant.save(update_fields=['application_data'])
+        except Exception:
+            logger.warning('Failed to email renewal offer to tenant %s', tenant.id, exc_info=True)
+
+    return renewal
+
+
+@api_view(['GET', 'PUT', 'PATCH'])
+@permission_classes([IsAuthenticated])
+def finance_settings(request):
+    """Staff: read/update portfolio rent reminder + late fee rules."""
+    from .rent_ops import finance_settings_dict, get_finance_settings
+
+    if not is_staff_portal_user(request.user):
+        raise PermissionDenied('Staff access required.')
+    obj = get_finance_settings()
+    if request.method == 'GET':
+        return Response(finance_settings_dict(obj))
+
+    if not is_admin_user(request.user):
+        raise PermissionDenied('Only admin can change payment rules.')
+
+    data = request.data or {}
+    mapping = {
+        'due_day': 'due_day',
+        'dueDay': 'due_day',
+        'grace_period_days': 'grace_period_days',
+        'gracePeriod': 'grace_period_days',
+        'late_fee_initial': 'late_fee_initial',
+        'lateFeeInitial': 'late_fee_initial',
+        'late_fee_daily': 'late_fee_daily',
+        'lateFeeDaily': 'late_fee_daily',
+        'remind_days_before': 'remind_days_before',
+        'remindDaysBefore': 'remind_days_before',
+        'auto_rent_charges': 'auto_rent_charges',
+        'autoRentCharges': 'auto_rent_charges',
+        'auto_reminders': 'auto_reminders',
+        'autoReminders': 'auto_reminders',
+        'auto_late_fees': 'auto_late_fees',
+        'autoLateFees': 'auto_late_fees',
+    }
+    changed = []
+    for key, field in mapping.items():
+        if key not in data:
+            continue
+        val = data.get(key)
+        if field.startswith('auto_'):
+            setattr(obj, field, str(val).lower() in ('1', 'true', 'yes', 'on') if not isinstance(val, bool) else bool(val))
+        elif field in ('late_fee_initial', 'late_fee_daily'):
+            setattr(obj, field, Decimal(str(val).replace('$', '').replace(',', '') or '0'))
+        else:
+            setattr(obj, field, int(val))
+        changed.append(field)
+    if changed:
+        obj.updated_by = request.user
+        obj.save()
+    return Response(finance_settings_dict(obj))
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def run_rent_ops_endpoint(request):
+    """
+    Trigger daily rent ops.
+    - Staff (admin): always allowed.
+    - Or Authorization: Bearer <CRON_SECRET> / X-Cron-Secret header when CRON_SECRET is set.
+    """
+    from .rent_ops import run_daily_rent_ops
+    from .tasks import check_lease_renewals
+
+    cron_secret = (getattr(settings, 'CRON_SECRET', None) or '').strip()
+    header_secret = (
+        request.headers.get('X-Cron-Secret')
+        or request.META.get('HTTP_X_CRON_SECRET')
+        or ''
+    ).strip()
+    auth = (request.headers.get('Authorization') or '').strip()
+    bearer = auth[7:].strip() if auth.lower().startswith('bearer ') else ''
+    cron_ok = bool(cron_secret) and (header_secret == cron_secret or bearer == cron_secret)
+    staff_ok = request.user and request.user.is_authenticated and is_admin_user(request.user)
+    if not (cron_ok or staff_ok):
+        raise PermissionDenied('Not allowed to run rent ops.')
+
+    summary = run_daily_rent_ops()
+    include_raw = request.query_params.get('include_renewals')
+    if include_raw is None and hasattr(request, 'data'):
+        include_raw = request.data.get('include_renewals')
+    if include_raw is None:
+        include_raw = '1'
+    renewals = None
+    if str(include_raw).lower() not in ('0', 'false', 'no'):
+        renewals = check_lease_renewals()
+    return Response({'rent_ops': summary, 'renewals': renewals})
 
 
 @api_view(['GET'])

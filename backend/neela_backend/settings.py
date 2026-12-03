@@ -46,6 +46,8 @@ if not SECRET_KEY:
         raise ImproperlyConfigured('SECRET_KEY must be set when DEBUG is False.')
 
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'https://neelacapital.com/portal')
+# Shared secret for cron → /api/run-rent-ops/ (optional; manage.py run_rent_ops is preferred on Render cron)
+CRON_SECRET = (os.environ.get('CRON_SECRET') or '').strip()
 # Public site root (admin/manager live here, not under /portal)
 SITE_URL = (os.environ.get('SITE_URL') or 'https://neelacapital.com').rstrip('/')
 

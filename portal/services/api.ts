@@ -2067,7 +2067,12 @@ export const api = {
 
   createLeaseRenewal: async (
     legalDocumentId: string,
-    payload: { lease_start?: string; lease_end?: string; rent_amount?: string | number },
+    payload: {
+      lease_start?: string;
+      lease_end?: string;
+      rent_amount?: string | number;
+      email_tenant?: boolean;
+    },
   ): Promise<any> => {
     const response = await fetchWithAuth(
       `${API_URL}/legal-documents/${legalDocumentId}/create_renewal/`,
@@ -2133,6 +2138,66 @@ export const api = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({ detail: 'Failed to save renewal decision' }));
       throw new Error(error.error || error.detail || 'Failed to save renewal decision');
+    }
+    return response.json();
+  },
+
+  offerLeaseRenewal: async (
+    tenantId: string,
+    payload: { lease_start?: string; lease_end?: string; rent_amount?: string | number } = {},
+  ): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${tenantId}/offer-renewal/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to offer renewal' }));
+      throw new Error(error.error || error.detail || 'Failed to offer renewal');
+    }
+    return response.json();
+  },
+
+  getFinanceSettings: async (): Promise<{
+    due_day: number;
+    grace_period_days: number;
+    late_fee_initial: number;
+    late_fee_daily: number;
+    remind_days_before: number;
+    auto_rent_charges: boolean;
+    auto_reminders: boolean;
+    auto_late_fees: boolean;
+    updated_at?: string | null;
+  }> => {
+    const response = await fetchWithAuth(`${API_URL}/finance-settings/`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) throw new Error('Failed to load payment rules');
+    return response.json();
+  },
+
+  saveFinanceSettings: async (payload: Record<string, unknown>): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/finance-settings/`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to save payment rules' }));
+      throw new Error(error.error || error.detail || 'Failed to save payment rules');
+    }
+    return response.json();
+  },
+
+  runRentOpsNow: async (): Promise<any> => {
+    const response = await fetchWithAuth(`${API_URL}/run-rent-ops/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ include_renewals: true }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to run rent ops' }));
+      throw new Error(error.error || error.detail || 'Failed to run rent ops');
     }
     return response.json();
   },

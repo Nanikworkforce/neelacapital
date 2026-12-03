@@ -605,10 +605,12 @@ def _remind_staff_finalize_move_in(tenant, legal_doc) -> None:
 
 def complete_landlord_signature(legal_doc, audit: dict) -> None:
     """
-    After landlord signs: lease fully executed, tenant Approved (not Active),
-    send both-parties confirmation + tenant account setup email,
-    and remind staff to Finalize Move-In.
+    After landlord signs: lease fully executed.
+    - Original lease: tenant Approved (not Active), remind staff to Finalize Move-In.
+    - Renewal: keep Active, apply new dates/rent from renewalOffer, mark offer signed.
     """
+    from .models import LegalDocument
+
     legal_doc.status = STATUS_SIGNED
     legal_doc.signed_at = timezone.now()
     existing_audit = legal_doc.signing_audit if isinstance(legal_doc.signing_audit, dict) else {}
@@ -620,18 +622,23 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
     legal_doc.save(update_fields=['status', 'signed_at', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
 
     tenant = legal_doc.tenant
-    tenant.lease_status = STATUS_SIGNED
-    update_fields = ['lease_status']
-    # Dual signature = approved in backend (account setup email). Active only via Finalize Move-In.
-    if tenant.status != 'Active':
-        tenant.status = 'Approved'
-        update_fields.append('status')
-    tenant.save(update_fields=update_fields)
+    is_renewal = getattr(legal_doc, 'kind', None) == LegalDocument.KIND_RENEWAL
 
-    try:
-        _remind_staff_finalize_move_in(tenant, legal_doc)
-    except Exception as e:
-        logger.warning('Finalize Move-In reminder failed: %s', e)
+    if is_renewal:
+        _activate_signed_renewal(tenant, legal_doc)
+    else:
+        tenant.lease_status = STATUS_SIGNED
+        update_fields = ['lease_status']
+        # Dual signature = approved in backend (account setup email). Active only via Finalize Move-In.
+        if tenant.status != 'Active':
+            tenant.status = 'Approved'
+            update_fields.append('status')
+        tenant.save(update_fields=update_fields)
+
+        try:
+            _remind_staff_finalize_move_in(tenant, legal_doc)
+        except Exception as e:
+            logger.warning('Finalize Move-In reminder failed: %s', e)
 
     from .email_service import (
         run_async,
@@ -645,3 +652,62 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
             send_lease_signed_confirmation(legal_doc.id)
         except Exception as e:
             logger.error(f"Failed to send fully-signed confirmation: {e}", exc_info=True)
+
+
+def _activate_signed_renewal(tenant, legal_doc) -> None:
+    """Apply offered renewal terms to the live tenant and keep them Active."""
+    from datetime import datetime as dt
+    from decimal import Decimal, InvalidOperation
+
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    offer = dict(app.get('renewalOffer') or {})
+    opts = dict(app.get('leaseOptions') or {})
+
+    start_raw = offer.get('lease_start') or opts.get('leaseStart')
+    end_raw = offer.get('lease_end') or opts.get('leaseEnd')
+    rent_raw = offer.get('rent_amount') or opts.get('monthlyRent')
+
+    update_fields = ['lease_status', 'application_data']
+    tenant.lease_status = STATUS_SIGNED
+
+    def _parse_d(raw):
+        if not raw:
+            return None
+        try:
+            return dt.strptime(str(raw)[:10], '%Y-%m-%d').date()
+        except ValueError:
+            return None
+
+    new_start = _parse_d(start_raw)
+    new_end = _parse_d(end_raw)
+    if new_start:
+        tenant.lease_start = new_start
+        update_fields.append('lease_start')
+    if new_end:
+        tenant.lease_end = new_end
+        update_fields.append('lease_end')
+    if rent_raw not in (None, ''):
+        try:
+            tenant.rent_amount = Decimal(str(rent_raw).replace('$', '').replace(',', ''))
+            update_fields.append('rent_amount')
+        except (InvalidOperation, TypeError, ValueError):
+            pass
+
+    if tenant.status != 'Active':
+        tenant.status = 'Active'
+        update_fields.append('status')
+
+    offer['status'] = 'signed'
+    offer['signedAt'] = timezone.now().isoformat()
+    offer['legal_document_id'] = legal_doc.id
+    app['renewalOffer'] = offer
+    app['renewalDecision'] = {
+        **(app.get('renewalDecision') or {}),
+        'decision': 'renew',
+        'recordedAt': timezone.now().isoformat(),
+        'recordedByRole': 'system',
+    }
+    tenant.application_data = app
+    # de-dupe update_fields
+    tenant.save(update_fields=list(dict.fromkeys(update_fields)))
+    logger.info('Activated renewal for tenant %s from legal_doc %s', tenant.id, legal_doc.id)
