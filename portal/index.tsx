@@ -12,6 +12,28 @@ import ShortStaysPublicPage from './components/ShortStaysPublicPage';
 import CompleteProfilePage from './components/CompleteProfilePage';
 import { isAuthenticated, getCurrentUser } from './services/auth';
 
+// After Hostinger cleans old hashed chunks during deploy, a tab with a stale
+// shell can white-screen on lazy routes (Income Statement, etc.). Reload once.
+const CHUNK_RELOAD_KEY = 'neela_vite_chunk_reload';
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  try {
+    if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+      window.location.reload();
+    }
+  } catch {
+    window.location.reload();
+  }
+});
+window.addEventListener('load', () => {
+  try {
+    sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+  } catch {
+    /* ignore */
+  }
+});
+
 function LegacySignLeaseRedirect() {
   const location = useLocation();
   return <Navigate to={`/portal/sign-lease${location.search}`} replace />;
