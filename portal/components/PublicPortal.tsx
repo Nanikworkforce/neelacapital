@@ -17,7 +17,14 @@ import LeaseSigningOverlay from './LeaseSigningOverlay';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
-import { buildLeaseDownloadFilename, filterDocumentsForTenantPortal, pickPrimaryLeaseDocument } from '../utils/leaseDocument';
+import {
+  buildLeaseDownloadFilename,
+  filterDocumentsForTenantPortal,
+  filterLeasesForTenantPortal,
+  filterNoticesForTenantPortal,
+  noticeDownloadPrefix,
+  pickPrimaryLeaseDocument,
+} from '../utils/leaseDocument';
 import { paymentStatusDisplay, paymentStatusPillClass } from '../utils/paymentStatus';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import { 
@@ -2084,7 +2091,26 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <p className="text-gray-500">No maintenance requests yet.</p>
                            </div>
                         )}
-                        {myTickets.map((ticket) => (
+                        {myTickets.map((ticket) => {
+                          const doneStatuses = [
+                            MaintenanceStatus.COMPLETED,
+                            MaintenanceStatus.RESOLVED,
+                            MaintenanceStatus.CLOSED,
+                          ];
+                          const progressWidth =
+                            doneStatuses.includes(ticket.status) ? '100%'
+                            : ticket.status === MaintenanceStatus.IN_PROGRESS || ticket.status === MaintenanceStatus.AWAITING_PARTS ? '70%'
+                            : ticket.status === MaintenanceStatus.SCHEDULED ? '55%'
+                            : ticket.status === MaintenanceStatus.ASSIGNED || ticket.status === MaintenanceStatus.UNDER_REVIEW ? '35%'
+                            : '12%';
+                          const statusChip =
+                            ticket.status === MaintenanceStatus.OPEN ? 'bg-red-100 text-red-700'
+                            : ticket.status === MaintenanceStatus.SCHEDULED ? 'bg-indigo-100 text-indigo-800'
+                            : ticket.status === MaintenanceStatus.ASSIGNED || ticket.status === MaintenanceStatus.UNDER_REVIEW ? 'bg-blue-100 text-blue-800'
+                            : ticket.status === MaintenanceStatus.IN_PROGRESS || ticket.status === MaintenanceStatus.AWAITING_PARTS ? 'bg-amber-100 text-amber-800'
+                            : doneStatuses.includes(ticket.status) ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-gray-100 text-gray-700';
+                          return (
                         <div key={ticket.id} className="bg-white p-7 rounded-2xl shadow-lg border border-gray-200 hover:shadow-xl transition-all duration-300">
                           <div className="flex justify-between items-start mb-6">
                                  <div>
@@ -2093,18 +2119,20 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <span className="text-gray-400 text-sm">• {formatDateTime(ticket.createdAt)}</span>
                                     </div>
                               <p className="text-gray-600">{ticket.description}</p>
-                                    {ticket.assignedTo && (
+                                    {(ticket.vendorName || ticket.assignedTo) && (
                                 <p className="text-sm text-gray-500 mt-3">
-                                  Assigned to: <span className="font-semibold">{ticket.assignedTo}</span>
+                                  Assigned to: <span className="font-semibold">{ticket.vendorName || ticket.assignedTo}</span>
                                        </p>
+                                    )}
+                                    {ticket.scheduledFor && (
+                                <p className="text-sm text-indigo-800 mt-2 font-medium flex items-center gap-1.5">
+                                  <Calendar className="w-4 h-4 flex-shrink-0" />
+                                  Visit scheduled: {formatDateTime(ticket.scheduledFor)}
+                                </p>
                                     )}
                                  </div>
                                  <div className="flex flex-col items-end">
-                              <span className={`px-4 py-1.5 rounded-full text-sm font-bold mb-3 
-                                ${ticket.status === MaintenanceStatus.OPEN ? 'bg-red-100 text-red-700' : 
-                                         ticket.status === MaintenanceStatus.IN_PROGRESS ? 'bg-amber-100 text-amber-700' : 
-                                         ticket.status === MaintenanceStatus.RESOLVED ? 'bg-emerald-100 text-emerald-700' :
-                                  'bg-gray-100 text-gray-700'}`}>
+                              <span className={`px-4 py-1.5 rounded-full text-sm font-bold mb-3 ${statusChip}`}>
                                        {ticket.status}
                                     </span>
                                  </div>
@@ -2113,17 +2141,16 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <div className="relative pt-4 pb-3">
                             <div className="flex mb-3 items-center justify-between text-sm font-semibold text-gray-500">
                               <span className={ticket.status !== MaintenanceStatus.OPEN ? 'text-blue-600' : ''}>Received</span>
-                              <span className={ticket.status === MaintenanceStatus.IN_PROGRESS ? 'text-blue-600' : ''}>In Progress</span>
-                              <span className={ticket.status === MaintenanceStatus.RESOLVED ? 'text-blue-600' : ''}>Resolved</span>
+                              <span className={
+                                [MaintenanceStatus.ASSIGNED, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS, MaintenanceStatus.AWAITING_PARTS, ...doneStatuses].includes(ticket.status)
+                                  ? 'text-blue-600' : ''
+                              }>Scheduled</span>
+                              <span className={doneStatuses.includes(ticket.status) ? 'text-blue-600' : ''}>Done</span>
                                  </div>
                             <div className="h-2.5 bg-gray-100 rounded-full overflow-hidden">
                                     <div 
                                 className="h-full bg-gradient-to-r from-blue-500 to-blue-600 transition-all duration-700" 
-                                       style={{ 
-                                         width: ticket.status === MaintenanceStatus.OPEN ? '10%' : 
-                                                ticket.status === MaintenanceStatus.IN_PROGRESS ? '50%' : 
-                                                ticket.status === MaintenanceStatus.RESOLVED || ticket.status === MaintenanceStatus.CLOSED ? '100%' : '10%'
-                                       }}
+                                       style={{ width: progressWidth }}
                                     ></div>
                                  </div>
                               </div>
@@ -2140,7 +2167,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                  </div>
                               )}
                            </div>
-                        ))}
+                          );
+                        })}
                      </div>
                   </div>
                 )}
@@ -2148,7 +2176,36 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                 {activeTab === 'documents' && (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-fadeIn">
                     <div className="lg:col-span-2 space-y-8">
-                      <h3 className="font-bold text-gray-900 text-xl" data-onboarding="official-documents-section">Official Documents & Notices</h3>
+                      {(() => {
+                        const leaseDocs = filterLeasesForTenantPortal(documents);
+                        const noticeDocs = filterNoticesForTenantPortal(documents);
+                        const downloadDoc = async (doc: any, prefix: string) => {
+                          setDocumentOpenError(null);
+                          setDocumentPdfLoadingId(doc.id);
+                          try {
+                            const blob = await api.getLegalDocumentPdfAsBlob(doc.id);
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = buildLeaseDownloadFilename({
+                              tenantName: currentTenant?.name,
+                              propertyUnit: (currentTenant as any)?.propertyUnit || (currentTenant as any)?.property_unit,
+                              signedAt: doc.signedAt || doc.signed_at || doc.createdAt || doc.created_at,
+                              prefix,
+                            });
+                            document.body.appendChild(a);
+                            a.click();
+                            a.remove();
+                            setTimeout(() => URL.revokeObjectURL(url), 30_000);
+                          } catch {
+                            setDocumentOpenError('Could not load document.');
+                          } finally {
+                            setDocumentPdfLoadingId(null);
+                          }
+                        };
+                        return (
+                          <>
+                      <h3 className="font-bold text-gray-900 text-xl" data-onboarding="official-documents-section">Lease documents</h3>
                       {documentOpenError && (
                         <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm flex items-center gap-2">
                           <AlertCircle className="w-4 h-4 flex-shrink-0" />
@@ -2160,22 +2217,17 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600 mb-4" />
                           <p className="text-gray-500 text-sm">Loading documents...</p>
                            </div>
-                         ) : documents.length === 0 ? (
+                         ) : leaseDocs.length === 0 ? (
                         <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-12 text-center text-gray-500 text-sm" data-onboarding="document-list">
                           <FileCheck className="w-14 h-14 mx-auto mb-4 text-gray-300" />
-                             <p>No documents available at this time.</p>
+                             <p>No lease documents available yet.</p>
                            </div>
                          ) : (
                         <div className="bg-white rounded-2xl shadow-lg border border-gray-200 divide-y divide-gray-100 overflow-hidden" data-onboarding="document-list">
-                              {documents.map((doc) => {
+                              {leaseDocs.map((doc) => {
                                 const docDate = doc.created_at ? formatDateMMDDYYYY(doc.created_at) : 'N/A';
-                                const docType = doc.type || 'Document';
-                                const docName = doc.type === 'Lease Agreement' ? 
-                                  (doc.status === 'Signed' ? 'Signed Lease Agreement' : 'Lease Agreement') : 
-                                  doc.type || 'Document';
-                                const pdfUrl = doc.signed_pdf_url || doc.pdf_url;
                                 const isSigned = String(doc.status || '') === 'Signed';
-                                
+                                const docName = isSigned ? 'Signed Lease Agreement' : 'Lease Agreement';
                                 return (
                               <div key={doc.id} className="p-6 flex items-center justify-between hover:bg-gray-50 transition-colors duration-200">
                                 <div className="flex items-center gap-4">
@@ -2197,38 +2249,15 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                               )}
                                            </div>
                                     <p className="text-sm text-gray-500 mt-1">
-                                              {docDate} • {docType}
+                                              {docDate}
                                               {doc.signed_at && ` • Signed ${formatDateMMDDYYYY(doc.signed_at)}`}
                                            </p>
                                         </div>
                                      </div>
-                                     {(doc.id) && (
+                                     {doc.id && (
                                        <button
                                          type="button"
-                                         onClick={async () => {
-                                           setDocumentOpenError(null);
-                                           setDocumentPdfLoadingId(doc.id);
-                                           try {
-                                             const blob = await api.getLegalDocumentPdfAsBlob(doc.id);
-                                             const url = URL.createObjectURL(blob);
-                                             const a = document.createElement('a');
-                                             a.href = url;
-                                             a.download = buildLeaseDownloadFilename({
-                                               tenantName: currentTenant?.name,
-                                               propertyUnit: (currentTenant as any)?.propertyUnit || (currentTenant as any)?.property_unit,
-                                               signedAt: doc.signedAt || doc.signed_at || doc.createdAt || doc.created_at,
-                                               prefix: isSigned || String(doc.type || '') === 'Lease Agreement' ? (isSigned ? 'Signed_Lease' : 'Lease') : 'Document',
-                                             });
-                                             document.body.appendChild(a);
-                                             a.click();
-                                             a.remove();
-                                             setTimeout(() => URL.revokeObjectURL(url), 30_000);
-                                           } catch {
-                                             setDocumentOpenError('Could not load document.');
-                                           } finally {
-                                             setDocumentPdfLoadingId(null);
-                                           }
-                                         }}
+                                         onClick={() => downloadDoc(doc, isSigned ? 'Signed_Lease' : 'Lease')}
                                          className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-all duration-200 disabled:opacity-50"
                                          title={isSigned ? 'Download Signed PDF' : 'Download PDF'}
                                        >
@@ -2245,11 +2274,60 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                            </div>
                          )}
 
-                      <h3 className="font-bold text-gray-900 text-xl pt-6" data-onboarding="notice-archive">Notice Archive</h3>
-                      <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-10 text-center text-gray-500 text-sm">
-                        <FileCheck className="w-14 h-14 mx-auto mb-4 text-gray-300" />
-                            <p>You have no active compliance notices or lease violations.</p>
-                         </div>
+                      <h3 className="font-bold text-gray-900 text-xl pt-2" data-onboarding="notice-archive">Notice archive</h3>
+                      <p className="text-sm text-gray-500 -mt-4">
+                        Official notices staff sent you (rent reminders, late notices, and other compliance letters). Re-download anytime.
+                      </p>
+                      {loadingDocuments ? null : noticeDocs.length === 0 ? (
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-10 text-center text-gray-500 text-sm">
+                          <Mail className="w-14 h-14 mx-auto mb-4 text-gray-300" />
+                          <p>No notices yet. When the office sends a rent reminder or formal notice, it will show up here.</p>
+                        </div>
+                      ) : (
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 divide-y divide-gray-100 overflow-hidden">
+                          {noticeDocs.map((doc) => {
+                            const docDate = doc.created_at || doc.createdAt
+                              ? formatDateMMDDYYYY(doc.created_at || doc.createdAt)
+                              : 'N/A';
+                            const docType = doc.type || 'Notice';
+                            const delivery = doc.delivery_method || doc.deliveryMethod || '';
+                            return (
+                              <div key={doc.id} className="p-5 sm:p-6 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
+                                <div className="flex items-center gap-4 min-w-0">
+                                  <div className="p-3 rounded-xl bg-amber-50 text-amber-700 flex-shrink-0">
+                                    <Mail className="w-5 h-5" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-gray-900 truncate">{docType}</p>
+                                    <p className="text-sm text-gray-500 mt-0.5">
+                                      {docDate}
+                                      {delivery ? ` · via ${delivery}` : ''}
+                                      {doc.status ? ` · ${doc.status}` : ''}
+                                    </p>
+                                  </div>
+                                </div>
+                                {doc.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => downloadDoc(doc, noticeDownloadPrefix(docType))}
+                                    className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-all flex-shrink-0 disabled:opacity-50"
+                                    title="Download notice PDF"
+                                  >
+                                    {documentPdfLoadingId === doc.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                          </>
+                        );
+                      })()}
                       </div>
 
                     <div className="space-y-8">

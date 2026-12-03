@@ -2727,7 +2727,20 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
         old_instance = self.get_object()
         old_status = old_instance.status
         old_updates = old_instance.updates or []
-        
+
+        # Residents may only append ticket comments — not assign vendors / change status.
+        if not is_staff_portal_user(self.request.user):
+            staff_only = {
+                'vendor', 'scheduled_for', 'status', 'assigned_to', 'work_order_number',
+                'estimated_cost', 'actual_cost', 'scope_of_work', 'completion_attachments',
+                'priority', 'category', 'tenant',
+            }
+            blocked = staff_only.intersection(serializer.validated_data.keys())
+            if blocked:
+                raise PermissionDenied(
+                    'Residents can add comments only. Staff assigns vendors and schedules visits.'
+                )
+
         maintenance_request = serializer.save()
         new_status = maintenance_request.status
         new_updates = maintenance_request.updates or []

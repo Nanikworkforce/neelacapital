@@ -167,30 +167,40 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
     }
   };
 
-  const handleAttachFile = async () => {
-    if (!selectedTicket) return;
-    
-    // For now, simulate file attachment (in production, this would upload the file first)
-    const attachment = { name: 'Invoice_Repair.pdf', url: '#' };
-    const updatedAttachments = [...(selectedTicket.completionAttachments || []), attachment];
-    
+  const formatVisitLabel = (iso: string) => {
+    try {
+      return formatDateTime(iso);
+    } catch {
+      return iso;
+    }
+  };
+
+  const setWorkflowStatus = async (id: string, newStatus: MaintenanceStatus, note?: string) => {
+    const ticket = requests.find((r) => r.id === id) || selectedTicket;
+    if (!ticket) return;
     setIsSaving(true);
     setErrorMessage(null);
     try {
-      const updated = await api.updateMaintenanceRequest(selectedTicket.id, { 
-        completionAttachments: updatedAttachments 
-      });
-      setRequests(requests.map(r => r.id === selectedTicket.id ? updated : r));
-      setSelectedTicket(updated);
-      await addUpdate(selectedTicket.id, "Attached completion document: Invoice_Repair.pdf");
-      if (onMaintenanceChange) {
-        onMaintenanceChange();
+      const payload: Partial<MaintenanceRequest> = { status: newStatus };
+      if (note) {
+        payload.updates = [
+          ...(ticket.updates || []),
+          { date: new Date().toISOString(), message: note, author: 'Manager' },
+        ];
       }
+      const updated = await api.updateMaintenanceRequest(id, payload);
+      setRequests((prev) => prev.map((r) => (r.id === id ? updated : r)));
+      if (selectedTicket?.id === id) setSelectedTicket(updated);
+      onMaintenanceChange?.();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to attach file');
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to update status');
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleAttachFile = async () => {
+    setErrorMessage('Photo / PDF upload for completion proof is not available yet. Mark the ticket Completed and leave a note instead.');
   };
 
   const handleExport = () => {
@@ -377,23 +387,58 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                
                <div className="flex-1 overflow-y-auto p-6 space-y-6">
                   {/* Status Control */}
-                  <div className="flex items-center justify-between bg-slate-50 p-3 rounded-lg border border-slate-200">
-                     <span className="text-sm font-medium text-slate-700">Current Status</span>
-                     <select 
-                       value={selectedTicket.status}
-                       onChange={(e) => updateTicketStatus(selectedTicket.id, e.target.value as MaintenanceStatus)}
-                       className={`text-sm font-bold border-none rounded focus:ring-0 cursor-pointer bg-transparent ${getStatusColor(selectedTicket.status)}`}
-                     >
-                        <option value={MaintenanceStatus.OPEN}>Open</option>
-                        <option value={MaintenanceStatus.UNDER_REVIEW}>Under Review</option>
-                        <option value={MaintenanceStatus.ASSIGNED}>Assigned</option>
-                        <option value={MaintenanceStatus.SCHEDULED}>Scheduled</option>
-                        <option value={MaintenanceStatus.IN_PROGRESS}>In Progress</option>
-                        <option value={MaintenanceStatus.AWAITING_PARTS}>Awaiting Parts</option>
-                        <option value={MaintenanceStatus.COMPLETED}>Completed</option>
-                        <option value={MaintenanceStatus.RESOLVED}>Resolved</option>
-                        <option value={MaintenanceStatus.CLOSED}>Closed</option>
-                     </select>
+                  <div className="space-y-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                     <div className="flex items-center justify-between gap-2">
+                       <span className="text-sm font-medium text-slate-700">Current Status</span>
+                       <select 
+                         value={selectedTicket.status}
+                         onChange={(e) => updateTicketStatus(selectedTicket.id, e.target.value as MaintenanceStatus)}
+                         className={`text-sm font-bold border-none rounded focus:ring-0 cursor-pointer bg-transparent ${getStatusColor(selectedTicket.status)}`}
+                       >
+                          <option value={MaintenanceStatus.OPEN}>Open</option>
+                          <option value={MaintenanceStatus.UNDER_REVIEW}>Under Review</option>
+                          <option value={MaintenanceStatus.ASSIGNED}>Assigned</option>
+                          <option value={MaintenanceStatus.SCHEDULED}>Scheduled</option>
+                          <option value={MaintenanceStatus.IN_PROGRESS}>In Progress</option>
+                          <option value={MaintenanceStatus.AWAITING_PARTS}>Awaiting Parts</option>
+                          <option value={MaintenanceStatus.COMPLETED}>Completed</option>
+                          <option value={MaintenanceStatus.RESOLVED}>Resolved</option>
+                          <option value={MaintenanceStatus.CLOSED}>Closed</option>
+                       </select>
+                     </div>
+                     <div className="flex flex-wrap gap-2">
+                       <button
+                         type="button"
+                         disabled={isSaving || !selectedTicket.scheduledFor}
+                         onClick={() => setWorkflowStatus(
+                           selectedTicket.id,
+                           MaintenanceStatus.SCHEDULED,
+                           selectedTicket.scheduledFor
+                             ? `Visit scheduled for ${formatVisitLabel(selectedTicket.scheduledFor)}.`
+                             : 'Marked scheduled.',
+                         )}
+                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40"
+                       >
+                         Confirm scheduled
+                       </button>
+                       <button
+                         type="button"
+                         disabled={isSaving}
+                         onClick={() => setWorkflowStatus(selectedTicket.id, MaintenanceStatus.IN_PROGRESS, 'Work started on site.')}
+                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                       >
+                         Start work
+                       </button>
+                       <button
+                         type="button"
+                         disabled={isSaving}
+                         onClick={() => setWorkflowStatus(selectedTicket.id, MaintenanceStatus.COMPLETED, 'Work completed.')}
+                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
+                       >
+                         Mark completed
+                       </button>
+                     </div>
+                     <p className="text-[11px] text-slate-500">Typical path: assign vendor → set visit time → start work → completed.</p>
                   </div>
 
                   {/* Description */}
@@ -435,14 +480,25 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                             defaultValue={selectedTicket.scheduledFor ? selectedTicket.scheduledFor.slice(0, 16) : ''}
                             onBlur={async (e) => {
                               const val = e.target.value ? new Date(e.target.value).toISOString() : '';
+                              const prev = selectedTicket.scheduledFor || '';
+                              if (val === prev || (!val && !prev)) return;
                               setIsSaving(true);
                               try {
+                                const note = val
+                                  ? {
+                                      date: new Date().toISOString(),
+                                      message: `Visit scheduled for ${formatVisitLabel(val)}${selectedTicket.vendorName || selectedTicket.assignedTo ? ` with ${selectedTicket.vendorName || selectedTicket.assignedTo}` : ''}.`,
+                                      author: 'Manager',
+                                    }
+                                  : null;
                                 const updated = await api.updateMaintenanceRequest(selectedTicket.id, {
                                   scheduledFor: val,
                                   status: val ? MaintenanceStatus.SCHEDULED : selectedTicket.status,
+                                  ...(note ? { updates: [...(selectedTicket.updates || []), note] } : {}),
                                 });
-                                setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+                                setRequests((prevReqs) => prevReqs.map((r) => (r.id === selectedTicket.id ? updated : r)));
                                 setSelectedTicket(updated);
+                                onMaintenanceChange?.();
                               } finally {
                                 setIsSaving(false);
                               }
@@ -501,20 +557,43 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                               const vendor = vendors.find((v) => String(v.id) === String(vendorId));
                               setIsSaving(true);
                               try {
+                                const note = vendor
+                                  ? {
+                                      date: new Date().toISOString(),
+                                      message: `Assigned to ${vendor.name}${vendor.trade ? ` (${vendor.trade})` : ''}.`,
+                                      author: 'Manager',
+                                    }
+                                  : null;
                                 const updated = await api.updateMaintenanceRequest(selectedTicket.id, {
                                   vendorId,
-                                  assignedTo: vendor?.name || selectedTicket.assignedTo,
+                                  assignedTo: vendor?.name || (vendorId ? selectedTicket.assignedTo : ''),
                                   status: vendorId ? MaintenanceStatus.ASSIGNED : selectedTicket.status,
+                                  ...(note ? { updates: [...(selectedTicket.updates || []), note] } : {}),
                                 });
                                 setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
                                 setSelectedTicket(updated);
+                                onMaintenanceChange?.();
                               } finally {
                                 setIsSaving(false);
                               }
                             }}
                           >
                             <option value="">Select vendor…</option>
-                            {vendors.map((v) => (
+                            {[...vendors]
+                              .sort((a, b) => {
+                                const cat = String(selectedTicket.category || '').toLowerCase();
+                                const score = (v: { trade?: string }) => {
+                                  const trade = String(v.trade || '').toLowerCase();
+                                  if (!cat || !trade) return 1;
+                                  if (trade.includes(cat) || cat.includes(trade)) return 0;
+                                  if (cat.includes('hvac') && (trade.includes('hvac') || trade.includes('hvac') || trade.includes('air'))) return 0;
+                                  if (cat.includes('plumb') && trade.includes('plumb')) return 0;
+                                  if (cat.includes('electr') && trade.includes('electr')) return 0;
+                                  return 1;
+                                };
+                                return score(a) - score(b) || String(a.name).localeCompare(String(b.name));
+                              })
+                              .map((v) => (
                               <option key={v.id} value={String(v.id)}>
                                 {v.name}{v.trade ? ` (${v.trade})` : ''}
                               </option>
@@ -634,9 +713,14 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                   </div>
 
                   {/* Completion Actions */}
-                  {selectedTicket.status === MaintenanceStatus.RESOLVED && (
+                  {(selectedTicket.status === MaintenanceStatus.COMPLETED
+                    || selectedTicket.status === MaintenanceStatus.RESOLVED
+                    || selectedTicket.status === MaintenanceStatus.CLOSED) && (
                      <div className="bg-emerald-50 border border-emerald-100 p-4 rounded-lg">
-                        <h4 className="text-sm font-bold text-emerald-800 mb-2">Resolution Proof</h4>
+                        <h4 className="text-sm font-bold text-emerald-800 mb-2">Resolution</h4>
+                        <p className="text-xs text-emerald-800/80 mb-3">
+                          Status email already goes to the tenant when you change status. Add a final note above if needed.
+                        </p>
                         <div className="space-y-2">
                            {selectedTicket.completionAttachments?.map((file, i) => (
                               <div key={i} className="flex items-center gap-2 text-sm text-emerald-700 bg-white/50 p-2 rounded">
@@ -646,23 +730,11 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                               </div>
                            ))}
                            <button 
+                              type="button"
                               onClick={handleAttachFile}
-                              className="w-full py-2 border border-dashed border-emerald-300 text-emerald-600 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2"
+                              className="w-full py-2 border border-dashed border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2"
                            >
-                              <Paperclip className="w-4 h-4" /> Attach Photo / PDF
-                           </button>
-                           <button 
-                              onClick={() => {
-                                setAlertModal({
-                                  isOpen: true,
-                                  title: 'Email Sent',
-                                  message: `Email sent to ${tenantsMap[selectedTicket.tenantId]?.email}`,
-                                  type: 'success',
-                                });
-                              }}
-                              className="w-full py-2 bg-emerald-600 text-white rounded-lg text-sm font-bold hover:bg-emerald-700"
-                           >
-                              Send Completion Email
+                              <Paperclip className="w-4 h-4" /> Attach Photo / PDF (coming soon)
                            </button>
                         </div>
                      </div>
