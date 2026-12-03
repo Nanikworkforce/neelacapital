@@ -29,4 +29,4 @@ Used by main site (contact/inquiries, rentals), portal, admin, and manager.
 - **Hostinger:** CI builds `website/` + `portal/`, assembles `website/dist/` (with `portal/` nested), then FTP uploads
 - **Render:** Root Directory = `backend` — keep only **one** web service (`neela-backend-96ia`); suspend `neela-backend-dfmg`
 - Set `DATABASE_URL` to Hostinger MySQL; `LANDLORD_EMAIL` / `ADMIN_EMAIL` = `info@neelacapital.com`
-- **Lease AI autofill (optional):** on the Render service set free API keys — `GROQ_API_KEY` (Llama text) and/or `GEMINI_API_KEY` (Google AI Studio Flash for scans). `LEASE_AI_MODE=auto` (default). No self-hosting / no Hugging Face GPU required.
+- **Lease AI autofill (optional):** set `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey) on the Render backend (free tier). Groq/HF not required. `LEASE_AI_MODE=auto` (default).

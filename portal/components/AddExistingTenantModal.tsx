@@ -320,7 +320,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
 
                 <Section
                   title="Upload lease to autofill"
-                  hint="Upload any signed lease PDF or photo. We read form fields first, then AI (Llama via Groq + Gemini) fills gaps — always review before saving."
+                  hint="Upload any signed lease PDF or photo. We read form fields first, then Gemini AI fills gaps — always review before saving."
                 >
                   <label className={`flex items-center justify-center gap-2 px-4 py-4 border-2 border-dashed rounded-lg cursor-pointer text-sm transition-colors ${
                     extracting
