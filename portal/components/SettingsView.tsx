@@ -116,14 +116,22 @@ Signatures:
 ________________________ Landlord
 ________________________ Tenant`);
 
-  // Finance
+  // Finance (persisted via /api/finance-settings/)
   const [finance, setFinance] = useState({
     dueDay: 1,
     gracePeriod: 3,
     lateFeeInitial: 50,
     lateFeeDaily: 10,
-    currency: 'USD'
+    remindDaysBefore: 3,
+    autoRentCharges: true,
+    autoReminders: true,
+    autoLateFees: true,
+    currency: 'USD',
   });
+  const [financeLoading, setFinanceLoading] = useState(false);
+  const [financeSaving, setFinanceSaving] = useState(false);
+  const [financeRunning, setFinanceRunning] = useState(false);
+  const [financeMessage, setFinanceMessage] = useState<string | null>(null);
 
   // Branding
   const [branding, setBranding] = useState({
@@ -131,6 +139,71 @@ ________________________ Tenant`);
     primaryColor: '#4f46e5',
     logoUrl: assetUrl('/neela-logo.webp'),
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        setFinanceLoading(true);
+        const data = await api.getFinanceSettings();
+        if (cancelled) return;
+        setFinance((prev) => ({
+          ...prev,
+          dueDay: data.due_day ?? prev.dueDay,
+          gracePeriod: data.grace_period_days ?? prev.gracePeriod,
+          lateFeeInitial: Number(data.late_fee_initial ?? prev.lateFeeInitial),
+          lateFeeDaily: Number(data.late_fee_daily ?? prev.lateFeeDaily),
+          remindDaysBefore: data.remind_days_before ?? prev.remindDaysBefore,
+          autoRentCharges: data.auto_rent_charges ?? prev.autoRentCharges,
+          autoReminders: data.auto_reminders ?? prev.autoReminders,
+          autoLateFees: data.auto_late_fees ?? prev.autoLateFees,
+        }));
+      } catch {
+        /* keep defaults if endpoint unavailable */
+      } finally {
+        if (!cancelled) setFinanceLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const handleSaveFinance = async () => {
+    try {
+      setFinanceSaving(true);
+      setFinanceMessage(null);
+      await api.saveFinanceSettings({
+        dueDay: finance.dueDay,
+        gracePeriod: finance.gracePeriod,
+        lateFeeInitial: finance.lateFeeInitial,
+        lateFeeDaily: finance.lateFeeDaily,
+        remindDaysBefore: finance.remindDaysBefore,
+        autoRentCharges: finance.autoRentCharges,
+        autoReminders: finance.autoReminders,
+        autoLateFees: finance.autoLateFees,
+      });
+      setFinanceMessage('Payment rules saved. Daily automation will use these values.');
+    } catch (err) {
+      setFinanceMessage(err instanceof Error ? err.message : 'Could not save payment rules');
+    } finally {
+      setFinanceSaving(false);
+    }
+  };
+
+  const handleRunRentOps = async () => {
+    try {
+      setFinanceRunning(true);
+      setFinanceMessage(null);
+      const result = await api.runRentOpsNow();
+      const c = result?.rent_ops?.charges?.created ?? 0;
+      const r = result?.rent_ops?.reminders?.sent ?? 0;
+      const f = (result?.rent_ops?.late_fees?.initial ?? 0) + (result?.rent_ops?.late_fees?.daily ?? 0);
+      setFinanceMessage(`Ran now: ${c} rent charge(s), ${r} reminder(s), ${f} late fee(s).`);
+    } catch (err) {
+      setFinanceMessage(err instanceof Error ? err.message : 'Could not run rent ops');
+    } finally {
+      setFinanceRunning(false);
+    }
+  };
 
   // Fetch properties on mount
   useEffect(() => {
@@ -656,10 +729,18 @@ ________________________ Tenant`);
           {/* 3. FINANCE TAB */}
           {activeTab === 'finance' && (
             <div className="max-w-2xl space-y-6">
+              {financeMessage && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                  {financeMessage}
+                </div>
+              )}
               <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
-                <h3 className="text-lg font-semibold text-slate-800 mb-6 flex items-center">
+                <h3 className="text-lg font-semibold text-slate-800 mb-2 flex items-center">
                   <Calendar className="w-5 h-5 mr-2 text-indigo-600" /> Rent Collection Rules
                 </h3>
+                <p className="text-sm text-slate-500 mb-6">
+                  {financeLoading ? 'Loading saved rules…' : 'These drive automated monthly invoices, email reminders, and late fees.'}
+                </p>
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
@@ -683,7 +764,20 @@ ________________________ Tenant`);
                       onChange={(e) => setFinance({...finance, gracePeriod: Number(e.target.value)})}
                       className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900"
                     />
-                    <p className="text-xs text-slate-500 mt-1">Late fees trigger after this many days.</p>
+                    <p className="text-xs text-slate-500 mt-1">Late fees trigger after this many days past due.</p>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-700 mb-2">Remind days before due</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={14}
+                      value={finance.remindDaysBefore}
+                      onChange={(e) => setFinance({ ...finance, remindDaysBefore: Number(e.target.value) })}
+                      className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">Also reminds on due day and when grace ends.</p>
                   </div>
                 </div>
               </div>
@@ -718,8 +812,47 @@ ________________________ Tenant`);
                         className="w-full pl-8 p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900"
                       />
                     </div>
-                    <p className="text-xs text-slate-500 mt-1">Added every day until paid.</p>
+                    <p className="text-xs text-slate-500 mt-1">Added each day after grace (capped at 30 days). Set 0 to disable.</p>
                   </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm space-y-4">
+                <h3 className="text-lg font-semibold text-slate-800">Automation</h3>
+                {[
+                  { key: 'autoRentCharges' as const, label: 'Create monthly rent invoices automatically' },
+                  { key: 'autoReminders' as const, label: 'Email rent reminders automatically' },
+                  { key: 'autoLateFees' as const, label: 'Apply late fees automatically' },
+                ].map((row) => (
+                  <label key={row.key} className="flex items-center gap-3 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(finance[row.key])}
+                      onChange={(e) => setFinance({ ...finance, [row.key]: e.target.checked })}
+                      className="rounded border-slate-300"
+                    />
+                    {row.label}
+                  </label>
+                ))}
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveFinance}
+                    disabled={financeSaving}
+                    className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {financeSaving ? 'Saving…' : 'Save payment rules'}
+                  </button>
+                  {mode === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={handleRunRentOps}
+                      disabled={financeRunning}
+                      className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {financeRunning ? 'Running…' : 'Run reminders / fees now'}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

@@ -47,6 +47,24 @@ export interface ApplicationData {
     inspectionNotes?: string;
     depositNotes?: string;
   };
+  renewalDecision?: {
+    decision?: 'renew' | 'not_renew' | 'undecided' | string;
+    notes?: string;
+    recordedAt?: string;
+    recordedBy?: string;
+    recordedByRole?: string;
+  };
+  renewalOffer?: {
+    status?: 'draft' | 'offered' | 'accepted' | 'declined' | 'signed' | string;
+    lease_start?: string;
+    lease_end?: string;
+    rent_amount?: string | number;
+    legal_document_id?: number;
+    offeredAt?: string;
+    offeredBy?: string;
+    decidedAt?: string;
+    signedAt?: string;
+  };
 
   // Employment/Income
   currentEmployer?: string;

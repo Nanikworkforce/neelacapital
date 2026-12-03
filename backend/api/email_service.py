@@ -2418,6 +2418,104 @@ def send_lease_renewal_reminder(tenant_id, days_remaining):
     _send_lease_renewal_reminder(tenant_id, days_remaining)
 
 
+def _send_renewal_offer_to_tenant(tenant_id, legal_document_id=None):
+    """Email tenant that a renewal offer is waiting in the portal."""
+    from .models import Tenant
+
+    try:
+        tenant = Tenant.objects.get(id=tenant_id)
+    except Tenant.DoesNotExist:
+        logger.error('Tenant %s not found for renewal offer email', tenant_id)
+        return
+    if not tenant.email:
+        return
+
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    offer = app.get('renewalOffer') or {}
+    frontend_url = get_frontend_url().rstrip('/')
+    portal_url = f'{frontend_url}'
+    start = offer.get('lease_start') or ''
+    end = offer.get('lease_end') or ''
+    rent = offer.get('rent_amount') or tenant.rent_amount
+
+    subject = f'Lease renewal offer — {tenant.property_unit}'
+    plain = f"""Dear {tenant.name},
+
+We'd like to offer you a lease renewal for {tenant.property_unit}.
+
+Proposed term: {start} to {end}
+Monthly rent: ${rent}
+
+Please sign in to your tenant portal to accept or decline:
+{portal_url}
+
+If you accept, we will send the renewal lease for e-signature.
+
+Neela Capital
+"""
+    html_message = f"""
+    <p>Dear {tenant.name},</p>
+    <p>We'd like to offer you a lease renewal for <strong>{tenant.property_unit}</strong>.</p>
+    <ul>
+      <li>Proposed term: <strong>{start}</strong> to <strong>{end}</strong></li>
+      <li>Monthly rent: <strong>${rent}</strong></li>
+    </ul>
+    <p><a href="{portal_url}">Open your tenant portal</a> to accept or decline.</p>
+    <p>If you accept, we will send the renewal lease for e-signature.</p>
+    <p>Neela Capital</p>
+    """
+    send_email_with_logging(
+        subject=subject,
+        message=plain,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[tenant.email],
+        html_message=html_message,
+        email_type=f'renewal offer (tenant {tenant.id})',
+        related_model='legal_document' if legal_document_id else 'tenant',
+        related_id=legal_document_id or tenant.id,
+        tenant=tenant,
+    )
+
+
+@shared_task
+def send_renewal_offer_to_tenant(tenant_id, legal_document_id=None):
+    _send_renewal_offer_to_tenant(tenant_id, legal_document_id)
+
+
+def notify_staff_renewal_decision(tenant_id, decision: str):
+    """Notify admin that a tenant accepted or declined a renewal offer."""
+    from .models import Tenant
+
+    try:
+        tenant = Tenant.objects.get(id=tenant_id)
+    except Tenant.DoesNotExist:
+        return
+    recipients = []
+    for key in ('ADMIN_EMAIL', 'LANDLORD_EMAIL'):
+        val = (getattr(settings, key, None) or '').strip()
+        if val and val not in recipients:
+            recipients.append(val)
+    if not recipients:
+        return
+    label = 'accepted' if decision == 'renew' else ('declined' if decision == 'not_renew' else decision)
+    subject = f'Renewal {label}: {tenant.name} ({tenant.property_unit})'
+    body = (
+        f'{tenant.name} ({tenant.email}) {label} the renewal offer for {tenant.property_unit}.\n'
+        f'Open the admin portal Residents tab to send the renewal lease or start move-out.'
+    )
+    send_email_with_logging(
+        subject=subject,
+        message=body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=recipients,
+        html_message=None,
+        email_type=f'renewal decision staff notify ({decision})',
+        related_model='tenant',
+        related_id=tenant.id,
+        tenant=tenant,
+    )
+
+
 # ==================== Admin Payment Notification Email Function ====================
 
 def _send_payment_received_notification_to_admin(payment_id):

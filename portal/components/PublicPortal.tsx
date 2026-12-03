@@ -1247,6 +1247,102 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                 {activeTab === 'overview' && (
                   <div className="space-y-8 animate-fadeIn">
+                    {(() => {
+                      const offer = currentTenant?.applicationData?.renewalOffer as
+                        | { status?: string; lease_start?: string; lease_end?: string; rent_amount?: string | number }
+                        | undefined;
+                      const decision = (currentTenant?.applicationData as any)?.renewalDecision?.decision;
+                      const leaseEnd = currentTenant?.leaseEnd;
+                      const daysToEnd = leaseEnd
+                        ? Math.ceil((new Date(leaseEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+                        : null;
+                      const showOffer = offer && ['offered', 'draft', 'accepted'].includes(String(offer.status || ''));
+                      const showSoon = !showOffer && daysToEnd != null && daysToEnd >= 0 && daysToEnd <= 90;
+                      if (!showOffer && !showSoon) return null;
+                      return (
+                        <div className="p-4 sm:p-5 rounded-xl border border-indigo-200 bg-indigo-50/90 text-indigo-950">
+                          <p className="font-bold text-base sm:text-lg">Lease renewal</p>
+                          {showOffer ? (
+                            <>
+                              <p className="text-sm mt-1">
+                                Proposed term{' '}
+                                <strong>{offer?.lease_start || '—'}</strong>
+                                {' → '}
+                                <strong>{offer?.lease_end || '—'}</strong>
+                                {offer?.rent_amount != null && offer.rent_amount !== '' ? (
+                                  <> · rent <strong>${Number(offer.rent_amount).toLocaleString()}</strong>/mo</>
+                                ) : null}
+                              </p>
+                              {offer?.status === 'accepted' || decision === 'renew' ? (
+                                <p className="text-sm mt-2 text-emerald-800">
+                                  You accepted — staff will send the renewal lease to sign. Your current lease stays active until then.
+                                </p>
+                              ) : offer?.status === 'declined' || decision === 'not_renew' ? (
+                                <p className="text-sm mt-2">You declined this offer. Contact the office if that changes.</p>
+                              ) : (
+                                <div className="flex flex-wrap gap-2 mt-3">
+                                  <button
+                                    type="button"
+                                    className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                                    onClick={async () => {
+                                      if (!currentTenant?.id) return;
+                                      try {
+                                        const updated = await api.setRenewalDecision(String(currentTenant.id), 'renew');
+                                        setCurrentTenant({
+                                          ...currentTenant,
+                                          applicationData: updated.application_data || updated.applicationData || {
+                                            ...(currentTenant.applicationData || {}),
+                                            renewalDecision: { decision: 'renew' },
+                                            renewalOffer: {
+                                              ...(offer || {}),
+                                              status: 'accepted',
+                                            },
+                                          },
+                                        });
+                                      } catch (e) {
+                                        alert(e instanceof Error ? e.message : 'Could not save');
+                                      }
+                                    }}
+                                  >
+                                    Accept renewal
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="px-4 py-2 rounded-lg border border-indigo-300 bg-white text-indigo-900 text-sm font-semibold hover:bg-indigo-100"
+                                    onClick={async () => {
+                                      if (!currentTenant?.id) return;
+                                      try {
+                                        const updated = await api.setRenewalDecision(String(currentTenant.id), 'not_renew');
+                                        setCurrentTenant({
+                                          ...currentTenant,
+                                          applicationData: updated.application_data || updated.applicationData || {
+                                            ...(currentTenant.applicationData || {}),
+                                            renewalDecision: { decision: 'not_renew' },
+                                            renewalOffer: {
+                                              ...(offer || {}),
+                                              status: 'declined',
+                                            },
+                                          },
+                                        });
+                                      } catch (e) {
+                                        alert(e instanceof Error ? e.message : 'Could not save');
+                                      }
+                                    }}
+                                  >
+                                    Decline
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-sm mt-1">
+                              Your lease ends in about {daysToEnd} day{daysToEnd === 1 ? '' : 's'}
+                              {leaseEnd ? ` (${leaseEnd})` : ''}. When staff sends an offer, you can accept or decline here.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                     {needsDepositPayment && (
                       <div className="p-4 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl border-l-4 border-indigo-500 bg-indigo-50/90 text-indigo-950 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 backdrop-blur-sm">
                         <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
@@ -1289,8 +1385,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 {daysUntilDue < 0 ? 'Rent is Overdue' : daysUntilDue === 0 ? 'Rent is Due Today' : 'Rent Due Soon'}
                               </p>
                             <p className="text-xs sm:text-sm opacity-90 mt-1">
-                                 {daysUntilDue < 0 
-                                   ? `Your payment was due ${Math.abs(daysUntilDue)} days ago. Late fees have been applied.` 
+                                   {daysUntilDue < 0 
+                                   ? `Your payment was due ${Math.abs(daysUntilDue)} days ago. Pay soon to avoid or limit late fees.` 
                                    : `Upcoming charge of $${residentBalance} due on ${dueDateLabel}.`}
                               </p>
                             </div>
