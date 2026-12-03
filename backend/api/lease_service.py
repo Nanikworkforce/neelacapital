@@ -1087,10 +1087,11 @@ def _pdf_markup_line(text: str, fills: dict | None = None, signature=None) -> st
 
 
 def _lease_logo_path():
-    """Prefer PNG logo extracted from the branded lease PDF."""
+    """Same brand mark as site/portal (website logo.png synced into lease_assets)."""
     from pathlib import Path
     assets = Path(__file__).resolve().parent / 'lease_assets'
-    for name in ('neela_logo_from_pdf.png', 'neela-logo.png', 'neela-logo.webp'):
+    # Prefer neela-logo.png (copied from website/portal); legacy from_pdf last.
+    for name in ('neela-logo.png', 'neela-logo.webp', 'neela_logo_from_pdf.png'):
         p = assets / name
         if p.is_file():
             return str(p)
@@ -1148,7 +1149,8 @@ def render_lease_pdf_bytes(
     logo_path = _lease_logo_path()
     if logo_path:
         try:
-            elements.append(RLImage(logo_path, width=2.6 * inch, height=0.76 * inch))
+            # Site/portal mark is ~2:1 — keep aspect so it matches web branding
+            elements.append(RLImage(logo_path, width=2.4 * inch, height=1.2 * inch))
             elements.append(Spacer(1, 0.12 * inch))
         except Exception as e:
             logger.warning('Could not embed lease logo: %s', e)
