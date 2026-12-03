@@ -1,73 +1,297 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Tenant, UserStatus } from '../types';
 import {
-  FileText, User, Check, FileSignature, ArrowLeft, Clock, AlertCircle, CheckCircle, Building2, Mail, Home, Loader2, Upload
+  FileText, User, Check, FileSignature, Home, ArrowLeft, Clock, AlertCircle, CheckCircle,
+  Building2, Mail, Loader2, Upload, PenLine, Phone,
 } from 'lucide-react';
 import { api } from '../services/api';
+import {
+  APPLICANT_SUPPORT_EMAIL,
+  ApplicantStageInfo,
+  ApplicantTimelineStep,
+  resolveApplicantStage,
+  timelineStepState,
+} from '../utils/applicationStatus';
 
 export interface StatusTrackerProps {
   status: UserStatus;
   leaseStatus?: string;
+  /** When staff asked the applicant for more documents */
+  needsMoreInfo?: boolean;
+  /** Prefer passing a resolved stage when available */
+  stage?: ApplicantStageInfo;
 }
 
-export const StatusTracker: React.FC<StatusTrackerProps> = ({ status, leaseStatus }) => {
-  const steps = [
-    { id: 'applicant_pending', label: 'Application Submitted', icon: FileText },
-    { id: 'reviewing', label: 'Under Review', icon: User },
-    { id: 'applicant_approved', label: 'Approved', icon: Check },
-    { id: 'resident', label: 'Lease Signed', icon: FileSignature },
-  ];
+const TIMELINE_STEPS: {
+  id: ApplicantTimelineStep;
+  label: string;
+  shortLabel: string;
+  icon: typeof FileText;
+}[] = [
+  { id: 'submitted', label: 'Submitted', shortLabel: 'Submitted', icon: FileText },
+  { id: 'review', label: 'Under Review', shortLabel: 'Review', icon: User },
+  { id: 'approved', label: 'Approved', shortLabel: 'Approved', icon: Check },
+  { id: 'sign_lease', label: 'Sign Lease', shortLabel: 'Sign', icon: PenLine },
+  { id: 'complete', label: 'Move-In', shortLabel: 'Move-In', icon: FileSignature },
+];
 
-  const getStepState = (stepId: string) => {
-    if (status === 'resident') return 'completed';
-    
-    if (status === 'applicant_approved') {
-      // If we are approved, 'Approved' step should be active/completed
-      if (stepId === 'applicant_pending' || stepId === 'reviewing') return 'completed';
-      if (stepId === 'applicant_approved') return 'completed'; // Or 'current' depending on design, but 'completed' usually implies "done"
-      
-      if (stepId === 'resident') {
-         return leaseStatus === 'Signed' ? 'completed' : 'pending';
-      }
-      return 'completed';
-    }
-    
-    // If pending, submitted is done, reviewing is current
-    if (status === 'applicant_pending') {
-      if (stepId === 'applicant_pending') return 'completed';
-      if (stepId === 'reviewing') return 'current';
-      return 'pending';
-    }
-    
-    return 'pending';
-  };
+function stageFromLegacyProps(
+  status: UserStatus,
+  leaseStatus?: string,
+  needsMoreInfo?: boolean,
+): ApplicantStageInfo {
+  const tenantStatus =
+    status === 'resident' ? 'Active'
+      : status === 'applicant_approved' ? 'Approved'
+        : 'Applicant';
+  return resolveApplicantStage({
+    tenantStatus,
+    leaseStatus,
+    resubmitAllowed: needsMoreInfo,
+  });
+}
+
+export const StatusTracker: React.FC<StatusTrackerProps> = ({
+  status,
+  leaseStatus,
+  needsMoreInfo,
+  stage: stageProp,
+}) => {
+  const stage = stageProp || stageFromLegacyProps(status, leaseStatus, needsMoreInfo);
 
   return (
-    <div className="w-full py-6">
-      <div className="flex items-center justify-between relative">
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 -z-10"></div>
-        {steps.map((step) => {
-          const state = getStepState(step.id);
+    <div className="w-full py-4 sm:py-6">
+      <div className="flex items-start justify-between gap-1 sm:gap-2 relative overflow-x-auto pb-1 -mx-1 px-1">
+        <div className="absolute left-3 right-3 top-5 sm:top-6 h-1 bg-slate-200 -z-10 rounded-full" />
+        {TIMELINE_STEPS.map((step) => {
+          const state = timelineStepState(step.id, stage.timelineCurrent, {
+            declined: stage.id === 'declined',
+            allComplete: stage.id === 'active' || stage.id === 'past',
+          });
           const isCompleted = state === 'completed';
           const isCurrent = state === 'current';
-          
+
           return (
-            <div key={step.id} className="flex flex-col items-center bg-slate-50 px-2">
-              <div className={`
-                w-10 h-10 rounded-full flex items-center justify-center border-2 transition-colors
-                ${isCompleted ? 'bg-emerald-500 border-emerald-500 text-white' : 
-                  isCurrent ? 'bg-indigo-600 border-indigo-600 text-white' : 
-                  'bg-white border-slate-300 text-slate-300'}
-              `}>
-                <step.icon className="w-5 h-5" />
+            <div
+              key={step.id}
+              className="flex flex-col items-center bg-white/90 sm:bg-slate-50 px-1 sm:px-2 min-w-[4.25rem] sm:min-w-0 flex-1"
+            >
+              <div
+                className={`
+                w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center border-2 transition-colors
+                ${isCompleted ? 'bg-emerald-500 border-emerald-500 text-white' :
+                  isCurrent ? 'bg-indigo-600 border-indigo-600 text-white ring-4 ring-indigo-500/20' :
+                    'bg-white border-slate-300 text-slate-300'}
+              `}
+              >
+                <step.icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <span className={`text-xs font-medium mt-2 ${isCurrent || isCompleted ? 'text-slate-800' : 'text-slate-500'}`}>
-                {step.label}
+              <span
+                className={`text-[10px] sm:text-xs font-medium mt-2 text-center leading-tight ${
+                  isCurrent || isCompleted ? 'text-slate-800' : 'text-slate-500'
+                }`}
+              >
+                <span className="sm:hidden">{step.shortLabel}</span>
+                <span className="hidden sm:inline">{step.label}</span>
               </span>
             </div>
           );
         })}
       </div>
+    </div>
+  );
+};
+
+const toneClasses: Record<
+  ApplicantStageInfo['tone'],
+  { wrap: string; icon: string; title: string; body: string; next: string }
+> = {
+  blue: {
+    wrap: 'bg-blue-50 border-blue-100',
+    icon: 'text-blue-500',
+    title: 'text-blue-900',
+    body: 'text-blue-800',
+    next: 'bg-blue-100/80 border-blue-200 text-blue-950',
+  },
+  amber: {
+    wrap: 'bg-amber-50 border-amber-200',
+    icon: 'text-amber-600',
+    title: 'text-amber-950',
+    body: 'text-amber-900',
+    next: 'bg-amber-100/80 border-amber-200 text-amber-950',
+  },
+  emerald: {
+    wrap: 'bg-emerald-50 border-emerald-100',
+    icon: 'text-emerald-600',
+    title: 'text-emerald-900',
+    body: 'text-emerald-800',
+    next: 'bg-emerald-100/70 border-emerald-200 text-emerald-950',
+  },
+  red: {
+    wrap: 'bg-red-50 border-red-100',
+    icon: 'text-red-500',
+    title: 'text-red-900',
+    body: 'text-red-800',
+    next: 'bg-red-100/70 border-red-200 text-red-950',
+  },
+  slate: {
+    wrap: 'bg-slate-50 border-slate-200',
+    icon: 'text-slate-500',
+    title: 'text-slate-900',
+    body: 'text-slate-700',
+    next: 'bg-slate-100 border-slate-200 text-slate-900',
+  },
+};
+
+export interface ApplicantStatusCardProps {
+  stage: ApplicantStageInfo;
+  propertyUnit?: string;
+  /** Optional primary CTA (e.g. Sign Lease on logged-in portal) */
+  primaryAction?: React.ReactNode;
+  className?: string;
+}
+
+export const ApplicantStatusCard: React.FC<ApplicantStatusCardProps> = ({
+  stage,
+  propertyUnit,
+  primaryAction,
+  className = '',
+}) => {
+  const colors = toneClasses[stage.tone];
+  const Icon =
+    stage.id === 'declined' ? AlertCircle
+      : stage.id === 'needs_info' ? Upload
+        : stage.id === 'under_review' ? Clock
+          : stage.id === 'lease_ready_to_sign' ? PenLine
+            : stage.id === 'active' || stage.id === 'lease_signed_pending_move_in' ? CheckCircle
+              : CheckCircle;
+
+  return (
+    <div className={`rounded-xl border p-6 sm:p-8 ${colors.wrap} ${className}`}>
+      <div className="flex flex-col items-center text-center">
+        <Icon className={`w-12 h-12 mb-4 ${colors.icon}`} />
+        <h3 className={`text-xl sm:text-2xl font-bold mb-2 ${colors.title}`}>{stage.headline}</h3>
+        <p className={`max-w-lg text-sm sm:text-base whitespace-pre-wrap ${colors.body}`}>{stage.summary}</p>
+      </div>
+
+      <div className={`mt-5 rounded-lg border px-4 py-3 text-left text-sm ${colors.next}`}>
+        <p className="text-[11px] font-bold uppercase tracking-wide opacity-70 mb-1">What to do next</p>
+        <p className="font-medium leading-relaxed">{stage.nextStep}</p>
+      </div>
+
+      {propertyUnit && (
+        <div className={`mt-4 flex items-center justify-center gap-2 text-sm ${colors.body}`}>
+          <Building2 className="w-4 h-4 flex-shrink-0" />
+          <span>Unit: {propertyUnit}</span>
+        </div>
+      )}
+
+      {primaryAction && <div className="mt-5 flex justify-center">{primaryAction}</div>}
+
+      {stage.showContact && (
+        <div className={`mt-5 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-sm ${colors.body}`}>
+          <a
+            href={`mailto:${APPLICANT_SUPPORT_EMAIL}`}
+            className="inline-flex items-center gap-2 font-semibold underline-offset-2 hover:underline"
+          >
+            <Mail className="w-4 h-4" />
+            {APPLICANT_SUPPORT_EMAIL}
+          </a>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Logged-in applicant dashboard status (timeline + next step + optional CTAs). */
+export interface ApplicantPortalStatusProps {
+  userStatus: UserStatus;
+  currentTenant?: Tenant | null;
+  tempTenant?: Tenant | null;
+  leaseDocumentStatus?: string;
+  hasLeaseDocument?: boolean;
+  onSignLease?: () => void;
+  onUpdateApplication?: () => void;
+}
+
+export const ApplicantPortalStatus: React.FC<ApplicantPortalStatusProps> = ({
+  userStatus,
+  currentTenant,
+  tempTenant,
+  leaseDocumentStatus,
+  hasLeaseDocument,
+  onSignLease,
+  onUpdateApplication,
+}) => {
+  const tenant = currentTenant || tempTenant;
+  const stage = useMemo(
+    () =>
+      resolveApplicantStage({
+        tenantStatus:
+          userStatus === 'applicant_approved' ? 'Approved'
+            : userStatus === 'resident' ? 'Active'
+              : tenant?.status || 'Applicant',
+        leaseStatus: leaseDocumentStatus || tenant?.leaseStatus,
+        resubmitAllowed:
+          currentTenant?.applicationData?.resubmitAllowed
+          || tempTenant?.applicationData?.resubmitAllowed,
+        resubmittedAt:
+          currentTenant?.applicationData?.resubmittedAt
+          || tempTenant?.applicationData?.resubmittedAt,
+        requestResubmitMessage:
+          currentTenant?.applicationData?.requestResubmitMessage
+          || tempTenant?.applicationData?.requestResubmitMessage,
+      }),
+    [userStatus, currentTenant, tempTenant, leaseDocumentStatus, tenant?.status, tenant?.leaseStatus],
+  );
+
+  const primaryAction = stage.canSignLease && hasLeaseDocument && onSignLease ? (
+    <button
+      type="button"
+      onClick={onSignLease}
+      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/30"
+    >
+      <PenLine className="w-5 h-5" />
+      Sign your lease
+    </button>
+  ) : stage.id === 'approved_preparing_lease' ? (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        disabled
+        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-400 text-white font-bold cursor-not-allowed"
+      >
+        <Loader2 className="w-5 h-5 animate-spin" />
+        Lease being prepared
+      </button>
+    </div>
+  ) : stage.showResubmitForm && onUpdateApplication ? (
+    <button
+      type="button"
+      onClick={onUpdateApplication}
+      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 focus:outline-none focus:ring-4 focus:ring-amber-500/30"
+    >
+      <Upload className="w-5 h-5" />
+      Update application
+    </button>
+  ) : null;
+
+  return (
+    <div className="space-y-6 sm:space-y-8">
+      <div className="bg-white p-5 sm:p-8 rounded-2xl shadow-lg border border-gray-100">
+        <h3 className="text-base sm:text-lg font-semibold text-gray-900 mb-2 sm:mb-4">Application Timeline</h3>
+        <StatusTracker
+          status={userStatus}
+          leaseStatus={leaseDocumentStatus || tenant?.leaseStatus}
+          needsMoreInfo={stage.id === 'needs_info'}
+          stage={stage}
+        />
+      </div>
+      <ApplicantStatusCard
+        stage={stage}
+        propertyUnit={tenant?.propertyUnit}
+        primaryAction={primaryAction}
+      />
     </div>
   );
 };
@@ -89,13 +313,21 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // Map tenant status to UserStatus for StatusTracker
-  const mapTenantStatusToUserStatus = (tenantStatus: any): UserStatus => {
-    if (tenantStatus === 'Active') return 'resident';
+  const stage = useMemo(
+    () =>
+      resolveApplicantStage({
+        tenantStatus: tenant.status,
+        leaseStatus: tenant.leaseStatus,
+        resubmitAllowed: tenant.applicationData?.resubmitAllowed,
+        resubmittedAt: tenant.applicationData?.resubmittedAt,
+        requestResubmitMessage: tenant.applicationData?.requestResubmitMessage,
+      }),
+    [tenant],
+  );
+
+  const mapTenantStatusToUserStatus = (tenantStatus: unknown): UserStatus => {
+    if (tenantStatus === 'Active' || tenantStatus === 'Resident' || tenantStatus === 'Past') return 'resident';
     if (tenantStatus === 'Approved') return 'applicant_approved';
-    if (tenantStatus === 'Applicant') return 'applicant_pending';
-    if (String(tenantStatus) === 'Resident') return 'resident';
-    if (tenantStatus === 'Past') return 'resident';
     return 'applicant_pending';
   };
 
@@ -120,7 +352,9 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
           ...(tenant.applicationData || { submissionDate: '' }),
           resubmitAllowed: false,
           resubmittedAt: new Date().toISOString(),
-          monthlyIncome: monthlyIncome ? parseFloat(String(monthlyIncome).replace(/[^0-9.]/g, '')) : tenant.applicationData?.monthlyIncome,
+          monthlyIncome: monthlyIncome
+            ? parseFloat(String(monthlyIncome).replace(/[^0-9.]/g, ''))
+            : tenant.applicationData?.monthlyIncome,
           currentEmployer: employer || tenant.applicationData?.currentEmployer,
           additionalIncomeNote: note || tenant.applicationData?.additionalIncomeNote,
           incomeBelow3xRent: result.incomeBelow3xRent,
@@ -136,7 +370,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="max-w-4xl mx-auto px-4 md:px-8 py-12">
+      <div className="max-w-4xl mx-auto px-4 md:px-8 py-8 sm:py-12">
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -160,105 +394,67 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
               <span>Back to Home</span>
             </button>
           </div>
-          
-          <div className="p-8 space-y-8">
-            {/* Tenant Info */}
-            <div className="bg-slate-50 rounded-lg p-6">
-              <h3 className="text-lg font-semibold text-slate-800 mb-4">Applicant Information</h3>
+
+          <div className="p-5 sm:p-8 space-y-6 sm:space-y-8">
+            <div className="bg-slate-50 rounded-lg p-5 sm:p-6">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-800 mb-4">Applicant Information</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm text-slate-500">Name</p>
-                  <p className="font-medium text-slate-800">{tempTenant.name}</p>
+                  <p className="font-medium text-slate-800">{tenant.name}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-500">Email</p>
-                  <p className="font-medium text-slate-800">{tempTenant.email}</p>
+                  <p className="font-medium text-slate-800 break-all">{tenant.email}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-500">Phone</p>
-                  <p className="font-medium text-slate-800">{tempTenant.phone}</p>
+                  <p className="font-medium text-slate-800">{tenant.phone}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-500">Status</p>
-                  <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-                    tempTenant.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
-                    tempTenant.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
-                    tempTenant.status === 'Applicant' ? 'bg-blue-100 text-blue-800' :
-                    String(tempTenant.status) === 'Declined' ? 'bg-red-100 text-red-800' :
-                    tempTenant.status === 'Past' ? 'bg-slate-100 text-slate-800' :
-                    'bg-slate-100 text-slate-800'
-                  }`}>
-                    {tempTenant.status}
+                  <span
+                    className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
+                      stage.tone === 'emerald' ? 'bg-emerald-100 text-emerald-800' :
+                        stage.tone === 'amber' ? 'bg-amber-100 text-amber-900' :
+                          stage.tone === 'red' ? 'bg-red-100 text-red-800' :
+                            stage.tone === 'blue' ? 'bg-blue-100 text-blue-800' :
+                              'bg-slate-100 text-slate-800'
+                    }`}
+                  >
+                    {stage.badgeLabel}
                   </span>
                 </div>
+                {tenant.propertyUnit && (
+                  <div className="md:col-span-2">
+                    <p className="text-sm text-slate-500">Unit applied for</p>
+                    <p className="font-medium text-slate-800">{tenant.propertyUnit}</p>
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Status Timeline */}
-            <div className="bg-white p-8 rounded-xl shadow-sm border border-slate-200">
-              <h3 className="text-lg font-semibold text-slate-800 mb-6">Application Timeline</h3>
-              <StatusTracker 
-                status={mapTenantStatusToUserStatus(tempTenant.status)}
-                leaseStatus={tempTenant.leaseStatus} 
+            <div className="bg-white p-4 sm:p-8 rounded-xl shadow-sm border border-slate-200">
+              <h3 className="text-base sm:text-lg font-semibold text-slate-800 mb-2 sm:mb-4">Application Timeline</h3>
+              <StatusTracker
+                status={mapTenantStatusToUserStatus(tenant.status)}
+                leaseStatus={tenant.leaseStatus}
+                needsMoreInfo={Boolean(tenant.applicationData?.resubmitAllowed)}
+                stage={stage}
               />
             </div>
 
-            {/* Status-specific messages */}
-            {(tempTenant.status === 'Active' || tempTenant.status === 'Past') && (
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-8 flex flex-col items-center justify-center text-center">
-                <CheckCircle className="w-12 h-12 text-emerald-600 mb-4" />
-                <h3 className="text-2xl font-bold text-emerald-900 mb-2">
-                  {tempTenant.status === 'Active' ? 'Welcome! You\'re All Set' : 'Former Resident'}
-                </h3>
-                <p className="text-emerald-800 mb-6 max-w-lg">
-                  {tempTenant.status === 'Active' 
-                    ? 'Your application has been approved and you are now an active resident. You can access your resident portal to manage payments, maintenance requests, and more.'
-                    : 'You were previously a resident at this property.'}
-                </p>
-                {tempTenant.propertyUnit && (
-                  <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-100 text-sm text-emerald-800 flex items-center gap-3">
-                    <Building2 className="w-5 h-5 flex-shrink-0" />
-                    <span>Unit: {tempTenant.propertyUnit}</span>
-                  </div>
-                )}
-              </div>
-            )}
+            <ApplicantStatusCard
+              stage={stage}
+              propertyUnit={stage.id === 'active' || stage.id === 'past' ? tenant.propertyUnit : undefined}
+            />
 
-            {tempTenant.status === 'Approved' && (
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-8 flex flex-col items-center justify-center text-center">
-                <CheckCircle className="w-12 h-12 text-emerald-600 mb-4" />
-                <h3 className="text-2xl font-bold text-emerald-900 mb-2">Application Approved!</h3>
-                <p className="text-emerald-800 mb-6 max-w-lg">
-                  Your application has been approved. A lease agreement will be sent to your email address. Please check your inbox to review and sign.
-                </p>
-                {tempTenant.leaseStatus && (
-                  <div className="bg-emerald-50 p-4 rounded-lg border border-emerald-100 text-sm text-emerald-800 flex items-center gap-3">
-                    <Mail className="w-5 h-5 flex-shrink-0" />
-                    <span>Lease Status: {tempTenant.leaseStatus}</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {tenant.status === 'Applicant' && !tenant.applicationData?.resubmitAllowed && (
-              <div className="bg-blue-50 border border-blue-100 rounded-xl p-8 text-center">
-                <Clock className="w-12 h-12 text-blue-500 mx-auto mb-4" />
-                <h3 className="text-xl font-bold text-blue-900 mb-2">Application Under Review</h3>
-                <p className="text-blue-700">We are processing your application and background check. This usually takes 24-48 hours.</p>
-                {tenant.applicationData?.resubmittedAt && (
-                  <p className="text-sm text-emerald-700 mt-3">We received your latest income updates — thank you.</p>
-                )}
-              </div>
-            )}
-
-            {tenant.status === 'Applicant' && tenant.applicationData?.resubmitAllowed && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 sm:p-8 space-y-4 text-left">
-                <div className="text-center">
-                  <Upload className="w-12 h-12 text-amber-600 mx-auto mb-3" />
-                  <h3 className="text-xl font-bold text-amber-950 mb-2">More information needed</h3>
-                  <p className="text-amber-900 whitespace-pre-wrap">
-                    {tenant.applicationData?.requestResubmitMessage
-                      || 'Please update your income details or upload additional pay stubs / bank statements.'}
+            {stage.showResubmitForm && (
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 sm:p-8 space-y-4 text-left">
+                <div className="text-center sm:text-left">
+                  <h3 className="text-lg font-bold text-amber-950 mb-1">Upload updates</h3>
+                  <p className="text-sm text-amber-900">
+                    Add the details below. Only what you send here is shared with our team for this request.
                   </p>
                 </div>
                 <div className="space-y-3 bg-white border border-amber-100 rounded-lg p-4">
@@ -317,25 +513,23 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
               </div>
             )}
 
-            {String(tempTenant.status) === 'Declined' && (
-              <div className="bg-red-50 border border-red-100 rounded-xl p-8 text-center">
-                <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-                <h3 className="text-xl font-bold text-red-900 mb-2">Application Not Approved</h3>
-                <p className="text-red-700">Unfortunately, your application was not approved at this time. Please contact us if you have any questions.</p>
-              </div>
-            )}
-
-            {/* Action buttons */}
-            <div className="flex flex-col sm:flex-row justify-center items-stretch sm:items-center gap-3 pt-6">
+            <div className="flex flex-col sm:flex-row justify-center items-stretch sm:items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setView('listings')}
                 aria-label="Back to Home"
-                className="flex items-center justify-center gap-2 py-3 sm:py-3.5 px-5 sm:px-6 border-2 border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 focus-visible:ring-4 transition-all duration-200 group transform hover:-translate-y-0.5"
+                className="flex items-center justify-center gap-2 py-3 sm:py-3.5 px-5 sm:px-6 border-2 border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 focus-visible:ring-4 transition-all duration-200"
               >
                 <Home className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" aria-hidden />
                 <span>Back to Home</span>
               </button>
+              <a
+                href={`mailto:${APPLICANT_SUPPORT_EMAIL}`}
+                className="flex items-center justify-center gap-2 py-3 sm:py-3.5 px-5 sm:px-6 border-2 border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 hover:border-slate-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 focus-visible:ring-4 transition-all duration-200"
+              >
+                <Phone className="w-4 h-4 flex-shrink-0" aria-hidden />
+                <span>Contact support</span>
+              </a>
               <button
                 type="button"
                 onClick={() => setView('check_status')}
@@ -351,4 +545,3 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
     </div>
   );
 };
-

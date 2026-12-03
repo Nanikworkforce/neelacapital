@@ -11,7 +11,7 @@ import { useApplication, ApplicationFormView } from './Application';
 import { Listings } from './Listings';
 import ShortStayPortal, { ShortStayPromoPopup } from './ShortStayPortal';
 import NeelaLogo from './NeelaLogo';
-import { StatusTracker, StatusTrackerView } from './Status';
+import { ApplicantPortalStatus, StatusTrackerView } from './Status';
 import { OnboardingTour } from './OnboardingTour';
 import LeaseSigningOverlay from './LeaseSigningOverlay';
 import type { LeaseSigningMetadata } from '../types';
@@ -56,6 +56,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const [userStatus, setUserStatus] = useState<UserStatus>('guest');
   const [activeTab, setActiveTab] = useState<ResidentTab>('overview');
   const [showShortStayPromo, setShowShortStayPromo] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [authBootstrapping, setAuthBootstrapping] = useState(() => {
     try {
       return typeof window !== 'undefined' && !!localStorage.getItem('neela_tenant_access_token');
@@ -779,11 +780,18 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     {userStatus === 'resident' ? 'Resident Dashboard' : 'Application Portal'}
                   </span>
                 </div>
-                <div className="relative group">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br from-gray-100 to-gray-50 rounded-lg sm:rounded-xl flex items-center justify-center border border-gray-300/30 cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition-all duration-300">
+                <div className="relative">
+                  <button
+                    type="button"
+                    aria-expanded={userMenuOpen}
+                    aria-haspopup="menu"
+                    onClick={() => setUserMenuOpen((v) => !v)}
+                    className="w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br from-gray-100 to-gray-50 rounded-lg sm:rounded-xl flex items-center justify-center border border-gray-300/30 cursor-pointer hover:shadow-md transition-all duration-300"
+                  >
                     <User className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600" />
-                  </div>
-                  <div className="absolute right-0 top-full mt-2 sm:mt-3 w-48 sm:w-56 bg-white/95 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-2xl opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 z-50 overflow-hidden border border-gray-200">
+                  </button>
+                  {userMenuOpen && (
+                  <div className="absolute right-0 top-full mt-2 sm:mt-3 w-48 sm:w-56 bg-white/95 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-2xl z-50 overflow-hidden border border-gray-200">
                     <div className="p-3 sm:p-4">
                       <div className="text-xs sm:text-sm font-semibold text-gray-900 truncate">{currentUser.first_name} {currentUser.last_name}</div>
                       <div className="text-[10px] sm:text-xs text-gray-500 truncate">{currentUser.email}</div>
@@ -795,6 +803,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                      setView('listings');
                      setCurrentUser(null);
                      setCurrentTenant(null);
+                     setUserMenuOpen(false);
                    }}
                         className="w-full text-left px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors duration-200 hover:text-red-600 flex items-center gap-2"
                 >
@@ -803,6 +812,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                 </button>
              </div>
         </div>
+                  )}
       </div>
           </div>
         )}
@@ -1168,62 +1178,15 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
             )}
 
             {userStatus !== 'resident' && !loadingTenant && (
-              <div className="space-y-10">
-                <div className="bg-white p-8 rounded-2xl shadow-lg border border-gray-100">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-8">Application Timeline</h3>
-                  <StatusTracker status={userStatus} leaseStatus={leaseDocument?.status || currentTenant?.leaseStatus} />
-                </div>
-                {userStatus === 'applicant_approved' && (
-                  <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 border border-emerald-200 rounded-2xl p-10 flex flex-col items-center justify-center text-center">
-                    <CheckCircle className="w-16 h-16 text-emerald-600 mb-6" />
-                    <h3 className="text-3xl font-bold text-emerald-900 mb-4">Application Approved!</h3>
-                    <p className="text-emerald-800 mb-8 max-w-lg text-lg">
-                        Your application has been approved. A lease agreement will be sent to your email address. Please check your inbox to review and sign. Once signed, refresh this page to access your dashboard.
-                      </p>
-                      {leaseDocument ? (
-                      <div className="bg-white/50 p-5 rounded-xl border border-emerald-200 text-sm text-emerald-800 flex items-center gap-4">
-                           <Mail className="w-5 h-5 flex-shrink-0" />
-                           <span>Check your email for the lease agreement</span>
-                         </div>
-                      ) : (
-                        <div className="flex flex-col items-center">
-                        <button disabled className="px-10 py-4 bg-emerald-400 text-white font-bold rounded-xl cursor-not-allowed flex items-center gap-3">
-                          <Loader2 className="w-5 h-5 animate-spin" /> Lease Being Prepared
-                          </button>
-                        <p className="text-emerald-700 text-sm mt-3">Your property manager is preparing your lease document.</p>
-                        </div>
-                      )}
-                   </div>
-                )}
-                 {userStatus === 'applicant_pending' && (
-                  <div className="bg-gradient-to-br from-blue-50 to-blue-100 border border-blue-200 rounded-2xl p-10 text-center space-y-4">
-                    <Clock className="w-16 h-16 text-blue-500 mx-auto" />
-                    <h3 className="text-2xl font-bold text-blue-900">Application Under Review</h3>
-                    <p className="text-blue-700 text-lg">We are processing your background check. This usually takes 24-48 hours.</p>
-                    {(currentTenant?.applicationData?.resubmitAllowed || tempTenant?.applicationData?.resubmitAllowed) ? (
-                      <div className="max-w-xl mx-auto text-left bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-950">
-                        <p className="font-semibold mb-1">We need a little more from you</p>
-                        <p className="text-sm whitespace-pre-wrap mb-3">
-                          {(currentTenant?.applicationData?.requestResubmitMessage
-                            || tempTenant?.applicationData?.requestResubmitMessage
-                            || 'Please add income details or upload another paycheck / bank statement.')}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setView('check_status')}
-                          className="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700"
-                        >
-                          Update application (Check Status)
-                        </button>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-blue-800">
-                        If we email you for more documents, use Check Application Status with the same email and phone to update.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+              <ApplicantPortalStatus
+                userStatus={userStatus}
+                currentTenant={currentTenant}
+                tempTenant={tempTenant}
+                leaseDocumentStatus={leaseDocument?.status}
+                hasLeaseDocument={Boolean(leaseDocument)}
+                onSignLease={() => setView('lease_signing')}
+                onUpdateApplication={() => setView('check_status')}
+              />
             )}
 
             {userStatus === 'resident' && !loadingTenant && (
@@ -1776,7 +1739,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <Smartphone className="w-4 h-4 mr-1.5 text-blue-600" />
                                 Other digital options
                               </h4>
-                              <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 {[
                                   { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
                                   { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
@@ -2023,7 +1986,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             </div>
                             
                             {maintenanceImagePreviews.length > 0 && (
-                              <div className="mt-4 sm:mt-6 grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+                              <div className="mt-4 sm:mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                                 {maintenanceImagePreviews.map((preview, index) => (
                                   <div key={index} className="relative group">
                                     <div className="relative overflow-hidden rounded-lg sm:rounded-xl border border-gray-200">

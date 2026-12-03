@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../services/api';
 import { Loader2, Plus, Trash2, X, Check, AlertTriangle } from 'lucide-react';
 import type { DesignerField } from './LeaseTemplateDesigner';
 import Modal from './Modal';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+import { pdfjsLib } from '../utils/pdfWorker';
 
 type FieldType = 'signature' | 'date' | 'initials' | 'text' | 'checkbox';
 type SignerRole = 'tenant' | 'landlord' | 'occupant' | 'either';

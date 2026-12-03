@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { api } from '../services/api';
 import { FileText, Loader2, Plus, Upload, Check, Trash2 } from 'lucide-react';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+import { pdfjsLib } from '../utils/pdfWorker';
 
 type FieldType = 'signature' | 'date' | 'initials' | 'text' | 'checkbox';
 type SignerRole = 'tenant' | 'landlord' | 'either';
