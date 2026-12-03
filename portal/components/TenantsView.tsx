@@ -47,6 +47,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
     onConfirm: () => {},
   });
   const [activeTab, setActiveTab] = useState<'residents' | 'applicants'>(initialTab);
+  const [listSearch, setListSearch] = useState('');
   const [selectedApplicant, setSelectedApplicant] = useState<Tenant | null>(null);
   const [applicantModalTab, setApplicantModalTab] = useState<'overview' | 'screening' | 'notes' | 'lease'>('overview');
   
@@ -142,19 +143,38 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const documentPreviewBlobUrlRef = useRef<string | null>(null);
 
   // Filter Lists
-  const residents = tenants.filter(t =>
+  const residentsAll = tenants.filter(t =>
     t.status === TenantStatus.ACTIVE ||
     t.status === TenantStatus.PAST ||
     t.status === TenantStatus.MOVING_OUT ||
     t.status === TenantStatus.EVICTION_PENDING
   );
   // Keep Approved in Applications until Finalize Move-In (Active)
-  const applicants = tenants.filter(t =>
+  const applicantsAll = tenants.filter(t =>
     t.status === TenantStatus.APPLICANT ||
     t.status === TenantStatus.DECLINED ||
     t.status === TenantStatus.APPROVED
   );
-  const awaitingMoveIn = applicants.filter(
+  const listQuery = listSearch.trim().toLowerCase();
+  const matchesListSearch = (t: Tenant) => {
+    if (!listQuery) return true;
+    const hay = [
+      t.name,
+      t.email,
+      t.phone,
+      t.propertyUnit,
+      formatTenantPropertyLabel(t),
+      t.status,
+      t.leaseStatus,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(listQuery);
+  };
+  const residents = residentsAll.filter(matchesListSearch);
+  const applicants = applicantsAll.filter(matchesListSearch);
+  const awaitingMoveIn = applicantsAll.filter(
     t => t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed'
   );
   const declined = tenants.filter(t => t.status === TenantStatus.DECLINED);
@@ -1382,16 +1402,16 @@ Landlord                            Tenant
         <div className="flex gap-2 sm:gap-3 w-full sm:w-auto">
            <div className="flex bg-white p-0.5 sm:p-1 rounded-lg border border-slate-200 shadow-sm w-full sm:w-auto">
              <button 
-                onClick={() => setActiveTab('residents')}
+                onClick={() => { setActiveTab('residents'); setListSearch(''); }}
                 className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors ${activeTab === 'residents' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
                 Residents
              </button>
              <button 
-                onClick={() => setActiveTab('applicants')}
+                onClick={() => { setActiveTab('applicants'); setListSearch(''); }}
                 className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors ${activeTab === 'applicants' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
-                <span className="hidden sm:inline">Applications </span>({applicants.length})
+                <span className="hidden sm:inline">Applications </span>({applicantsAll.length})
              </button>
            </div>
            <button
@@ -3236,11 +3256,20 @@ Landlord                            Tenant
           <div className="relative flex-1 max-w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input 
-              type="text" 
-              placeholder={activeTab === 'residents' ? "Search residents..." : "Search applicants..."}
+              type="text"
+              value={listSearch}
+              onChange={(e) => setListSearch(e.target.value)}
+              placeholder={activeTab === 'residents' ? 'Search name, email, unit…' : 'Search applicant, email, unit…'}
               className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 placeholder-slate-500 text-sm sm:text-base"
+              aria-label={activeTab === 'residents' ? 'Search residents' : 'Search applicants'}
             />
           </div>
+          {listQuery ? (
+            <p className="text-xs text-slate-500 sm:ml-auto">
+              Showing {(activeTab === 'residents' ? residents : applicants).length} of{' '}
+              {activeTab === 'residents' ? residentsAll.length : applicantsAll.length}
+            </p>
+          ) : null}
         </div>
 
         <div className="overflow-x-auto -mx-2 sm:mx-0 pb-1">
@@ -3387,7 +3416,9 @@ Landlord                            Tenant
                 {(activeTab === 'residents' ? residents : applicants).length === 0 && (
                    <tr>
                       <td colSpan={6} className="px-6 py-12 text-center text-slate-400">
-                         No {activeTab} found.
+                         {listQuery
+                           ? `No ${activeTab} match “${listSearch.trim()}”.`
+                           : `No ${activeTab} found.`}
                       </td>
                    </tr>
                 )}

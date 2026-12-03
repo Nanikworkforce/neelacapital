@@ -18,6 +18,7 @@ import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
 import { buildLeaseDownloadFilename, filterDocumentsForTenantPortal, pickPrimaryLeaseDocument } from '../utils/leaseDocument';
+import { paymentStatusDisplay, paymentStatusPillClass } from '../utils/paymentStatus';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import { 
   MapPin, BedDouble, Bath, Maximize, Check, ArrowLeft, 
@@ -1485,10 +1486,20 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     {paymentSubTab === 'history' && (
                       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
                         <div className="lg:col-span-2 bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-100 overflow-hidden" data-onboarding="payment-history-table">
-                          <div className="p-4 sm:p-5 lg:p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                          <div className="p-4 sm:p-5 lg:p-6 border-b border-gray-100 flex flex-col gap-2 bg-gray-50">
                             <h3 className="font-bold text-gray-900 flex items-center text-sm sm:text-base">
                               <History className="w-4 h-4 sm:w-5 sm:h-5 mr-2 sm:mr-3"/> Payment History
                             </h3>
+                            {payments.some((p) => paymentStatusDisplay(p).tone === 'review') && (
+                              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                You have proof <strong>under review</strong>. We’ll update your balance after staff confirms it.
+                              </p>
+                            )}
+                            {payments.some((p) => paymentStatusDisplay(p).tone === 'rejected') && (
+                              <p className="text-xs text-rose-900 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                                A proof was rejected — check the status note and upload a clearer receipt if needed.
+                              </p>
+                            )}
                           </div>
                           {loadingPayments ? (
                             <div className="p-8 sm:p-12 text-center">
@@ -1524,11 +1535,19 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                       <td className="px-4 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5 text-gray-900 font-semibold hidden sm:table-cell">{payment.type}</td>
                                       <td className="px-4 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5 text-gray-900 font-bold">${payment.amount.toFixed(2)}</td>
                                       <td className="px-4 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5">
-                                        <span className={`inline-flex px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold ${payment.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : payment.status === 'Overdue' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'}`}>
-                                          {payment.status === 'Pending' && (payment.proofOfPaymentFiles?.length ?? 0) > 0
-                                            ? 'Awaiting approval'
-                                            : payment.status}
-                                        </span>
+                                        {(() => {
+                                          const st = paymentStatusDisplay(payment);
+                                          return (
+                                            <div>
+                                              <span className={`inline-flex px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold ${paymentStatusPillClass(st.tone)}`}>
+                                                {st.label}
+                                              </span>
+                                              {st.detail ? (
+                                                <p className="text-[11px] text-rose-700 mt-1 max-w-[12rem]" title={st.detail}>{st.detail}</p>
+                                              ) : null}
+                                            </div>
+                                          );
+                                        })()}
                                       </td>
                                       <td className="px-4 sm:px-6 lg:px-8 py-3 sm:py-4 lg:py-5 text-right">
                                         {payment.status === 'Paid' && (
