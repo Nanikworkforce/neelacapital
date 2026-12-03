@@ -1026,8 +1026,18 @@ const ShortStaysView: React.FC = () => {
           {guests.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No guest profiles yet.</div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-              <table className="w-full text-sm">
+            <>
+            <div className="space-y-2 sm:hidden">
+              {guests.map((g) => (
+                <div key={g.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                  <p className="font-semibold text-slate-800">{g.fullName || '—'}</p>
+                  <p className="text-xs text-slate-500 break-all">{g.email}</p>
+                  <p className="mt-1 text-sm text-slate-600">{g.phone || '—'} · {g.stayCount} stays</p>
+                </div>
+              ))}
+            </div>
+            <div className="hidden sm:block bg-white border border-slate-200 rounded-xl overflow-x-auto">
+              <table className="w-full min-w-[420px] text-sm">
                 <thead className="bg-slate-50 text-slate-500 text-left">
                   <tr>
                     <th className="px-4 py-3">Guest</th>
@@ -1049,6 +1059,7 @@ const ShortStaysView: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       ) : tab === 'feedback' ? (
