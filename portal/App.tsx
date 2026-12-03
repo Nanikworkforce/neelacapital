@@ -10,19 +10,38 @@ import { Tenant, Payment, MaintenanceRequest, Property } from './types';
 import { useLiveChanges } from './utils/useLiveChanges';
 import { stripBase } from './utils/basePath';
 
-const PublicPortal = lazy(() => import('./components/PublicPortal'));
-const Sidebar = lazy(() => import('./components/Sidebar'));
-const DashboardView = lazy(() => import('./components/DashboardView'));
-const TenantsView = lazy(() => import('./components/TenantsView'));
-const MaintenanceView = lazy(() => import('./components/MaintenanceView'));
-const LegalComplianceView = lazy(() => import('./components/LegalComplianceView'));
-const SettingsView = lazy(() => import('./components/SettingsView'));
-const LeaseTemplateDesigner = lazy(() => import('./components/LeaseTemplateDesigner'));
-const PaymentsView = lazy(() => import('./components/PaymentsView'));
-const ShortStaysView = lazy(() => import('./components/ShortStaysView'));
-const IncomeStatementView = lazy(() => import('./components/IncomeStatementView'));
-const InquiriesView = lazy(() => import('./components/InquiriesView'));
-const OperationsView = lazy(() => import('./components/OperationsView'));
+const lazyRetry = <T extends { default: React.ComponentType<any> }>(
+  factory: () => Promise<T>,
+): Promise<T> =>
+  factory().catch((err) => {
+    const key = 'neela_lazy_retry';
+    try {
+      const retried = sessionStorage.getItem(key);
+      if (!retried) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+        return new Promise(() => undefined) as Promise<T>;
+      }
+      sessionStorage.removeItem(key);
+    } catch {
+      /* ignore */
+    }
+    throw err;
+  });
+
+const PublicPortal = lazy(() => lazyRetry(() => import('./components/PublicPortal')));
+const Sidebar = lazy(() => lazyRetry(() => import('./components/Sidebar')));
+const DashboardView = lazy(() => lazyRetry(() => import('./components/DashboardView')));
+const TenantsView = lazy(() => lazyRetry(() => import('./components/TenantsView')));
+const MaintenanceView = lazy(() => lazyRetry(() => import('./components/MaintenanceView')));
+const LegalComplianceView = lazy(() => lazyRetry(() => import('./components/LegalComplianceView')));
+const SettingsView = lazy(() => lazyRetry(() => import('./components/SettingsView')));
+const LeaseTemplateDesigner = lazy(() => lazyRetry(() => import('./components/LeaseTemplateDesigner')));
+const PaymentsView = lazy(() => lazyRetry(() => import('./components/PaymentsView')));
+const ShortStaysView = lazy(() => lazyRetry(() => import('./components/ShortStaysView')));
+const IncomeStatementView = lazy(() => lazyRetry(() => import('./components/IncomeStatementView')));
+const InquiriesView = lazy(() => lazyRetry(() => import('./components/InquiriesView')));
+const OperationsView = lazy(() => lazyRetry(() => import('./components/OperationsView')));
 
 const PROPERTIES_CACHE_KEY = 'neela_portal_properties_v1';
 const PROPERTIES_CACHE_TTL_MS = 5 * 60 * 1000;
