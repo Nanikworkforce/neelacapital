@@ -90,3 +90,38 @@ export function filterDocumentsForTenantPortal(docs: any[] | null | undefined): 
     return String(d.id) === primaryId;
   });
 }
+
+/** Non-lease LegalDocuments (rent reminders, late notices, violations, etc.). */
+export function isLegalNotice(doc: any): boolean {
+  if (!doc || isLeaseAgreement(doc)) return false;
+  if (String(doc.status || '') === 'Voided') return false;
+  return true;
+}
+
+/** Resident notice mailbox — newest first. */
+export function filterNoticesForTenantPortal(docs: any[] | null | undefined): any[] {
+  return (docs || [])
+    .filter(isLegalNotice)
+    .sort((a, b) => {
+      const da = String(a.created_at || a.createdAt || '');
+      const db = String(b.created_at || b.createdAt || '');
+      if (da !== db) return db.localeCompare(da);
+      return leaseId(b) - leaseId(a);
+    });
+}
+
+/** Primary lease only (for Official Documents section). */
+export function filterLeasesForTenantPortal(docs: any[] | null | undefined): any[] {
+  const primary = pickPrimaryLeaseDocument(docs);
+  return primary ? [primary] : [];
+}
+
+export function noticeDownloadPrefix(docType: string | null | undefined): string {
+  const t = String(docType || 'Notice')
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .slice(0, 48);
+  return t || 'Notice';
+}
