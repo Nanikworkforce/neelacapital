@@ -1013,20 +1013,20 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
                 </button>
               </div>
             </div>
-            <div className="min-w-[130px]">
+            <div className="w-full sm:min-w-[130px] sm:w-auto">
               <label className="block text-xs font-medium text-slate-500 mb-1">Area</label>
               <select value={filterArea} onChange={(e) => setFilterArea(e.target.value)} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-sm bg-white">
                 <option value="">Any area</option>
                 {areaOptions.map((area) => <option key={area} value={area}>{area}</option>)}
               </select>
             </div>
-            <div className="min-w-[150px]">
+            <div className="w-full sm:min-w-[150px] sm:w-auto">
               <label className="block text-xs font-medium text-slate-500 mb-1">Price</label>
               <select value={filterPrice} onChange={(e) => setFilterPrice(e.target.value)} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-sm bg-white">
                 {PRICE_BUCKETS.map((b) => <option key={b.id || 'any'} value={b.id}>{b.label}</option>)}
               </select>
             </div>
-            <div className="min-w-[150px]">
+            <div className="w-full sm:min-w-[150px] sm:w-auto">
               <label className="block text-xs font-medium text-slate-500 mb-1">Sort by</label>
               <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortOption)} className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-sm bg-white">
                 <option value="price-asc">Price: low to high</option>

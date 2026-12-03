@@ -362,14 +362,14 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
       </div>
 
       {/* Main Content Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0 lg:overflow-hidden">
         
         {/* Ticket List */}
-        <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+        <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col min-h-0 lg:overflow-hidden">
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
             <h3 className="font-bold text-slate-800">Active Tickets ({filteredRequests.length})</h3>
           </div>
-          <div className="flex-1 overflow-y-auto p-2 space-y-2">
+          <div className="flex-1 p-2 space-y-2 lg:overflow-y-auto max-h-none lg:max-h-full">
             {filteredRequests.map((req) => (
               <div 
                 key={req.id} 

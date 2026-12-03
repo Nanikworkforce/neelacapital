@@ -148,7 +148,7 @@ export default function SlidingModal({ isOpen, onClose, selectedContent }: Slidi
     <>
       {/* Backdrop */}
       <div 
-        className={`fixed top-20 left-0 right-0 bottom-0  z-40 transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 bg-black/20 transition-opacity duration-300 pt-[env(safe-area-inset-top)] ${
           isOpen ? 'opacity-100' : 'opacity-0'
         }`}
         onClick={handleBackdropClick}
@@ -156,27 +156,28 @@ export default function SlidingModal({ isOpen, onClose, selectedContent }: Slidi
       
       {/* Modal */}
       <div 
-        className={`fixed top-20 left-0 right-0 bottom-0  z-50 transition-transform duration-300 ease-out mt-4 ${
+        className={`fixed inset-x-0 bottom-0 top-16 z-50 mt-2 transition-transform duration-300 ease-out sm:top-20 ${
           isOpen && isAnimating ? 'translate-y-0' : 'translate-y-full'
         }`}
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="absolute inset-0 rounded-t-[40px] shadow-2xl" style={{ backgroundColor: '#E6F7F9' }}>
+        <div className="absolute inset-0 flex flex-col rounded-t-[28px] shadow-2xl sm:rounded-t-[40px]" style={{ backgroundColor: '#E6F7F9' }}>
           {/* Header */}
-          <div className="flex items-center justify-between p-6 border-b border-gray-200">
-            <div className="flex items-center space-x-3">
+          <div className="flex items-center justify-between gap-3 border-b border-gray-200 p-4 sm:p-6">
+            <div className="flex min-w-0 items-center space-x-3">
               {content.icon}
-              <h2 className="text-2xl font-semibold text-gray-900">{content.title}</h2>
+              <h2 className="truncate text-xl font-semibold text-gray-900 sm:text-2xl">{content.title}</h2>
             </div>
             <button
               onClick={handleClose}
-              className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              className="shrink-0 p-2 hover:bg-gray-100 rounded-lg transition-colors"
             >
               <X className="w-6 h-6 text-gray-600" />
             </button>
           </div>
           
           {/* Content */}
-          <div className="p-6 overflow-y-auto max-h-[calc(100vh-120px)]">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-h-[min(80dvh,calc(100dvh-5rem))]">
             {content.content}
           </div>
         </div>

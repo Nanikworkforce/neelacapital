@@ -843,7 +843,7 @@ const PropertyManagerView: React.FC = () => {
               accent="from-emerald-600 via-teal-600 to-cyan-700"
             />
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
               <ManagerStatCard label="Overdue" value={delinquentResidents.length} icon={AlertCircle} variant="overdue" onClick={() => {}} />
               <ManagerStatCard label="Payments" value={myPayments.length} icon={CreditCard} variant="revenue" onClick={() => {}} />
               <ManagerStatCard label="Collected" value={myPayments.filter((p) => p.status === 'Paid').length} icon={TrendingUp} variant="pnl" onClick={() => {}} />
@@ -1008,7 +1008,7 @@ const PropertyManagerView: React.FC = () => {
               accent="from-violet-600 via-purple-600 to-indigo-700"
             />
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-3 sm:gap-4">
               <ManagerStatCard label="This month" value={formatMoney(monthExpenseTotal)} icon={Receipt} variant="pnl" onClick={() => {}} />
               <ManagerStatCard label="Recorded" value={managerRecordedExpenses.length} icon={TrendingUp} variant="revenue" onClick={() => {}} />
             </div>
@@ -1458,7 +1458,7 @@ const PropertyManagerView: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-3 lg:gap-4">
+            <div className="grid grid-cols-1 min-[380px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2 sm:gap-3 lg:gap-4">
               <ManagerStatCard
                 label="Properties"
                 value={properties.length}

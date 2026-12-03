@@ -357,28 +357,43 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
               Add budget line
             </button>
           </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-slate-500 border-b">
-                <th className="py-2">Category</th>
-                <th>Budget</th>
-                <th>Actual</th>
-                <th>Remaining</th>
-                <th>% used</th>
-              </tr>
-            </thead>
-            <tbody>
-              {budgets.map((b) => (
-                <tr key={b.id} className="border-b border-slate-50">
-                  <td className="py-2">{b.category}</td>
-                  <td>${Number(b.budget).toFixed(0)}</td>
-                  <td>${Number(b.actual).toFixed(0)}</td>
-                  <td>${Number(b.remaining).toFixed(0)}</td>
-                  <td>{Number(b.pct_used).toFixed(0)}%</td>
+          <div className="space-y-2 sm:hidden">
+            {budgets.map((b) => (
+              <div key={b.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm">
+                <p className="font-semibold text-slate-800 capitalize">{b.category}</p>
+                <div className="mt-1 grid grid-cols-2 gap-1 text-xs text-slate-600">
+                  <span>Budget ${Number(b.budget).toFixed(0)}</span>
+                  <span>Actual ${Number(b.actual).toFixed(0)}</span>
+                  <span>Left ${Number(b.remaining).toFixed(0)}</span>
+                  <span>{Number(b.pct_used).toFixed(0)}% used</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="hidden sm:block overflow-x-auto">
+            <table className="w-full min-w-[480px] text-sm">
+              <thead>
+                <tr className="text-left text-xs text-slate-500 border-b">
+                  <th className="py-2">Category</th>
+                  <th>Budget</th>
+                  <th>Actual</th>
+                  <th>Remaining</th>
+                  <th>% used</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {budgets.map((b) => (
+                  <tr key={b.id} className="border-b border-slate-50">
+                    <td className="py-2">{b.category}</td>
+                    <td>${Number(b.budget).toFixed(0)}</td>
+                    <td>${Number(b.actual).toFixed(0)}</td>
+                    <td>${Number(b.remaining).toFixed(0)}</td>
+                    <td>{Number(b.pct_used).toFixed(0)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

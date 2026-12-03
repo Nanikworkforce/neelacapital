@@ -323,7 +323,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               
               <div className="flex flex-wrap items-center gap-4">
                  <button onClick={() => setView('check_status')} className="px-8 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-2xl shadow-emerald-500/30 transition-all duration-300 flex items-center gap-3 transform hover:-translate-y-1 focus:outline-none focus:ring-4 focus:ring-emerald-500/30">
-                    <Clock className="w-5 h-5" /> Check Application Status
+                    <Clock className="w-5 h-5 shrink-0" /> <span className="sm:hidden">Check Status</span><span className="hidden sm:inline">Check Application Status</span>
                  </button>
               </div>
           </div>
@@ -368,7 +368,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                   </button>
                 </div>
               </div>
-              <div className="min-w-[140px]">
+              <div className="w-full sm:min-w-[140px] sm:w-auto">
                 <label className="block text-xs font-medium text-slate-500 mb-1">Area</label>
                 <select
                   value={filterArea}
@@ -381,7 +381,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                   ))}
                 </select>
               </div>
-              <div className="min-w-[160px]">
+              <div className="w-full sm:min-w-[160px] sm:w-auto">
                 <label className="block text-xs font-medium text-slate-500 mb-1">Near (location)</label>
                 <input
                   type="text"

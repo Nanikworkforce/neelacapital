@@ -90,7 +90,7 @@
   }
 
   .pin-cell {
-    @apply h-16 w-14 rounded-xl border-2 border-slate-200 bg-white text-center text-2xl font-semibold text-slate-900 shadow-inner transition-all duration-200 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100 sm:h-[4.5rem] sm:w-[4.5rem] sm:text-3xl;
+    @apply h-12 w-11 max-w-[22vw] rounded-xl border-2 border-slate-200 bg-white text-center text-xl font-semibold text-slate-900 shadow-inner transition-all duration-200 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100 sm:h-[4.5rem] sm:w-[4.5rem] sm:max-w-none sm:text-3xl;
   }
 
   .input-field {

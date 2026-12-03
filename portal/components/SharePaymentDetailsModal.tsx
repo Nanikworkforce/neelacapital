@@ -109,7 +109,7 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
             <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-2">
               <div className="p-5 space-y-3 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/60">
                 <Field label="Email subject" value={draft.subject} onChange={set('subject')} />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field label="Tenant name" value={draft.tenant_name} onChange={set('tenant_name')} />
                   <Field label="Property" value={draft.property} onChange={set('property')} />
                   <Field label="Monthly rent" prefix="$" value={draft.rent} onChange={set('rent')} />
