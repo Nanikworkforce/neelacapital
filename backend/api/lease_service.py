@@ -142,6 +142,104 @@ def resolve_agreement_start_from_application(app: dict | None):
     return None
 
 
+_BEGINS_ENDS_RE = re.compile(
+    r'begins on\s+(\d{1,2}/\d{1,2}/\d{4})\s+and ends on\s+(\d{1,2}/\d{1,2}/\d{4})',
+    re.IGNORECASE,
+)
+
+
+def _parse_us_or_iso_date(raw):
+    if raw is None or raw == '':
+        return None
+    if hasattr(raw, 'year') and hasattr(raw, 'month') and hasattr(raw, 'day') and not isinstance(raw, str):
+        return raw
+    s = str(raw).strip()
+    for fmt, n in (('%Y-%m-%d', 10), ('%m/%d/%Y', 10), ('%m-%d-%Y', 10)):
+        try:
+            return datetime.strptime(s[:n], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def extract_lease_dates_from_document_text(text: str):
+    """Return (start, end) from lease packet wording, if present."""
+    if not text:
+        return None, None
+    m = _BEGINS_ENDS_RE.search(text)
+    if not m:
+        return None, None
+    return _parse_us_or_iso_date(m.group(1)), _parse_us_or_iso_date(m.group(2))
+
+
+def ensure_tenant_lease_dates(tenant: Tenant, legal_doc: LegalDocument | None = None) -> bool:
+    """
+    Fill missing tenant.lease_start / lease_end from (in order):
+    1) leaseOptions / application move-in
+    2) signed/generated lease document text ("begins on … ends on …")
+    3) signed_at / today + 12 months
+
+    Returns True if the tenant row was updated.
+    """
+    if tenant.lease_start and tenant.lease_end:
+        return False
+
+    before_start, before_end = tenant.lease_start, tenant.lease_end
+    apply_lease_dates_from_application(tenant, fallback_to_today=False)
+    tenant.refresh_from_db(fields=['lease_start', 'lease_end'])
+
+    if tenant.lease_start and tenant.lease_end:
+        return tenant.lease_start != before_start or tenant.lease_end != before_end
+
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    opts = app.get('leaseOptions') if isinstance(app.get('leaseOptions'), dict) else {}
+    start = tenant.lease_start
+    end = tenant.lease_end
+
+    doc = legal_doc
+    if doc is None:
+        doc = (
+            LegalDocument.objects.filter(
+                tenant=tenant, type__iexact='Lease Agreement', status='Signed'
+            )
+            .order_by('-signed_at', '-id')
+            .first()
+        )
+    if doc and getattr(doc, 'generated_content', None):
+        parsed_start, parsed_end = extract_lease_dates_from_document_text(doc.generated_content)
+        start = start or parsed_start
+        end = end or parsed_end
+
+    if not start and doc and getattr(doc, 'signed_at', None):
+        start = doc.signed_at.date() if hasattr(doc.signed_at, 'date') else _parse_us_or_iso_date(doc.signed_at)
+    if not start:
+        start = _parse_us_or_iso_date(opts.get('leaseStart')) or _parse_us_or_iso_date(app.get('desiredMoveInDate'))
+    if not start:
+        start = datetime.now().date()
+
+    if not end:
+        end = _parse_us_or_iso_date(opts.get('leaseEnd'))
+    if not end:
+        try:
+            months = int(app.get('desiredLeaseMonths') or 12)
+        except (TypeError, ValueError):
+            months = 12
+        months = max(1, min(months, 60))
+        end = _add_months(start, months)
+
+    update_fields = []
+    if not tenant.lease_start and start:
+        tenant.lease_start = start
+        update_fields.append('lease_start')
+    if not tenant.lease_end and end:
+        tenant.lease_end = end
+        update_fields.append('lease_end')
+    if update_fields:
+        tenant.save(update_fields=update_fields)
+        return True
+    return False
+
+
 def apply_lease_dates_from_application(tenant: Tenant, *, fallback_to_today: bool = True) -> None:
     """
     Persist lease_start/lease_end from application when missing (monthly rent unchanged).

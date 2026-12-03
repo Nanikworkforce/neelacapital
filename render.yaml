@@ -10,6 +10,7 @@ services:
       python manage.py migrate &&
       python manage.py seed_neela_texas_lease &&
       python manage.py seed_texas_template_version &&
+      python manage.py backfill_lease_dates &&
       python manage.py collectstatic --noinput &&
       gunicorn neela_backend.wsgi:application
     envVars:

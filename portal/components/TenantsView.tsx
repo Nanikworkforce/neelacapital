@@ -3336,7 +3336,9 @@ Landlord                            Tenant
                         {activeTab === 'residents' && (
                           <>
                             <span className="text-xs text-slate-500 md:hidden mt-0.5">Balance: ${t.balance.toLocaleString()}</span>
-                            <span className="text-xs text-slate-500 lg:hidden mt-0.5">Lease End: {t.leaseEnd}</span>
+                            <span className="text-xs text-slate-500 lg:hidden mt-0.5">
+                              Lease End: {t.leaseEnd ? formatDateMMDDYYYY(t.leaseEnd) : '—'}
+                            </span>
                           </>
                         )}
                         {activeTab === 'applicants' && (
@@ -3364,7 +3366,9 @@ Landlord                            Tenant
                             ${t.balance.toLocaleString()}
                           </span>
                         </td>
-                        <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-500 hidden lg:table-cell">{t.leaseEnd}</td>
+                        <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-slate-500 hidden lg:table-cell">
+                          {t.leaseEnd ? formatDateMMDDYYYY(t.leaseEnd) : '—'}
+                        </td>
                         <td className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4 text-right">
                            <div className="flex items-center justify-end gap-1 sm:gap-2">
                              <button 
