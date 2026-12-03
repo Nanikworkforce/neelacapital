@@ -941,6 +941,18 @@ export const api = {
     return await response.json();
   },
 
+  /** Real PDF invoice (open charge) or receipt (Paid). */
+  downloadPaymentDocument: async (paymentId: string): Promise<Blob> => {
+    const response = await fetchWithAuth(`${API_URL}/payments/${paymentId}/document/`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Failed to download document' }));
+      throw new Error(error.detail || error.error || error.message || 'Failed to download document');
+    }
+    return response.blob();
+  },
+
   sendPaymentReminder: async (paymentId: string): Promise<{ status: string; message: string; reminder_email_sent?: boolean }> => {
     const response = await fetchWithAuth(`${API_URL}/payments/${paymentId}/send-reminder/`, {
       method: 'POST',

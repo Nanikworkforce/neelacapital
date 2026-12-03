@@ -1321,12 +1321,70 @@ def _send_payment_receipt_to_tenant(payment_id):
         plain_message += f"Transaction Reference: {payment.reference}\n"
     
     plain_message += """
-    This email serves as your receipt for this payment. Please keep it for your records.
+    A PDF receipt is attached. You can also re-download it anytime from your tenant portal Payments tab.
     
     Thank you,
     Neela Property Management Team
     """
-    
+
+    pdf_bytes = None
+    try:
+        from .payment_documents import build_payment_pdf
+        pdf_bytes, _kind = build_payment_pdf(payment)
+    except Exception as e:
+        logger.warning('Could not build receipt PDF for payment %s: %s', payment_id, e)
+
+    if pdf_bytes:
+        from django.core.mail import EmailMultiAlternatives
+
+        is_valid, error_msg = validate_email_config()
+        if not is_valid:
+            logger.error('Cannot send payment receipt: %s', error_msg)
+            _record_email_delivery(
+                email_type=f'payment receipt email (payment {payment.id})',
+                subject=subject,
+                recipient_list=[payment.tenant.email],
+                status='failed',
+                error_message=error_msg,
+                related_model='payment',
+                related_id=payment.id,
+                tenant=payment.tenant,
+            )
+            return
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=plain_message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[payment.tenant.email],
+        )
+        msg.attach_alternative(html_message, 'text/html')
+        msg.attach(f'receipt_{payment.id}.pdf', pdf_bytes, 'application/pdf')
+        try:
+            sent = msg.send(fail_silently=False)
+            _record_email_delivery(
+                email_type=f'payment receipt email (payment {payment.id})',
+                subject=subject,
+                recipient_list=[payment.tenant.email],
+                status='sent' if sent else 'failed',
+                error_message='' if sent else 'send returned 0',
+                related_model='payment',
+                related_id=payment.id,
+                tenant=payment.tenant,
+            )
+        except Exception as e:
+            logger.error('Receipt email with PDF failed: %s', e)
+            _record_email_delivery(
+                email_type=f'payment receipt email (payment {payment.id})',
+                subject=subject,
+                recipient_list=[payment.tenant.email],
+                status='failed',
+                error_message=str(e)[:500],
+                related_model='payment',
+                related_id=payment.id,
+                tenant=payment.tenant,
+            )
+        return
+
     send_email_with_logging(
         subject=subject,
         message=plain_message,
@@ -2385,7 +2443,7 @@ def _send_lease_renewal_reminder(tenant_id, days_remaining):
     Lease End Date: {tenant.lease_end}
     Days Remaining: {days_remaining}
     
-    We would love to have you renew your lease with us! If you intend to renew, please contact us or visit your tenant portal to view renewal options.
+    We would love to have you renew. Sign in to your tenant portal → Overview → Lease renewal to accept or decline when an offer is ready.
     
     If you plan to vacate at the end of your lease term, please ensure you provide the required notice as outlined in your lease agreement.
     
@@ -2446,7 +2504,7 @@ We'd like to offer you a lease renewal for {tenant.property_unit}.
 Proposed term: {start} to {end}
 Monthly rent: ${rent}
 
-Please sign in to your tenant portal to accept or decline:
+Sign in to your tenant portal → Overview → Lease renewal to accept or decline:
 {portal_url}
 
 If you accept, we will send the renewal lease for e-signature.
@@ -2460,7 +2518,7 @@ Neela Capital
       <li>Proposed term: <strong>{start}</strong> to <strong>{end}</strong></li>
       <li>Monthly rent: <strong>${rent}</strong></li>
     </ul>
-    <p><a href="{portal_url}">Open your tenant portal</a> to accept or decline.</p>
+    <p><a href="{portal_url}">Open your tenant portal → Overview → Lease renewal</a> to accept or decline.</p>
     <p>If you accept, we will send the renewal lease for e-signature.</p>
     <p>Neela Capital</p>
     """

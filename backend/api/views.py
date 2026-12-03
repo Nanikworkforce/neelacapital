@@ -2114,6 +2114,17 @@ class PaymentViewSet(viewsets.ModelViewSet):
             'receipt_email_sent': receipt_email_sent,
         }, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['get'], url_path='document')
+    def document(self, request, pk=None):
+        """Download a real PDF invoice (open) or receipt (Paid)."""
+        from .payment_documents import build_payment_pdf
+
+        payment = self.get_object()
+        pdf_bytes, kind = build_payment_pdf(payment)
+        resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+        resp['Content-Disposition'] = f'attachment; filename="{kind}_{payment.id}.pdf"'
+        return resp
+
     @action(detail=True, methods=['post'], url_path='send-reminder')
     def send_reminder(self, request, pk=None):
         """Send rent payment reminder email to tenant (property managers allowed)."""
