@@ -1,12 +1,14 @@
 """
 AI enrichment for lease autofill (hosted APIs only — no local GPU).
 
-Providers (optional env keys on Render):
-  GROQ_API_KEY   → Meta Llama text extract (default: llama-3.1-8b-instant)
-  GEMINI_API_KEY → Gemini Flash for weak text / scanned pages
-                  (also accepts GOOGLE_API_KEY / GOOGLE_GEMINI_API_KEY)
+Primary (recommended):
+  GEMINI_API_KEY → Google AI Studio Gemini Flash (text + scans/photos)
+                   also accepts GOOGLE_API_KEY / GOOGLE_GEMINI_API_KEY
 
-Flow: deterministic extract first → fill gaps with Groq → still weak? Gemini.
+Optional backup (skip if sign-in fails — not required):
+  GROQ_API_KEY → Meta Llama text-only gap fill
+
+Flow: deterministic extract → Gemini fills gaps → optional Groq if still weak.
 """
 from __future__ import annotations
 
@@ -411,7 +413,7 @@ def enrich_lease_fields_with_ai(
     pdf_bytes: bytes | None = None,
 ) -> dict[str, Any]:
     """
-    Fill gaps in deterministic extract using Groq Llama and/or Gemini Flash.
+    Fill gaps using Gemini (primary). Groq is optional backup only.
     Never overwrites non-empty fields. Safe no-op when keys missing / AI off.
     """
     if not ai_enabled():
@@ -419,32 +421,32 @@ def enrich_lease_fields_with_ai(
     if not _needs_ai(result, full_text):
         return result
 
+    before = _critical_filled(result)
     enriched = dict(result)
     warns = list(enriched.get('warnings') or [])
-
-    # 1) Groq Llama on text (fast, free-tier friendly)
-    if _groq_key() and full_text.strip():
-        groq_fields = _call_groq_text(full_text)
-        enriched = _merge_ai_into_result(enriched, groq_fields, 'ai-groq-llama')
-
-    # 2) Gemini if still weak — vision helps scans / photos
-    still_weak = _critical_filled(enriched) < 4 or not str(enriched.get('first_name') or '').strip()
     prefer_vision = not (full_text or '').strip() or len((full_text or '').strip()) < 400
-    if still_weak and _gemini_key():
+
+    # 1) Gemini first — works with only GEMINI_API_KEY on Render
+    if _gemini_key():
         gem_fields = _call_gemini(
             full_text=full_text,
             pdf_bytes=pdf_bytes,
-            prefer_vision=prefer_vision or still_weak,
+            prefer_vision=True if prefer_vision else bool(pdf_bytes),
         )
         enriched = _merge_ai_into_result(enriched, gem_fields, 'ai-gemini')
 
-    if enriched is result or enriched.get('fields_found', 0) == result.get('fields_found', 0):
-        if ai_enabled() and _needs_ai(result, full_text):
-            if not _groq_key() and not _gemini_key():
-                warns.append('AI autofill skipped — set GROQ_API_KEY and/or GEMINI_API_KEY on Render.')
-            else:
-                warns.append('AI autofill ran but could not confidently fill more fields.')
-            enriched = dict(result)
-            enriched['warnings'] = warns
+    # 2) Optional Groq Llama — only if still weak and key is set
+    still_weak = _critical_filled(enriched) < 4 or not str(enriched.get('first_name') or '').strip()
+    if still_weak and _groq_key() and full_text.strip():
+        groq_fields = _call_groq_text(full_text)
+        enriched = _merge_ai_into_result(enriched, groq_fields, 'ai-groq-llama')
+
+    if _critical_filled(enriched) <= before and _needs_ai(result, full_text):
+        if not _gemini_key() and not _groq_key():
+            warns.append('AI autofill skipped — set GEMINI_API_KEY on Render.')
+        else:
+            warns.append('AI autofill ran but could not confidently fill more fields.')
+        enriched = dict(result)
+        enriched['warnings'] = list(dict.fromkeys([*(result.get('warnings') or []), *warns]))
 
     return enriched
