@@ -983,7 +983,7 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             + (1 if first else 0),
             'warnings': warnings,
         }
-        # Hosted AI gap-fill (Groq Llama + Gemini) — no local GPU / self-host
+        # Gemini first (when GEMINI_API_KEY set); classic extract keeps leftovers
         try:
             from .lease_extract_ai import enrich_lease_fields_with_ai
 
