@@ -199,8 +199,52 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
     }
   };
 
-  const handleAttachFile = async () => {
-    setErrorMessage('Photo / PDF upload for completion proof is not available yet. Mark the ticket Completed and leave a note instead.');
+  const completionFileInputRef = React.useRef<HTMLInputElement>(null);
+
+  const handleAttachFile = () => {
+    completionFileInputRef.current?.click();
+  };
+
+  const handleCompletionFilesSelected = async (files: FileList | null) => {
+    if (!selectedTicket || !files?.length) return;
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      const existing = [...(selectedTicket.completionAttachments || [])];
+      const addedNotes: string[] = [];
+      for (const file of Array.from(files)) {
+        if (file.size > 6 * 1024 * 1024) {
+          throw new Error(`${file.name} is larger than 6MB`);
+        }
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
+          reader.readAsDataURL(file);
+        });
+        if (!dataUrl) continue;
+        existing.push({ name: file.name, url: dataUrl });
+        addedNotes.push(file.name);
+      }
+      if (!addedNotes.length) return;
+      const note = {
+        date: new Date().toISOString(),
+        message: `Attached completion file(s): ${addedNotes.join(', ')}`,
+        author: 'Manager',
+      };
+      const updated = await api.updateMaintenanceRequest(selectedTicket.id, {
+        completionAttachments: existing,
+        updates: [...(selectedTicket.updates || []), note],
+      });
+      setRequests((prev) => prev.map((r) => (r.id === selectedTicket.id ? updated : r)));
+      setSelectedTicket(updated);
+      onMaintenanceChange?.();
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Failed to attach file');
+    } finally {
+      setIsSaving(false);
+      if (completionFileInputRef.current) completionFileInputRef.current.value = '';
+    }
   };
 
   const handleExport = () => {
@@ -722,19 +766,34 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                           Status email already goes to the tenant when you change status. Add a final note above if needed.
                         </p>
                         <div className="space-y-2">
+                           <input
+                             ref={completionFileInputRef}
+                             type="file"
+                             accept="image/*,.pdf,application/pdf"
+                             multiple
+                             className="hidden"
+                             onChange={(e) => void handleCompletionFilesSelected(e.target.files)}
+                           />
                            {selectedTicket.completionAttachments?.map((file, i) => (
                               <div key={i} className="flex items-center gap-2 text-sm text-emerald-700 bg-white/50 p-2 rounded">
-                                 <FileText className="w-4 h-4" />
-                                 <span className="flex-1 truncate">{file.name}</span>
-                                 <CheckCircle className="w-4 h-4" />
+                                 <FileText className="w-4 h-4 flex-shrink-0" />
+                                 {file.url && file.url !== '#' ? (
+                                   <a href={file.url} target="_blank" rel="noreferrer" className="flex-1 truncate underline hover:text-emerald-900">
+                                     {file.name}
+                                   </a>
+                                 ) : (
+                                   <span className="flex-1 truncate">{file.name}</span>
+                                 )}
+                                 <CheckCircle className="w-4 h-4 flex-shrink-0" />
                               </div>
                            ))}
                            <button 
                               type="button"
                               onClick={handleAttachFile}
-                              className="w-full py-2 border border-dashed border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2"
+                              disabled={isSaving}
+                              className="w-full py-2 border border-dashed border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2 disabled:opacity-50"
                            >
-                              <Paperclip className="w-4 h-4" /> Attach Photo / PDF (coming soon)
+                              <Paperclip className="w-4 h-4" /> {isSaving ? 'Uploading…' : 'Attach Photo / PDF'}
                            </button>
                         </div>
                      </div>

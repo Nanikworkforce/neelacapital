@@ -693,7 +693,7 @@ export interface UsePaymentsReturn {
   paymentInfo: RentPaymentInfo | null;
   
   // Handlers
-  downloadReceipt: (paymentId: string) => void;
+  downloadReceipt: (paymentId: string) => void | Promise<void>;
   submitPaymentWithProof: (data: SubmitPaymentWithProofData) => Promise<void>;
 }
 
@@ -774,41 +774,23 @@ export const usePayments = (currentTenant: Tenant | null, tenantId?: string): Us
     }
   };
 
-  const downloadReceipt = (paymentId: string) => {
-    // Find the payment in the payments array
-    const payment = payments.find(p => p.id === paymentId);
-    if (!payment) {
-      // Note: Modal should be handled by the calling component
-      // This function will just return early if payment not found
-      return;
+  const downloadReceipt = async (paymentId: string) => {
+    const payment = payments.find((p) => p.id === paymentId);
+    try {
+      const blob = await api.downloadPaymentDocument(paymentId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const kind = payment?.status === 'Paid' ? 'receipt' : 'invoice';
+      a.download = `${kind}-${paymentId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (e) {
+      console.error('Receipt download failed:', e);
+      window.alert(e instanceof Error ? e.message : 'Could not download receipt PDF');
     }
-    
-    // For now, we'll create a simple receipt text or use a receipt URL if available
-    // In a real implementation, this would fetch a PDF from the backend
-    // For now, we'll show an alert with payment details
-    const receiptText = `
-Payment Receipt
-================
-Payment ID: ${payment.id}
-Date: ${payment.date}
-Amount: $${payment.amount}
-Status: ${payment.status}
-Type: ${payment.type}
-Method: ${payment.method || 'N/A'}
-${payment.reference ? `Reference: ${payment.reference}` : ''}
-    `.trim();
-    
-    // Create a blob and download it as a text file
-    // In production, this would be a PDF from the backend
-    const blob = new Blob([receiptText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `receipt-${payment.id}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
   };
 
   return {

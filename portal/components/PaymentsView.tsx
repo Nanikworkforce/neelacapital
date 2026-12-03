@@ -26,7 +26,7 @@ interface PaymentsViewProps {
 const PaymentsView: React.FC<PaymentsViewProps> = ({ 
   tenants: initialTenants, 
   payments: initialPayments, 
-  invoices: initialInvoices,
+  invoices: _initialInvoices,
   onDataChange
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'invoices' | 'transactions' | 'pending-proof' | 'email-logs'>('overview');
@@ -44,8 +44,19 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
   const [recordMethod, setRecordMethod] = useState('Check');
   const [recordReference, setRecordReference] = useState('');
   
-  // Mutable State for Demo
-  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
+  // Open charges from the real payment ledger (replaces fake local-only invoice rows)
+  const invoices: Invoice[] = initialPayments
+    .filter((p) => p.status === 'Pending' || p.status === 'Overdue')
+    .map((p) => ({
+      id: String(p.id),
+      tenantId: String(p.tenantId),
+      date: p.date,
+      dueDate: p.date,
+      amount: p.amount,
+      period: p.reference || p.type,
+      status: p.status === 'Overdue' ? 'Overdue' : 'Pending',
+    }));
+  const [financeAutoBilling, setFinanceAutoBilling] = useState<boolean | null>(null);
   
   // Modals State
   const [showCreateInvoice, setShowCreateInvoice] = useState(false);
@@ -207,19 +218,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         reference: description || 'Manual Invoice',
       };
 
-      const created = await api.createPayment(newPayment);
-
-      const newInvoice: Invoice = {
-        id: `inv-${Date.now()}`,
-        tenantId: selectedTenantId,
-        date: new Date().toISOString().split('T')[0],
-        dueDate: new Date().toISOString().split('T')[0],
-        amount: invoiceAmount,
-        period: description || 'Manual Charge',
-        status: 'Pending',
-        items: [{ description: description || 'Miscellaneous Charge', amount: invoiceAmount }],
-      };
-      setInvoices([newInvoice, ...invoices]);
+      await api.createPayment(newPayment);
 
       setShowCreateInvoice(false);
       const tenantName = tenantsMap[selectedTenantId]?.name ?? 'tenant';
@@ -514,14 +513,46 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     }
   };
 
-  const handleViewDownloadInvoice = (invoice: Invoice) => {
-    // For now, show a message. In production, this would generate/download the invoice PDF
-    setModalState({
-      isOpen: true,
-      title: 'Invoice Download',
-      message: `Downloading invoice ${invoice.id} for ${tenantsMap[invoice.tenantId]?.name || 'tenant'}...`,
-      type: 'info',
-    });
+  const handleViewDownloadInvoice = async (invoice: Invoice) => {
+    try {
+      const blob = await api.downloadPaymentDocument(String(invoice.id));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `invoice-${invoice.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (error) {
+      setModalState({
+        isOpen: true,
+        title: 'Invoice Download Failed',
+        message: error instanceof Error ? error.message : 'Could not download invoice PDF',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleDownloadPaymentPdf = async (paymentId: string, status: string) => {
+    try {
+      const blob = await api.downloadPaymentDocument(paymentId);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${status === 'Paid' ? 'receipt' : 'invoice'}-${paymentId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (error) {
+      setModalState({
+        isOpen: true,
+        title: 'Download Failed',
+        message: error instanceof Error ? error.message : 'Could not download PDF',
+        type: 'error',
+      });
+    }
   };
 
   const handleSendNotice = async () => {
@@ -595,6 +626,18 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     if (activeTab !== 'email-logs') return;
     loadEmailLogs(emailFailedOnly);
   }, [activeTab, emailFailedOnly]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getFinanceSettings()
+      .then((data) => {
+        if (!cancelled) setFinanceAutoBilling(Boolean(data.auto_rent_charges));
+      })
+      .catch(() => {
+        if (!cancelled) setFinanceAutoBilling(null);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   const handleExportAging = async () => {
     setIsExporting(true);
@@ -679,6 +722,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {financeAutoBilling !== null && (
+        <div className={`rounded-xl border px-4 py-3 text-sm ${financeAutoBilling ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
+          {financeAutoBilling ? (
+            <>
+              <strong>Monthly auto-billing is on.</strong> Active residents get a rent invoice each month from Payment Rules (Settings). You can still create one-off invoices here.
+            </>
+          ) : (
+            <>
+              <strong>Monthly auto-billing is off.</strong> Turn it on under Settings → Payment Rules, or keep creating invoices manually.
+            </>
+          )}
+        </div>
+      )}
 
       {(aging || agingError) && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
@@ -1043,11 +1100,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                          })()}
                        </div>
                      </div>
-                     {pay.status === 'Paid' && (
-                       <button onClick={() => handleReceipt(pay.id)} className="w-full min-h-[40px] text-indigo-600 text-xs font-medium border border-indigo-200 rounded-lg">
-                         Send receipt
+                     <div className="flex flex-col gap-1.5">
+                       <button
+                         type="button"
+                         onClick={() => handleDownloadPaymentPdf(pay.id, pay.status)}
+                         className="w-full min-h-[40px] text-slate-700 text-xs font-medium border border-slate-200 rounded-lg"
+                       >
+                         Download {pay.status === 'Paid' ? 'receipt' : 'invoice'} PDF
                        </button>
-                     )}
+                       {pay.status === 'Paid' && (
+                         <button onClick={() => handleReceipt(pay.id)} className="w-full min-h-[40px] text-indigo-600 text-xs font-medium border border-indigo-200 rounded-lg">
+                           Email receipt
+                         </button>
+                       )}
+                     </div>
                    </div>
                  ))}
                </div>
@@ -1103,11 +1169,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                             ) : null}
                           </td>
                           <td className="px-4 py-4">
-                             {pay.status === 'Paid' ? (
-                             <button onClick={() => handleReceipt(pay.id)} className="flex items-center text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-3 py-1 rounded transition-colors text-xs font-medium">
-                                <Mail className="w-3 h-3 mr-1" /> Send
-                             </button>
-                             ) : <span className="text-xs text-slate-400">—</span>}
+                             <div className="flex flex-col items-start gap-1">
+                               <button
+                                 type="button"
+                                 onClick={() => handleDownloadPaymentPdf(pay.id, pay.status)}
+                                 className="flex items-center text-slate-700 hover:text-slate-900 hover:bg-slate-50 px-2 py-1 rounded transition-colors text-xs font-medium"
+                               >
+                                 <Download className="w-3 h-3 mr-1" /> PDF
+                               </button>
+                               {pay.status === 'Paid' ? (
+                                 <button onClick={() => handleReceipt(pay.id)} className="flex items-center text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2 py-1 rounded transition-colors text-xs font-medium">
+                                    <Mail className="w-3 h-3 mr-1" /> Email
+                                 </button>
+                               ) : null}
+                             </div>
                           </td>
                        </tr>
                     ))}
