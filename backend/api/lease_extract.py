@@ -983,6 +983,18 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             + (1 if first else 0),
             'warnings': warnings,
         }
+        # Hosted AI gap-fill (Groq Llama + Gemini) — no local GPU / self-host
+        try:
+            from .lease_extract_ai import enrich_lease_fields_with_ai
+
+            result = enrich_lease_fields_with_ai(
+                result,
+                full_text=full_text,
+                pdf_bytes=open_bytes,
+            )
+        except Exception as ai_err:
+            warnings.append(f'AI autofill skipped ({ai_err}).')
+            result['warnings'] = warnings
         return result
     finally:
         try:

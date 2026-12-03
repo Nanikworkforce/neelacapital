@@ -122,9 +122,14 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
     if (data.property_address) matchPropertyFromAddress(data.property_address, Boolean(data.rent_amount));
     const found = data.fields_found ?? 0;
     const warns = (data.warnings || []).filter(Boolean);
+    const src = String(data.source || '');
+    const aiUsed = /ai-|hybrid/i.test(src);
     if (found > 0) {
       setExtractNote(
-        `Filled ${found} field${found === 1 ? '' : 's'} from the lease${data.source ? ` (${data.source})` : ''}. Review before saving.` +
+        `Filled ${found} field${found === 1 ? '' : 's'} from the lease` +
+          (src ? ` (${src})` : '') +
+          (aiUsed ? ' — AI helped with missing fields' : '') +
+          '. Review before saving.' +
           (warns.length ? ` ${warns.join(' ')}` : ''),
       );
     } else {
@@ -315,7 +320,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
 
                 <Section
                   title="Upload lease to autofill"
-                  hint="Upload any signed lease PDF (Neela, Texas TAR, or other). We’ll pull name, contact, rent, deposit, dates, and address when the file has readable text — review before saving."
+                  hint="Upload any signed lease PDF or photo. We read form fields first, then AI (Llama via Groq + Gemini) fills gaps — always review before saving."
                 >
                   <label className={`flex items-center justify-center gap-2 px-4 py-4 border-2 border-dashed rounded-lg cursor-pointer text-sm transition-colors ${
                     extracting
@@ -323,7 +328,7 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                       : 'border-indigo-300 hover:border-indigo-500 hover:bg-indigo-50/50 text-indigo-800'
                   }`}>
                     {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                    {extracting ? 'Reading lease…' : 'Choose any lease PDF or photo'}
+                    {extracting ? 'Reading lease with AI…' : 'Choose any lease PDF or photo'}
                     <input
                       type="file"
                       accept=".pdf,.jpg,.jpeg,.png"
