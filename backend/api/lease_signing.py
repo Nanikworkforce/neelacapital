@@ -636,6 +636,12 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
         tenant.save(update_fields=update_fields)
 
         try:
+            from .lease_service import ensure_tenant_lease_dates
+            ensure_tenant_lease_dates(tenant, legal_doc)
+        except Exception as e:
+            logger.warning('Could not persist lease dates after signing: %s', e)
+
+        try:
             _remind_staff_finalize_move_in(tenant, legal_doc)
         except Exception as e:
             logger.warning('Finalize Move-In reminder failed: %s', e)

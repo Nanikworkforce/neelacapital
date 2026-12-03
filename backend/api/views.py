@@ -438,6 +438,11 @@ class TenantViewSet(viewsets.ModelViewSet):
         new_status = tenant.status
 
         if old_status != 'Active' and new_status == 'Active':
+            try:
+                from .lease_service import ensure_tenant_lease_dates
+                ensure_tenant_lease_dates(tenant)
+            except Exception:
+                logger.warning('Could not ensure lease dates on move-in for tenant %s', tenant.id, exc_info=True)
             _mark_tenant_property_occupied(tenant)
             try:
                 from .activity import log_activity
@@ -1126,6 +1131,13 @@ class TenantViewSet(viewsets.ModelViewSet):
                 tenant.save(update_fields=['balance'])
             except Exception:
                 pass
+            if not tenant.lease_end or not tenant.lease_start:
+                try:
+                    from .lease_service import ensure_tenant_lease_dates
+                    ensure_tenant_lease_dates(tenant)
+                    tenant.refresh_from_db()
+                except Exception:
+                    pass
             serializer = self.get_serializer(tenant)
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Exception as e:
