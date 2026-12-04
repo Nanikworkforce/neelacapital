@@ -6,7 +6,7 @@ import { withBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { browserFetch, userFacingError } from '../utils/userFacingError';
 import { PenTool } from 'lucide-react';
-import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
+import LeasePdfEmbed from './LeasePdfEmbed';
 import LoadingProgressPanel from './LoadingProgressPanel';
 import { resolveLeaseSigningToken } from '../utils/leaseSigningToken';
 
@@ -558,9 +558,8 @@ const LeaseSigningPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [token]);
 
-  const [useAdobePreview, setUseAdobePreview] = useState(() => adobePdfEmbedConfigured());
-  const adobeConfigured = adobePdfEmbedConfigured();
-  const handleAdobeUnavailable = useCallback(() => setUseAdobePreview(false), []);
+  const [usePdfEmbed, setUsePdfEmbed] = useState(true);
+  const handlePdfEmbedUnavailable = useCallback(() => setUsePdfEmbed(false), []);
 
   // Fetch PDF as same-origin blob so iframe / Adobe never hit Render X-Frame / CORS issues.
   // Show branded lease PDF for every party (tenant included) — not HTML-only.
@@ -580,7 +579,7 @@ const LeaseSigningPage: React.FC = () => {
     let cancelled = false;
     setPdfBlobLoading(true);
     setPdfBlobError(null);
-    setUseAdobePreview(adobePdfEmbedConfigured());
+    setUsePdfEmbed(true);
 
     browserFetch(pdfUrl, { method: 'GET', credentials: 'omit' })
       .then(async (response) => {
@@ -990,20 +989,13 @@ const LeaseSigningPage: React.FC = () => {
                   detail="Downloading the agreement for preview"
                 />
               )}
-              {!pdfBlobLoading && pdfBlobUrl && useAdobePreview && adobeConfigured && (
-                <AdobePdfEmbedViewer
+              {!pdfBlobLoading && pdfBlobUrl && usePdfEmbed && (
+                <LeasePdfEmbed
                   pdfUrl={pdfBlobUrl}
-                  fileName={
-                    isLandlordParty
-                      ? 'Tenant-signed lease.pdf'
-                      : isOccupantParty
-                        ? 'Lease.pdf'
-                        : 'Lease agreement.pdf'
-                  }
-                  onUnavailable={handleAdobeUnavailable}
+                  onUnavailable={handlePdfEmbedUnavailable}
                 />
               )}
-              {!pdfBlobLoading && pdfBlobUrl && !(useAdobePreview && adobeConfigured) && (
+              {!pdfBlobLoading && pdfBlobUrl && !usePdfEmbed && (
                 <iframe
                   src={pdfBlobUrl}
                   title="Lease agreement"
