@@ -992,7 +992,7 @@ const LeaseSigningPage: React.FC = () => {
                       <input type="text" maxLength={6}
                         value={(values[initialsField.id] as string) ?? ''}
                         onChange={(e) => update(initialsField.id, e.target.value)}
-                        placeholder="e.g. JD"
+                        placeholder="e.g. NC"
                         className="w-32 px-3 py-1.5 text-sm border-b-2 border-slate-400 bg-transparent focus:outline-none focus:border-indigo-500" />
                     </div>
                   )}
