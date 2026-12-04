@@ -49,7 +49,7 @@ def get_backend_public_url() -> str:
     ).strip()
     if host:
         return f"https://{host}"
-    return 'https://neela-backend-96ia.onrender.com'
+    return 'https://neela-backend-dfmg.onrender.com'
 
 
 def get_admin_login_url() -> str:
