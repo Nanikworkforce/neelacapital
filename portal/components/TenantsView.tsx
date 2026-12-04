@@ -18,7 +18,12 @@ import LeaseExtraOptions from './LeaseExtraOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
 import DocumentFieldPlacer from './DocumentFieldPlacer';
-import { applicantIncome, incomeGuidelineSnapshot } from '../utils/incomeGuideline';
+import {
+  applicantIncome,
+  formatIncomeToRentMultiple,
+  formatRentToIncomeColonRatio,
+  incomeGuidelineSnapshot,
+} from '../utils/incomeGuideline';
 import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
@@ -387,15 +392,21 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   };
 
   const applicantIncomeFlag = (t: Tenant | null | undefined) => {
-    if (!t) return { below: false, income: 0, required: 0, ratioPct: 0 };
+    if (!t) {
+      return { below: false, income: 0, required: 0, incomeToRentRatio: 0, colonRatio: '—', multipleLabel: '—' };
+    }
     const income = applicantIncome(t.applicationData);
     const snap = incomeGuidelineSnapshot(income, t.rentAmount || 0);
     const below = Boolean(t.applicationData?.incomeBelow3xRent) || snap.incomeBelow3xRent;
+    const incomeToRentRatio = snap.incomeToRentRatio || 0;
+    const multiple = formatIncomeToRentMultiple(incomeToRentRatio);
     return {
       below,
       income,
       required: snap.incomeRequiredFor3x,
-      ratioPct: Math.round((snap.incomeToRentRatio || 0) * 100),
+      incomeToRentRatio,
+      colonRatio: formatRentToIncomeColonRatio(incomeToRentRatio),
+      multipleLabel: multiple === '—' ? '—' : `${multiple}×`,
     };
   };
 
@@ -1702,10 +1713,18 @@ Landlord                            Tenant
                                    ${flag.income.toLocaleString()}
                                 </p>
                              </div>
-                             <div className="text-right">
+                             <div className="text-right min-w-0">
                                 <p className={`text-xs font-bold uppercase ${flag.below ? 'text-amber-700' : 'text-indigo-600'}`}>Rent-to-Income</p>
-                                <p className={`text-2xl font-bold ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
-                                   {flag.ratioPct}%
+                                <p className={`text-2xl font-bold tabular-nums ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
+                                   {flag.colonRatio}
+                                </p>
+                                {flag.multipleLabel !== '—' && (
+                                  <p className={`text-xs mt-0.5 ${flag.below ? 'text-amber-800' : 'text-indigo-800'}`}>
+                                    Income is {flag.multipleLabel} rent
+                                  </p>
+                                )}
+                                <p className={`text-[11px] mt-1 ${flag.below ? 'text-amber-700/90' : 'text-indigo-700/80'}`}>
+                                  Guideline: about 3× rent (1 : 3)
                                 </p>
                              </div>
                              </div>

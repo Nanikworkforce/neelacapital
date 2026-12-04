@@ -25,11 +25,26 @@ export function incomeGuidelineSnapshot(monthlyIncome: number, rentAmount: numbe
   const below = rent > 0 && income > 0 ? income < required : false;
   return {
     incomeBelow3xRent: below,
+    /** How many times monthly income covers rent (e.g. 4.5 means income is 4.5× rent). */
     incomeToRentRatio: Math.round(ratio * 100) / 100,
     incomeRequiredFor3x: Math.round(required * 100) / 100,
     rentAmount: rent,
     monthlyIncome: income,
   };
+}
+
+/** Format income÷rent for staff UI, e.g. 4.5 → "4.5", 3 → "3". */
+export function formatIncomeToRentMultiple(ratio: number): string {
+  if (!Number.isFinite(ratio) || ratio <= 0) return '—';
+  const rounded = Math.round(ratio * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+/** Staff-facing rent:income style ratio, e.g. "1 : 4.5". */
+export function formatRentToIncomeColonRatio(ratio: number): string {
+  const multiple = formatIncomeToRentMultiple(ratio);
+  if (multiple === '—') return '—';
+  return `1 : ${multiple}`;
 }
 
 export function applicantIncome(app: {
