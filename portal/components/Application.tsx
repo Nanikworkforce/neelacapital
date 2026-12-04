@@ -1236,7 +1236,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                     <label className="block text-sm font-medium text-slate-700 mb-1">
                       Upload a valid government-issued photo ID (for yourself and all adult occupants) <span className="text-rose-500">*</span>
                     </label>
-                    <p className="text-xs text-slate-500 mb-2">Upload up to 5 files. Max 10 MB per file. Accepted: PDF, JPG, PNG</p>
+                    <p className="text-xs text-slate-500 mb-2">Maximum 5 files, 10 MB each. PDF, JPG, or PNG.</p>
                     <FileListInput
                       files={formData.photoIdFiles}
                       onChange={(files) => setFormData((prev) => ({ ...prev, photoIdFiles: files }))}
