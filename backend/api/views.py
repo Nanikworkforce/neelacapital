@@ -4366,9 +4366,11 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         # inline so blob/iframe preview works; download still works via Save As
         response['Content-Disposition'] = f'inline; filename="{filename}"'
         response['X-Content-Type-Options'] = 'nosniff'
-        # Signed PDFs change rarely — longer browser cache for faster reopen
-        max_age = 900 if (legal_doc.status or '') == 'Signed' else 120
-        response['Cache-Control'] = f'private, max-age={max_age}'
+        # A lease changes each time someone signs. Only a fully signed file can be cached.
+        if (legal_doc.status or '') == 'Signed':
+            response['Cache-Control'] = 'private, max-age=900'
+        else:
+            response['Cache-Control'] = 'private, no-store'
         return response
 
     def perform_update(self, serializer):

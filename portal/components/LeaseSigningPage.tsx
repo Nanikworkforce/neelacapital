@@ -660,13 +660,15 @@ const LeaseSigningPage: React.FC = () => {
         (data.pdf_url
           ? data.pdf_url
           : `${BASE_URL}/api/legal-documents/${data.id}/pdf/?token=${encodeURIComponent(token)}`);
-      setSignedPdfUrl(nextPdf);
+      // The preview already downloaded the unsigned file. A new address forces the
+      // signed copy, with the signature on the line, instead of that older download.
+      const freshPdf = `${nextPdf}${nextPdf.includes('?') ? '&' : '?'}fresh=${Date.now()}`;
+      setSignedPdfUrl(freshPdf);
       // Show success immediately — do not block submit on a second full PDF download.
       setDone(true);
-      // Prefetch blob in the background for the done-screen preview/download.
       void (async () => {
         try {
-          const pdfRes = await fetch(nextPdf, { method: 'GET', credentials: 'omit' });
+          const pdfRes = await fetch(freshPdf, { method: 'GET', credentials: 'omit', cache: 'no-store' });
           if (!pdfRes.ok) return;
           const blob = await pdfRes.blob();
           if (signedPdfBlobUrlRef.current) URL.revokeObjectURL(signedPdfBlobUrlRef.current);
@@ -847,11 +849,15 @@ const LeaseSigningPage: React.FC = () => {
             </a>
           )}
         </div>
-        {copyUrl && (
-          <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden bg-slate-100 text-left">
-            <iframe title="Signed lease PDF" src={copyUrl} className="w-full h-[70vh] bg-white" />
-          </div>
-        )}
+        <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden bg-slate-100 text-left">
+          {signedPdfBlobUrl ? (
+            <iframe title="Signed lease PDF" src={signedPdfBlobUrl} className="w-full h-[70vh] bg-white" />
+          ) : (
+            <div className="h-[40vh] flex items-center justify-center px-6 text-center text-sm text-slate-600">
+              Adding your signature to the lease…
+            </div>
+          )}
+        </div>
         {!isLandlord && !isOccupant && (
           <p className="text-slate-400 text-xs mt-4">
             To access your tenant portal after both parties sign, visit <a href={withBase('/tenant')} className="text-indigo-600 underline">your login page</a>.
