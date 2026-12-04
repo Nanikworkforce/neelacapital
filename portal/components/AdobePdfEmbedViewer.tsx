@@ -77,7 +77,7 @@ export interface AdobePdfEmbedViewerProps {
 }
 
 /**
- * Adobe PDF Embed (Paalark / Acrobat Services) — mobile-friendly in-page preview.
+ * Adobe PDF Embed (Paalark / Acrobat Services) — IN_LINE so lease pages scroll with the signing page.
  * Uses ArrayBuffer so private lease PDFs do not need to be world-readable by Adobe's CDN fetch.
  */
 const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
@@ -166,17 +166,18 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
         setPhase(48, 'Loading lease preview…', 'Downloading lease PDF');
         startCreep(60);
 
+        // IN_LINE: pages flow in the page so phone users scroll the lease with normal page scroll
+        // (SIZED_CONTAINER needs the expand control and fights nested scroll on mobile).
         await adobeDCView.previewFile(
           {
             content: { promise: bufferPromise },
             metaData: { fileName, hasReadOnlyAccess: true },
           },
           {
-            embedMode: 'SIZED_CONTAINER',
+            embedMode: 'IN_LINE',
             showDownloadPDF: true,
             showPrintPDF: true,
             showAnnotationTools: false,
-            defaultViewMode: 'FIT_WIDTH',
           },
         );
 
@@ -223,8 +224,7 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
       <div
         id={divId}
         ref={containerRef}
-        className="w-full min-h-[60vh] sm:min-h-[70vh] md:min-h-[75vh] bg-slate-100"
-        style={{ height: 'min(75vh, 900px)' }}
+        className="w-full min-h-[40vh] sm:min-h-[48vh] bg-slate-100 overflow-visible"
       />
     </div>
   );
