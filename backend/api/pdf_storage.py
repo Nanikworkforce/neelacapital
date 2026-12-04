@@ -95,8 +95,11 @@ def download_cloudinary_file(
                 )
 
         candidates = []
+        # Historical bug: FileField max_length=100 truncated "...pdf" to "...p".
+        repaired = f'{clean_path}df' if clean_path.lower().endswith('.p') else None
         for pid in (
             clean_path,
+            repaired,
             clean_path[:-4] if clean_path.lower().endswith('.pdf') else f'{clean_path}.pdf',
             clean_path[6:] if clean_path.startswith('media/') else f'media/{clean_path}',
         ):
