@@ -4,6 +4,7 @@ import ViewportPortal from './ViewportPortal';
 import { withBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { PenTool } from 'lucide-react';
+import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
 
 const BASE_URL = getApiOrigin();
 
@@ -548,7 +549,11 @@ const LeaseSigningPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [token]);
 
-  // Fetch PDF as same-origin blob so iframe never hits Render X-Frame / connect errors.
+  const [useAdobePreview, setUseAdobePreview] = useState(() => adobePdfEmbedConfigured());
+  const adobeConfigured = adobePdfEmbedConfigured();
+  const handleAdobeUnavailable = useCallback(() => setUseAdobePreview(false), []);
+
+  // Fetch PDF as same-origin blob so iframe / Adobe never hit Render X-Frame / CORS issues.
   // Show branded lease PDF for every party (tenant included) — not HTML-only.
   useEffect(() => {
     const pdfUrl = data?.pdf_url;
@@ -566,6 +571,7 @@ const LeaseSigningPage: React.FC = () => {
     let cancelled = false;
     setPdfBlobLoading(true);
     setPdfBlobError(null);
+    setUseAdobePreview(adobePdfEmbedConfigured());
 
     fetch(pdfUrl, { method: 'GET', credentials: 'omit' })
       .then(async (response) => {
@@ -850,7 +856,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has already signed. Review the tenant-signed lease below, then complete the remaining signature.
+                <strong>{tenantName}</strong> has already signed. Scroll through the lease below, then scroll to the bottom to complete your signature.
               </span>
             </div>
           ) : isOccupantParty ? (
@@ -859,7 +865,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has signed. As an adult occupant, review the lease below and add your signature.
+                <strong>{tenantName}</strong> has signed. Scroll through the lease below, then scroll to the bottom to add your signature.
               </span>
             </div>
           ) : (
@@ -868,7 +874,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z" />
               </svg>
               <span>
-                Review the full branded lease PDF below, then complete acknowledgements and your signature.
+                Please review the full lease below — scroll through every page — then scroll to the bottom to sign.
               </span>
             </div>
           )}
@@ -897,7 +903,20 @@ const LeaseSigningPage: React.FC = () => {
                   Loading lease PDF…
                 </div>
               )}
-              {!pdfBlobLoading && pdfBlobUrl && (
+              {!pdfBlobLoading && pdfBlobUrl && useAdobePreview && adobeConfigured && (
+                <AdobePdfEmbedViewer
+                  pdfUrl={pdfBlobUrl}
+                  fileName={
+                    isLandlordParty
+                      ? 'Tenant-signed lease.pdf'
+                      : isOccupantParty
+                        ? 'Lease.pdf'
+                        : 'Lease agreement.pdf'
+                  }
+                  onUnavailable={handleAdobeUnavailable}
+                />
+              )}
+              {!pdfBlobLoading && pdfBlobUrl && !(useAdobePreview && adobeConfigured) && (
                 <iframe src={pdfBlobUrl} title="Lease agreement" className="w-full min-h-[70vh] bg-slate-100" />
               )}
               {!pdfBlobLoading && !pdfBlobUrl && (
