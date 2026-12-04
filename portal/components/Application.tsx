@@ -372,9 +372,10 @@ export const useApplication = (): UseApplicationReturn => {
       return;
     }
 
+    // Soft guidance is "at least 2", but allow 1 file (e.g. one multi-page PDF).
     if (!formData.incomeVerificationFiles || formData.incomeVerificationFiles.length < 1) {
       reportApplicationError(
-        'Please upload pay stubs or bank statements (one multi-page PDF is fine)'
+        'Please upload pay stubs or bank statements'
       );
       return;
     }
@@ -1304,7 +1305,8 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       Upload Pay Stubs or Bank Statements <span className="text-rose-500">*</span>
                     </label>
                     <p className="text-xs text-slate-500 mb-2">
-                      At least 1 file required (a single multi-page PDF is fine). Up to 5 files. Max 10 MB each. Accepted: PDF, JPG, PNG
+                      Please upload at least 2 most recent pay stubs or 2 months of bank statements when you can.
+                      One multi-page PDF that covers everything is also accepted. Up to 5 files. Max 10 MB each. Accepted: PDF, JPG, PNG
                     </p>
                     <FileListInput
                       files={formData.incomeVerificationFiles}
