@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom';
 import './index.css';
 import App from './App';
 import TenantLoginPage from './components/TenantLoginPage';
@@ -41,6 +41,10 @@ window.addEventListener('load', () => {
 
 function LegacySignLeaseRedirect() {
   const location = useLocation();
+  const { token: pathToken } = useParams<{ token?: string }>();
+  if (pathToken) {
+    return <Navigate to={`/portal/sign-lease/${encodeURIComponent(pathToken)}`} replace />;
+  }
   return <Navigate to={`/portal/sign-lease${location.search}`} replace />;
 }
 
@@ -80,8 +84,10 @@ root.render(
         <Route path="/portal/short-stays/:propertyId" element={<ShortStaysPublicPage />} />
         <Route path="/portal/short-stays" element={<ShortStaysPublicPage />} />
         <Route path="/portal/tenant" element={<TenantLoginPage />} />
+        <Route path="/portal/sign-lease/:token" element={<LeaseSigningPage />} />
         <Route path="/portal/sign-lease" element={<LeaseSigningPage />} />
         <Route path="/portal/complete-profile" element={<CompleteProfilePage />} />
+        <Route path="/sign-lease/:token" element={<LegacySignLeaseRedirect />} />
         <Route path="/sign-lease" element={<LegacySignLeaseRedirect />} />
         <Route path="/portal/*" element={<App variant="portal" />} />
         <Route path="/portal" element={<App variant="portal" />} />

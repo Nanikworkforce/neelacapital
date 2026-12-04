@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import ViewportPortal from './ViewportPortal';
 import { withBase } from '../utils/basePath';
@@ -7,6 +8,7 @@ import { browserFetch, userFacingError } from '../utils/userFacingError';
 import { PenTool } from 'lucide-react';
 import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
 import LoadingProgressPanel from './LoadingProgressPanel';
+import { resolveLeaseSigningToken } from '../utils/leaseSigningToken';
 
 const BASE_URL = getApiOrigin();
 
@@ -514,7 +516,9 @@ const SigBlock: React.FC<SigBlockProps> = ({ sigField, dateFieldId, signerLabel,
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 const LeaseSigningPage: React.FC = () => {
-  const token = new URLSearchParams(window.location.search).get('token');
+  // Prefer path token (/portal/sign-lease/<uuid>) — email Safe Links often strip ?token=
+  const { token: pathToken } = useParams<{ token?: string }>();
+  const token = resolveLeaseSigningToken(pathToken, window.location.search);
   usePageMeta(SEO_PAGES.signLease);
 
   const [loading, setLoading] = useState(true);

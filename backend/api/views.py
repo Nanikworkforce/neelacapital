@@ -4027,12 +4027,12 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         # Send lease-ready email first — only mark Sent if delivery succeeds.
         from .email_service import (
             _send_lease_ready_for_signing,
-            get_frontend_url,
+            build_lease_signing_url,
             run_async,
             send_admin_lease_sent_counter_sign_notice,
             _send_admin_lease_sent_counter_sign_notice,
         )
-        signing_url = f"{get_frontend_url()}/sign-lease?token={signing_token.token}"
+        signing_url = build_lease_signing_url(str(signing_token.token))
         try:
             sent_to = _send_lease_ready_for_signing(legal_doc.id, token=str(signing_token.token))
             logger.info(f"Lease-ready email sent for document {legal_doc.id} to {sent_to}")
@@ -4252,10 +4252,10 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         from .models import LeaseSigningToken
         from .lease_signing import create_signing_token
-        from .email_service import get_frontend_url
+        from .email_service import build_lease_signing_url
 
         signing_token = create_signing_token(legal_doc, LeaseSigningToken.ROLE_LANDLORD)
-        signing_url = f"{get_frontend_url()}/sign-lease?token={signing_token.token}"
+        signing_url = build_lease_signing_url(str(signing_token.token))
         return Response(
             {
                 'signing_url': signing_url,
