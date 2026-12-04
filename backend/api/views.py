@@ -5640,10 +5640,55 @@ def tenant_profile_by_token(request):
 
 @api_view(['GET', 'POST'])
 @permission_classes([AllowAny])
+def _create_lease_signing_inquiry(*, legal_doc, role: str, note: str, before_signing: bool = True):
+    """Save a lease concern as an Inquiry (separate from Zillow / website leads)."""
+    from .models import Inquiry
+
+    tenant = legal_doc.tenant
+    name = (tenant.name or '').strip()
+    parts = name.split(None, 1) if name else []
+    first_name = parts[0] if parts else ''
+    last_name = parts[1] if len(parts) > 1 else ''
+    when = 'before signing' if before_signing else 'with their signature'
+    unit = (tenant.property_unit or '').strip()
+    header = (
+        f'Lease question ({when}) — {name or "Signer"}'
+        + (f' · {unit}' if unit else '')
+        + f' · party: {role}'
+    )
+    message = f'{header}\n\n{note}'.strip()
+    inquiry = Inquiry.objects.create(
+        first_name=first_name,
+        last_name=last_name,
+        email=(tenant.email or '').strip() or 'unknown@neelacapital.com',
+        phone=(tenant.phone or '').strip(),
+        message=message[:5000],
+        property_address=unit,
+        source='lease_signing',
+        lead_category='lease_question',
+        status='new',
+        stage='new',
+        next_action='Reply to lease signing question',
+        converted_tenant=tenant,
+    )
+    try:
+        from .email_service import send_contact_message_to_manager
+        send_contact_message_to_manager(
+            tenant_id=tenant.id,
+            sender_name=name or None,
+            sender_email=(tenant.email or '').strip() or None,
+            message=message[:2000],
+        )
+    except Exception as e:
+        logger.warning('Lease signing inquiry saved but staff email failed: %s', e, exc_info=True)
+    return inquiry
+
+
 def sign_lease_by_token(request):
     """
     GET  /api/sign-lease/?token=<uuid>  — validate token, return signing metadata for that party
     POST /api/sign-lease/?token=<uuid>  — submit that party's signature
+    POST /api/sign-lease/?token=<uuid>  with action=send_note — message only (no signature)
 
     Tenant token → stamps tenant fields; then AwaitingOccupant (if adult email) or AwaitingLandlord.
     Occupant token → stamps occupant fields, status AwaitingLandlord, emails landlord.
@@ -5689,6 +5734,38 @@ def sign_lease_by_token(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
     post_tenant_statuses = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
+
+    # Pre-sign concern: create an Inquiry without consuming the signing token.
+    if request.method == 'POST' and (request.data.get('action') or '').strip() == 'send_note':
+        if role == LST.ROLE_LANDLORD:
+            return Response(
+                {'error': 'Landlord countersign does not use this message box.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        note = (request.data.get('signer_note') or request.data.get('message') or '').strip()
+        if not note:
+            return Response({'error': 'Please enter a message before sending.'}, status=status.HTTP_400_BAD_REQUEST)
+        if len(note) > 2000:
+            note = note[:2000]
+        inquiry = _create_lease_signing_inquiry(
+            legal_doc=legal_doc, role=role, note=note, before_signing=True,
+        )
+        try:
+            from .activity import log_activity
+            log_activity(
+                action='lease_signer_note',
+                summary=f'{legal_doc.tenant.name} sent a lease question before signing',
+                tenant=legal_doc.tenant,
+                legal_document=legal_doc,
+                metadata={'note': note, 'party': role, 'inquiry_id': inquiry.id, 'before_signing': True},
+            )
+        except Exception as note_err:
+            logger.warning('Could not log pre-sign lease note: %s', note_err)
+        return Response({
+            'status': 'note_sent',
+            'message': 'Your message was sent to the office. You can still review and sign when ready.',
+            'inquiry_id': inquiry.id,
+        }, status=status.HTTP_200_OK)
 
     if request.method == 'GET':
         if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:
@@ -5826,12 +5903,15 @@ def sign_lease_by_token(request):
             try:
                 from .activity import log_activity, notify_user
                 from django.contrib.auth import get_user_model
+                inquiry = _create_lease_signing_inquiry(
+                    legal_doc=legal_doc, role=role, note=signer_note, before_signing=False,
+                )
                 log_activity(
                     action='lease_signer_note',
                     summary=f'{legal_doc.tenant.name} left a note while signing',
                     tenant=legal_doc.tenant,
                     legal_document=legal_doc,
-                    metadata={'note': signer_note, 'party': role},
+                    metadata={'note': signer_note, 'party': role, 'inquiry_id': inquiry.id},
                 )
                 for staff in get_user_model().objects.filter(is_staff=True, is_active=True)[:25]:
                     notify_user(
@@ -5839,7 +5919,7 @@ def sign_lease_by_token(request):
                         title=f'Signer note: {legal_doc.tenant.name}',
                         body=signer_note[:500],
                         category='lease',
-                        link='/portal/#tenants',
+                        link='/admin',
                         tenant=legal_doc.tenant,
                     )
             except Exception as note_err:

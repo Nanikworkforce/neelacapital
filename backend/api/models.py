@@ -1172,6 +1172,7 @@ class Inquiry(models.Model):
     SOURCE_CHOICES = [
         ('website', 'Main Website'),
         ('portal', 'Tenant Portal'),
+        ('lease_signing', 'Lease signing question'),
         ('zillow', 'Zillow'),
         ('referral', 'Referral'),
         ('other', 'Other'),
@@ -1194,6 +1195,7 @@ class Inquiry(models.Model):
     CATEGORY_CHOICES = [
         ('rental', 'Rental enquiry'),
         ('application', 'Rental application'),
+        ('lease_question', 'Lease signing question'),
         ('management', 'Property management'),
         ('owner', 'Property owner lead'),
         ('investor', 'Investor'),
