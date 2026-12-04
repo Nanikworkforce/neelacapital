@@ -273,6 +273,7 @@ import { api } from '../services/api';
 import { formatDateMMDDYYYY, formatRelativeTimeAgo } from '../utils/date';
 import { CATEGORY_LABELS, PORTFOLIO_DISPLAY_ORDER, getPropertyGroupKeyFromProperty, propertiesForPortfolioDisplay, sortPropertiesForPortfolioDisplay } from '../utils/propertyGrouping';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
+import { isRentCollectionResident } from '../utils/tenantStatus';
 
 interface DashboardProps {
   tenants: Tenant[];
@@ -295,7 +296,9 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
     .filter(p => p.status === 'Paid')
     .reduce((acc, curr) => acc + curr.amount, 0);
   
-  const overdueAmount = tenants.reduce((acc, curr) => acc + curr.balance, 0);
+  const overdueAmount = tenants
+    .filter(t => isRentCollectionResident(t.status) && t.balance > 0)
+    .reduce((acc, curr) => acc + curr.balance, 0);
   
   const occupancyRate = Math.round((tenants.filter(t => t.status === TenantStatus.ACTIVE).length / tenants.length) * 100) || 0;
   
@@ -409,7 +412,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  const overdueTenants = tenants.filter(t => t.balance > 0);
+  const overdueTenants = tenants.filter(t => isRentCollectionResident(t.status) && t.balance > 0);
   const tenantsMap = tenants.reduce(
     (acc, t) => ({ ...acc, [String(t.id)]: t }),
     {} as Record<string, Tenant>,
@@ -1361,7 +1364,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-5 lg:gap-6">
         {/* Action Required */}
         <div className="relative bg-white p-4 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl border border-slate-200 shadow-sm hover:shadow-lg hover:border-rose-200 transition-all duration-200 group">
-          {tenants.filter(t => t.balance > 0).length > 0 && (
+          {overdueTenants.length > 0 && (
             <div className="absolute -top-3 -right-3 bg-red-500 text-white text-[10px] font-bold px-3 py-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-lg animate-pulse flex items-center gap-1.5 z-10">
               <Clock className="w-3 h-3" />
               HURRY!
@@ -1371,19 +1374,19 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
                 Action Required
-                {tenants.filter(t => t.balance > 0).length > 0 && (
+                {overdueTenants.length > 0 && (
                   <Clock className="w-4 h-4 text-rose-500 group-hover:animate-pulse" />
                 )}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600">Items needing your attention</p>
             </div>
             <span className="px-2.5 sm:px-3 py-1 bg-rose-100 text-rose-700 text-xs sm:text-sm font-medium rounded-full group-hover:bg-rose-200 group-hover:scale-105 transition-all duration-200">
-              {tenants.filter(t => t.balance > 0).length} items
+              {overdueTenants.length} items
             </span>
           </div>
           
           <div className="space-y-3 sm:space-y-4">
-            {tenants.filter(t => t.balance > 0).slice(0, 3).map(t => (
+            {overdueTenants.slice(0, 3).map(t => (
               <div key={t.id} className="relative p-3 sm:p-4 bg-gradient-to-r from-rose-50/50 to-white rounded-xl border border-rose-100 hover:border-rose-300 hover:shadow-lg transition-all duration-200 group">
                 <div className="absolute -top-2 -right-2 bg-red-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-md animate-pulse flex items-center gap-1 z-10">
                   <Clock className="w-2.5 h-2.5" />
@@ -1412,7 +1415,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               </div>
             ))}
             
-            {tenants.filter(t => t.balance > 0).length === 0 && (
+            {overdueTenants.length === 0 && (
               <div className="text-center py-8">
                 <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
                 <p className="text-slate-600">All caught up! No pending actions.</p>
@@ -1420,10 +1423,10 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             )}
           </div>
           
-          {tenants.filter(t => t.balance > 0).length > 3 && (
+          {overdueTenants.length > 3 && (
             <div className="mt-6 pt-4 border-t border-slate-200">
               <button className="w-full py-2.5 text-slate-600 hover:text-slate-800 font-medium rounded-lg hover:bg-slate-50 transition-colors">
-                View All Actions ({tenants.filter(t => t.balance > 0).length})
+                View All Actions ({overdueTenants.length})
               </button>
             </div>
           )}
