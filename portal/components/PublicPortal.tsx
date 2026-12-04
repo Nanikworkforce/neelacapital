@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Listing, ApplicationForm, MaintenanceStatus, Invoice, PortalNotification, MaintenanceRequest, Property, Tenant, Payment, LegalDocument, TenantStatus } from '../types';
 import { analyzeMaintenanceRequest } from '../services/geminiService';
 import { api } from '../services/api';
-import { logout } from '../services/auth';
+import { isAuthenticated, logout } from '../services/auth';
 import { useAuth, LoginModal, CheckStatusView, checkAuthOnMount } from './Auth';
 import { usePayments, PaymentModal, renderPaymentInstructions, PaymentSubTab, PaymentMethod } from './Payments';
 import { useApplication, ApplicationFormView } from './Application';
@@ -330,6 +330,22 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      // Guests have no session — skip notifications API (avoids 401 + refresh noise).
+      if (!isAuthenticated('tenant')) {
+        const rentDue =
+          residentBalance > 0
+            ? [{
+                id: 'n-rent-due',
+                type: 'Rent' as const,
+                title: 'Rent Due Soon',
+                message: `Your balance of $${residentBalance} is due on ${dueDateLabel}.`,
+                date: '',
+                read: false,
+              }]
+            : [];
+        if (!cancelled) setPortalNotifications(rentDue);
+        return;
+      }
       try {
         const data = await api.getNotifications();
         if (cancelled) return;

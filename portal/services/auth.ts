@@ -257,6 +257,18 @@ export const refreshAccessToken = async (): Promise<{ access: string; refresh: s
 };
 
 export const refreshTokenIfNeeded = async (): Promise<boolean> => {
+  const portal = detectAuthPortal();
+  const access = getAccessToken(portal);
+  const refresh = getRefreshToken(portal);
+
+  // Guest / cleared session — nothing to refresh; stay quiet in the console.
+  if (!access && !refresh) {
+    return false;
+  }
+  // Access token without refresh cannot be renewed; don't spam warnings.
+  if (!refresh) {
+    return false;
+  }
   if (!isTokenExpiredOrExpiringSoon()) {
     return false;
   }
