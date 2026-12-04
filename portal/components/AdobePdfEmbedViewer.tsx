@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import LoadingProgressPanel from './LoadingProgressPanel';
 
 declare global {
   interface Window {
@@ -90,6 +91,9 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [progress, setProgress] = useState(8);
+  const [phaseLabel, setPhaseLabel] = useState('Loading lease preview…');
+  const [phaseDetail, setPhaseDetail] = useState('Getting the viewer ready');
 
   useEffect(() => {
     const clientId = getEmbedClientId();
@@ -109,16 +113,41 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
     }
 
     let cancelled = false;
+    let creepTimer: number | undefined;
+
+    const setPhase = (nextProgress: number, label: string, detail: string) => {
+      if (cancelled) return;
+      setProgress(nextProgress);
+      setPhaseLabel(label);
+      setPhaseDetail(detail);
+    };
+
+    const startCreep = (ceiling: number) => {
+      if (creepTimer) window.clearInterval(creepTimer);
+      creepTimer = window.setInterval(() => {
+        if (cancelled) return;
+        setProgress((prev) => {
+          if (prev >= ceiling) return prev;
+          return Math.min(ceiling, prev + 1.5);
+        });
+      }, 280);
+    };
 
     (async () => {
       try {
         setStatus('loading');
         setError(null);
+        setPhase(10, 'Loading lease preview…', 'Starting Adobe viewer');
+        startCreep(28);
+
         await loadAdobeViewSdk();
         if (!window.AdobeDC?.View) await waitForAdobeReady();
         if (cancelled || !window.AdobeDC?.View) {
           throw new Error('Adobe View SDK unavailable');
         }
+
+        setPhase(35, 'Loading lease preview…', 'Viewer ready — fetching PDF');
+        startCreep(58);
 
         // Ensure the div exists before constructing the viewer
         await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -127,8 +156,15 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
         const adobeDCView = new window.AdobeDC.View({ clientId, divId });
         const bufferPromise = fetch(pdfUrl, { method: 'GET', credentials: 'omit' }).then(async (res) => {
           if (!res.ok) throw new Error(`Could not load lease PDF (${res.status})`);
+          if (!cancelled) {
+            setPhase(62, 'Loading lease preview…', 'PDF downloaded — preparing view');
+            startCreep(88);
+          }
           return res.arrayBuffer();
         });
+
+        setPhase(48, 'Loading lease preview…', 'Downloading lease PDF');
+        startCreep(60);
 
         await adobeDCView.previewFile(
           {
@@ -144,9 +180,16 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
           },
         );
 
-        if (!cancelled) setStatus('ready');
+        if (!cancelled) {
+          if (creepTimer) window.clearInterval(creepTimer);
+          setProgress(100);
+          setPhaseLabel('Almost ready…');
+          setPhaseDetail('Opening preview');
+          setStatus('ready');
+        }
       } catch (e) {
         if (cancelled) return;
+        if (creepTimer) window.clearInterval(creepTimer);
         const reason = e instanceof Error ? e.message : 'Adobe preview failed';
         setStatus('error');
         setError(reason);
@@ -156,6 +199,7 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
 
     return () => {
       cancelled = true;
+      if (creepTimer) window.clearInterval(creepTimer);
       // Clear embed DOM so remounts start clean
       if (containerRef.current) containerRef.current.innerHTML = '';
     };
@@ -164,19 +208,22 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
   return (
     <div className={`relative w-full ${className}`}>
       {status === 'loading' && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-100 text-sm text-slate-600">
-          Loading lease preview…
-        </div>
+        <LoadingProgressPanel
+          overlay
+          label={phaseLabel}
+          detail={phaseDetail}
+          progress={progress}
+        />
       )}
       {status === 'error' && (
-        <div className="w-full min-h-[30vh] flex items-center justify-center bg-slate-100 px-4 text-center text-sm text-slate-600">
-          {error || 'Could not load Adobe preview.'}
+        <div className="w-full min-h-[30vh] sm:min-h-[36vh] flex items-center justify-center bg-slate-100 px-4 sm:px-6 text-center">
+          <p className="max-w-sm text-sm sm:text-base text-slate-600">{error || 'Could not load Adobe preview.'}</p>
         </div>
       )}
       <div
         id={divId}
         ref={containerRef}
-        className="w-full min-h-[70vh] sm:min-h-[75vh] bg-slate-100"
+        className="w-full min-h-[60vh] sm:min-h-[70vh] md:min-h-[75vh] bg-slate-100"
         style={{ height: 'min(75vh, 900px)' }}
       />
     </div>

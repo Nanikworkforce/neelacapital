@@ -25,6 +25,7 @@ import {
   incomeGuidelineSnapshot,
 } from '../utils/incomeGuideline';
 import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
+import LoadingProgressPanel from './LoadingProgressPanel';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
   const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
@@ -2899,9 +2900,11 @@ Landlord                            Tenant
                              ) : generatedLeaseDoc?.pdfUrl ? (
                                <>
                                  {leasePdfBlobLoading && (
-                                   <div className="flex-1 flex items-center justify-center bg-slate-50">
-                                     <p className="text-slate-500">Loading PDF preview...</p>
-                                   </div>
+                                   <LoadingProgressPanel
+                                     className="flex-1 !bg-slate-50"
+                                     label="Loading lease PDF…"
+                                     detail="Preparing preview"
+                                   />
                                  )}
                                  {!leasePdfBlobLoading && leasePdfBlobUrl && (
                                    <iframe 
@@ -3602,10 +3605,12 @@ Landlord                            Tenant
             </div>
             <div className="flex-1 overflow-auto p-6 min-h-[480px] flex items-center justify-center bg-slate-200">
               {documentPreviewBlobLoading && (documentPreview.isImage || documentPreview.isPdf) ? (
-                <div className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-6 text-center shadow-sm">
-                  <p className="text-slate-800 font-semibold mb-1">Loading preview...</p>
-                  <p className="text-sm text-slate-500">Please wait while we prepare the file.</p>
-                </div>
+                <LoadingProgressPanel
+                  compact
+                  className="!bg-transparent max-w-sm w-full"
+                  label="Loading preview…"
+                  detail="Preparing the file"
+                />
               ) : documentPreview.isImage && documentPreviewBlobUrl ? (
                 <img
                   src={documentPreviewBlobUrl}
