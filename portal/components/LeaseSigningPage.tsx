@@ -592,7 +592,7 @@ const LeaseSigningPage: React.FC = () => {
       .catch((e: Error) => {
         if (!cancelled) {
           setPdfBlobUrl(null);
-          setPdfBlobError(userFacingError(e, 'Could not load the lease PDF. Try Open in new tab.'));
+          setPdfBlobError(userFacingError(e, 'Could not load the lease PDF. Try View PDF only.'));
         }
       })
       .finally(() => {
@@ -671,6 +671,34 @@ const LeaseSigningPage: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const printLeasePdf = async () => {
+    let url = pdfBlobUrl;
+    let revoke = false;
+    if (!url && data?.pdf_url) {
+      const res = await browserFetch(data.pdf_url, { method: 'GET', credentials: 'omit' });
+      if (!res.ok) throw new Error('Could not load lease PDF');
+      url = URL.createObjectURL(await res.blob());
+      revoke = true;
+    }
+    if (!url) return;
+    const win = window.open(url, '_blank');
+    if (!win) return;
+    let printed = false;
+    const trigger = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        win.focus();
+        win.print();
+      } catch {
+        /* the PDF tab is open if the browser blocks automatic print */
+      }
+      if (revoke) window.setTimeout(() => URL.revokeObjectURL(url!), 60_000);
+    };
+    win.addEventListener('load', trigger);
+    window.setTimeout(trigger, 800);
   };
 
   const saveLeaseCopy = async () => {
@@ -831,8 +859,11 @@ const LeaseSigningPage: React.FC = () => {
             {data && <p className="text-xs text-slate-500">{tenantName} · {data.property_unit}</p>}
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => window.print()}
-              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { void printLeasePdf(); }}
+              disabled={!pdfBlobUrl && !data?.pdf_url}
+              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -859,7 +890,8 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has already signed. Scroll through the lease below, then continue to the bottom to complete your signature.
+                <strong>{tenantName}</strong> has already signed. Review the lease on this page, then continue to the bottom to complete your signature.
+                {' '}Opening “View PDF only” is for reading — come back here to sign.
               </span>
             </div>
           ) : isOccupantParty ? (
@@ -868,7 +900,8 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has signed. Scroll through the lease below, then continue to the bottom to add your signature.
+                <strong>{tenantName}</strong> has signed. Review the lease on this page, then continue to the bottom to add your signature.
+                {' '}Opening “View PDF only” is for reading — come back here to sign.
               </span>
             </div>
           ) : (
@@ -877,29 +910,36 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z" />
               </svg>
               <span>
-                Please review the full lease below — scroll through every page on this screen — then continue to the bottom to sign.
+                Please review the full lease on this page — scroll through every page — then continue to the bottom to sign.
+                {' '}“View PDF only” opens the file to read; return to this tab to sign.
               </span>
             </div>
           )}
 
           {data?.pdf_url && (
-            <div className="mb-6 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-slate-800">
-                  {isOccupantParty
-                    ? 'Lease PDF'
-                    : isLandlordParty
-                      ? 'Tenant-signed lease PDF'
-                      : 'Lease agreement PDF'}
+            <div className="no-print mb-6 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 space-y-1.5">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-800">
+                    {isOccupantParty
+                      ? 'Lease PDF'
+                      : isLandlordParty
+                        ? 'Tenant-signed lease PDF'
+                        : 'Lease agreement PDF'}
+                  </p>
+                  <a
+                    href={pdfBlobUrl || data.pdf_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+                    title="Opens the PDF to read only — come back to this page to sign"
+                  >
+                    View PDF only
+                  </a>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-500 leading-snug">
+                  Opens the PDF to read or print. Come back to this page to sign at the bottom.
                 </p>
-                <a
-                  href={pdfBlobUrl || data.pdf_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
-                >
-                  Open in new tab
-                </a>
               </div>
               {pdfBlobLoading && (
                 <LoadingProgressPanel
@@ -937,9 +977,13 @@ const LeaseSigningPage: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    title="Opens the PDF to read only — come back to this page to sign"
                   >
-                    Open PDF in new tab
+                    View PDF only
                   </a>
+                  <p className="text-xs text-slate-500 max-w-xs">
+                    That opens the file to read. Return to this page to sign.
+                  </p>
                 </div>
               )}
             </div>
