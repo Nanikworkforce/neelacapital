@@ -1737,7 +1737,7 @@ Landlord                            Tenant
                                  </p>
                                </div>
                              )}
-                             {selectedApplicant.status === TenantStatus.APPLICANT && (
+                             {selectedApplicant.status === TenantStatus.APPLICANT && flag.below && (
                                <div className="mt-4 space-y-2 border-t border-amber-200/60 pt-3">
                                  <label className="block text-xs font-bold text-slate-600 uppercase tracking-wide">
                                    Ask for more / reopen application
