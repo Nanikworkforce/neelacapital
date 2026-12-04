@@ -350,7 +350,7 @@ class TenantViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated()]
 
     def get_queryset(self):
-        qs = Tenant.objects.all().order_by('-id')
+        qs = Tenant.objects.all().select_related('property', 'unit').order_by('-id')
         qs = get_tenant_queryset_for_user(qs, self.request.user)
         try:
             limit = int(self.request.query_params.get('limit', 0))

@@ -9,6 +9,7 @@ import { adminTabMeta, SEO_PAGES, usePageMeta } from './utils/seo';
 import { Tenant, Payment, MaintenanceRequest, Property } from './types';
 import { useLiveChanges } from './utils/useLiveChanges';
 import { stripBase } from './utils/basePath';
+import LoadingProgressPanel from './components/LoadingProgressPanel';
 
 const lazyRetry = <T extends { default: React.ComponentType<any> }>(
   factory: () => Promise<T>,
@@ -45,6 +46,40 @@ const OperationsView = lazy(() => lazyRetry(() => import('./components/Operation
 
 const PROPERTIES_CACHE_KEY = 'neela_portal_properties_v1';
 const PROPERTIES_CACHE_TTL_MS = 5 * 60 * 1000;
+const ADMIN_BOOTSTRAP_CACHE_KEY = 'neela_admin_bootstrap_v1';
+const ADMIN_BOOTSTRAP_TTL_MS = 10 * 60 * 1000;
+
+type AdminBootstrapCache = {
+  ts: number;
+  tenants: Tenant[];
+  properties: Property[];
+  payments: Payment[];
+  maintenance: MaintenanceRequest[];
+};
+
+function readAdminBootstrapCache(): AdminBootstrapCache | null {
+  try {
+    const raw = sessionStorage.getItem(ADMIN_BOOTSTRAP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AdminBootstrapCache;
+    if (!parsed?.ts || Date.now() - parsed.ts > ADMIN_BOOTSTRAP_TTL_MS) return null;
+    if (!Array.isArray(parsed.tenants) || !Array.isArray(parsed.properties)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeAdminBootstrapCache(payload: Omit<AdminBootstrapCache, 'ts'>) {
+  try {
+    sessionStorage.setItem(
+      ADMIN_BOOTSTRAP_CACHE_KEY,
+      JSON.stringify({ ...payload, ts: Date.now() }),
+    );
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
 
 async function loadPortalProperties(): Promise<Property[]> {
   try {
@@ -104,32 +139,60 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
   const [maintenance, setMaintenance] = useState<MaintenanceRequest[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadProgress, setLoadProgress] = useState(12);
+  const [loadLabel, setLoadLabel] = useState('Loading dashboard…');
+  const [loadDetail, setLoadDetail] = useState('Fetching tenants and properties');
 
   const loadAdminData = useCallback(async (options?: { blockUI?: boolean }) => {
     const blockUI = options?.blockUI !== false;
-    if (blockUI) setLoading(true);
+    if (blockUI) {
+      setLoading(true);
+      setLoadProgress(15);
+      setLoadLabel('Loading dashboard…');
+      setLoadDetail('Fetching tenants and properties');
+    }
 
     const tenantsP = api.getTenants();
     const paymentsP = api.getPayments();
     const maintenanceP = api.getMaintenanceRequests();
     const propertiesP = api.getProperties();
 
+    let nextTenants: Tenant[] = [];
+    let nextProperties: Property[] = [];
+
     // Show dashboard as soon as tenants + properties load; payments/maintenance stream in after.
     try {
+      if (blockUI) setLoadProgress(35);
       const [tenantsResult, propertiesResult] = await Promise.allSettled([tenantsP, propertiesP]);
-      setTenants(tenantsResult.status === 'fulfilled' ? tenantsResult.value : []);
-      setProperties(propertiesResult.status === 'fulfilled' ? propertiesResult.value : []);
+      nextTenants = tenantsResult.status === 'fulfilled' ? tenantsResult.value : [];
+      nextProperties = propertiesResult.status === 'fulfilled' ? propertiesResult.value : [];
+      setTenants(nextTenants);
+      setProperties(nextProperties);
       if (tenantsResult.status === 'rejected') console.error('Error fetching tenants:', tenantsResult.reason);
       if (propertiesResult.status === 'rejected') console.error('Error fetching properties:', propertiesResult.reason);
+      if (blockUI) {
+        setLoadProgress(70);
+        setLoadDetail('Loading payments and maintenance');
+      }
     } finally {
       if (blockUI) setLoading(false);
     }
 
     const [paymentsResult, maintenanceResult] = await Promise.allSettled([paymentsP, maintenanceP]);
-    setPayments(paymentsResult.status === 'fulfilled' ? paymentsResult.value : []);
-    setMaintenance(maintenanceResult.status === 'fulfilled' ? maintenanceResult.value : []);
+    const nextPayments = paymentsResult.status === 'fulfilled' ? paymentsResult.value : [];
+    const nextMaintenance = maintenanceResult.status === 'fulfilled' ? maintenanceResult.value : [];
+    setPayments(nextPayments);
+    setMaintenance(nextMaintenance);
     if (paymentsResult.status === 'rejected') console.error('Error fetching payments:', paymentsResult.reason);
     if (maintenanceResult.status === 'rejected') console.error('Error fetching maintenance:', maintenanceResult.reason);
+
+    writeAdminBootstrapCache({
+      tenants: nextTenants,
+      properties: nextProperties,
+      payments: nextPayments,
+      maintenance: nextMaintenance,
+    });
+    if (blockUI) setLoadProgress(100);
   }, []);
 
   const isStaffAdmin = useCallback((): boolean => {
@@ -212,7 +275,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
     };
   }, [activeTab, isInitialLoad, properties.length]);
 
-  // Initial mount — restore admin session and load data in one pass
+  // Initial mount — restore admin session fast; never hold the splash on API waits
   useEffect(() => {
     let cancelled = false;
 
@@ -225,8 +288,31 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
         // Only auto-open the staff dashboard on /admin — keep /portal public
         if (variant === 'admin' && staffAdmin) {
           setActiveTab('dashboard');
-          await loadAdminData({ blockUI: true });
-        } else if (variant === 'portal') {
+
+          // Paint from session cache immediately when available (feels instant on revisit).
+          const cached = readAdminBootstrapCache();
+          if (cached && !cancelled) {
+            setTenants(cached.tenants);
+            setProperties(cached.properties);
+            setPayments(cached.payments || []);
+            setMaintenance(cached.maintenance || []);
+            setLoading(false);
+          }
+
+          // Leave branded splash immediately — auth is sync; data loads in the shell.
+          if (!cancelled) {
+            setIsAuthChecking(false);
+            setIsInitialLoad(false);
+          }
+
+          loadAdminData({ blockUI: !cached }).catch((error) => {
+            console.error('Error loading admin data:', error);
+            if (!cancelled) setLoading(false);
+          });
+          return;
+        }
+
+        if (variant === 'portal') {
           setActiveTab('public-portal');
           setLoading(false);
           setIsAuthChecking(false);
@@ -252,9 +338,10 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
             .catch((error) => {
               console.error('Error fetching properties:', error);
             });
-        } else {
-          setLoading(false);
+          return;
         }
+
+        setLoading(false);
       } catch (error) {
         console.error('Error initializing app:', error);
         if (!cancelled) setLoading(false);
@@ -381,18 +468,12 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
 
     if (loading) {
       return (
-        <div className="flex items-center justify-center h-full min-h-[60vh] sm:min-h-[520px] px-4">
-          <div className="text-center">
-            <div className="relative mx-auto mb-8">
-              <div className="w-16 h-16 border-[4px] border-indigo-100 border-t-indigo-600 rounded-full animate-spin"></div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-purple-600 rounded-full animate-pulse"></div>
-              </div>
-            </div>
-            <p className="text-slate-700 font-semibold text-lg tracking-wide">Loading dashboard data...</p>
-            <p className="text-slate-500 text-sm mt-2">Please wait while we fetch your information</p>
-          </div>
-        </div>
+        <LoadingProgressPanel
+          className="!bg-transparent min-h-[50vh] sm:min-h-[520px]"
+          label={loadLabel}
+          detail={loadDetail}
+          progress={loadProgress}
+        />
       );
     }
 
@@ -493,19 +574,22 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
 
   if (isAuthChecking && variant !== 'portal') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-purple-50/30 to-blue-50/30">
-        <div className="text-center px-4">
-          <div className="flex items-center justify-center gap-4 sm:gap-6 mb-8">
+      <div className="min-h-[100dvh] min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-purple-50/30 to-blue-50/30 px-4">
+        <div className="w-full max-w-sm text-center">
+          <div className="flex justify-center mb-6">
             <NeelaLogo variant="full" size="lg" showGlow />
-            <div className="relative">
-              <div className="w-16 h-16 border-[4px] border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-blue-600 via-purple-600 to-blue-700 rounded-full animate-pulse shadow-lg shadow-blue-500/30"></div>
-              </div>
-            </div>
           </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mb-2">Neela Capital Investments</h1>
-          <p className="text-slate-600 font-medium text-base">Premium Property Management</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mb-1">
+            Neela Capital Investments
+          </h1>
+          <p className="text-slate-600 text-sm sm:text-base mb-6">Premium Property Management</p>
+          <LoadingProgressPanel
+            compact
+            className="!bg-transparent !min-h-0 py-0"
+            label="Opening admin…"
+            detail="Checking your session"
+            progress={null}
+          />
         </div>
       </div>
     );
