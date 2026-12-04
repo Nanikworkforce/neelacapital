@@ -858,7 +858,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has already signed. Scroll through the lease below, then scroll to the bottom to complete your signature.
+                <strong>{tenantName}</strong> has already signed. Scroll through the lease below, then continue to the bottom to complete your signature.
               </span>
             </div>
           ) : isOccupantParty ? (
@@ -867,7 +867,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
               <span>
-                <strong>{tenantName}</strong> has signed. Scroll through the lease below, then scroll to the bottom to add your signature.
+                <strong>{tenantName}</strong> has signed. Scroll through the lease below, then continue to the bottom to add your signature.
               </span>
             </div>
           ) : (
@@ -876,7 +876,7 @@ const LeaseSigningPage: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M12 2a10 10 0 100 20A10 10 0 0012 2z" />
               </svg>
               <span>
-                Please review the full lease below — scroll through every page — then scroll to the bottom to sign.
+                Please review the full lease below — scroll through every page on this screen — then continue to the bottom to sign.
               </span>
             </div>
           )}
