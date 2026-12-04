@@ -39,7 +39,9 @@ export default function Contact() {
       }
       setSubmitted(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send your message')
+      const message = err instanceof Error ? err.message : ''
+      const offline = /failed to fetch|networkerror|load failed|timed out|timeout/i.test(message)
+      setError(offline || !message ? "We couldn't reach the server. Please try again in a moment." : message)
     } finally {
       setSending(false)
     }

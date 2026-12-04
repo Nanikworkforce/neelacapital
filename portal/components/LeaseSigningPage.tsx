@@ -3,6 +3,7 @@ import { SEO_PAGES, usePageMeta } from '../utils/seo';
 import ViewportPortal from './ViewportPortal';
 import { withBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
+import { browserFetch, userFacingError } from '../utils/userFacingError';
 import { PenTool } from 'lucide-react';
 import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
 import LoadingProgressPanel from './LoadingProgressPanel';
@@ -535,7 +536,7 @@ const LeaseSigningPage: React.FC = () => {
 
   useEffect(() => {
     if (!token) { setError('No signing token found. Please use the link from your email.'); setLoading(false); return; }
-    fetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`)
+    browserFetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`)
       .then(async (r) => {
         if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(b.error || 'Invalid or expired link.'); }
         return r.json();
@@ -546,7 +547,7 @@ const LeaseSigningPage: React.FC = () => {
         (d.fields || []).forEach((f) => { init[f.id] = f.type === 'checkbox' ? false : ''; });
         setValues(init);
       })
-      .catch((e) => setError(e.message))
+      .catch((e) => setError(userFacingError(e, 'This signing link could not be opened. Please try again.')))
       .finally(() => setLoading(false));
   }, [token]);
 
@@ -574,7 +575,7 @@ const LeaseSigningPage: React.FC = () => {
     setPdfBlobError(null);
     setUseAdobePreview(adobePdfEmbedConfigured());
 
-    fetch(pdfUrl, { method: 'GET', credentials: 'omit' })
+    browserFetch(pdfUrl, { method: 'GET', credentials: 'omit' })
       .then(async (response) => {
         if (!response.ok) {
           throw new Error(`Could not load lease PDF (${response.status})`);
@@ -591,7 +592,7 @@ const LeaseSigningPage: React.FC = () => {
       .catch((e: Error) => {
         if (!cancelled) {
           setPdfBlobUrl(null);
-          setPdfBlobError(e.message || 'Could not load lease PDF. Try Open in new tab.');
+          setPdfBlobError(userFacingError(e, 'Could not load the lease PDF. Try Open in new tab.'));
         }
       })
       .finally(() => {
@@ -632,7 +633,7 @@ const LeaseSigningPage: React.FC = () => {
         stamp: f.stamp,
       }));
       // Do not bake HTML blank edits into the lease — terms are locked at generate time.
-      const res = await fetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`, {
+      const res = await browserFetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -666,7 +667,7 @@ const LeaseSigningPage: React.FC = () => {
         }
       })();
     } catch (e: any) {
-      setSubmitError(e.message || 'Something went wrong. Please try again.');
+      setSubmitError(userFacingError(e, 'Something went wrong. Please try again.'));
     } finally {
       setSubmitting(false);
     }
