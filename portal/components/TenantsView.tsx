@@ -1723,9 +1723,6 @@ Landlord                            Tenant
                                     Income is {flag.multipleLabel} rent
                                   </p>
                                 )}
-                                <p className={`text-[11px] mt-1 ${flag.below ? 'text-amber-700/90' : 'text-indigo-700/80'}`}>
-                                  Guideline: about 3× rent (1 : 3)
-                                </p>
                              </div>
                              </div>
                              {flag.below && (
