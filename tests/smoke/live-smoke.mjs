@@ -79,7 +79,7 @@ async function checkJsIsNotHtml(jsPath) {
 async function checkRegressionStrings(bundle, chunkUrls) {
   const needles = [
     'Lease questions',
-    'without signing',
+    'Send message',
     'View lease PDF only',
     'e.g. NC',
     'send_note',
