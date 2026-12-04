@@ -7,6 +7,7 @@
 
 import { stripBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
+import { browserFetch } from '../utils/userFacingError';
 
 export type AuthPortal = 'admin' | 'manager' | 'tenant';
 
@@ -116,7 +117,7 @@ export const login = async (
   password: string,
   portal: AuthPortal = detectAuthPortal(),
 ): Promise<LoginResponse> => {
-  const response = await fetch(`${API_URL}/accounts/login/`, {
+  const response = await browserFetch(`${API_URL}/accounts/login/`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -224,7 +225,7 @@ export const refreshAccessToken = async (): Promise<{ access: string; refresh: s
     throw new Error('No refresh token available');
   }
 
-  const response = await fetch(`${API_URL}/accounts/token/refresh/`, {
+  const response = await browserFetch(`${API_URL}/accounts/token/refresh/`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

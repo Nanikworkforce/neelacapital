@@ -1,6 +1,15 @@
 @import "tailwindcss";
 
-@tailwind base;
+/* Keep v3 CDN border color so existing `border` classes look the same. */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentcolor);
+  }
+}
 
 /* Neela admin — shared aesthetic utilities */
 
@@ -613,6 +622,3 @@
     flex: 0 1 auto;
   }
 }
-
-@tailwind components;
-@tailwind utilities;

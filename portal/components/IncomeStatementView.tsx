@@ -18,6 +18,7 @@ import ViewportPortal from './ViewportPortal';
 import { usePollWhileVisible } from '../hooks/usePollWhileVisible';
 import { assetUrl } from '../utils/basePath';
 import { formatDateMMDDYYYY } from '../utils/date';
+import { isNetworkFailure } from '../utils/userFacingError';
 import {
   BELLA_JESS_2026_YEARLY,
   BELLA_JESS_OVERVIEW,
@@ -970,7 +971,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
         if (signal?.aborted) return;
         // One retry after connection-pressure / transient network failures.
         const msg = e instanceof Error ? e.message : '';
-        if (msg.includes('Failed to fetch') || msg.includes('NetworkError') || msg.includes('Load failed')) {
+        if (isNetworkFailure(e) || msg.includes('reach the server')) {
           await new Promise((r) => setTimeout(r, 700));
           if (signal?.aborted) return;
           await attemptLoad();

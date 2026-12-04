@@ -60,6 +60,7 @@ elif DEBUG:
     ALLOWED_HOSTS = ['*']
 else:
     ALLOWED_HOSTS = [
+        'neela-backend-96ia.onrender.com',
         'neela-backend-dfmg.onrender.com',
         'neelacapital.com',
         'www.neelacapital.com',
@@ -456,7 +457,7 @@ if not DEBUG:
     CSRF_TRUSTED_ORIGINS = [
         o.strip() for o in os.environ.get(
             'CSRF_TRUSTED_ORIGINS',
-            'https://neelacapital.com,https://www.neelacapital.com,https://neela-backend-dfmg.onrender.com',
+            'https://neelacapital.com,https://www.neelacapital.com,https://neela-backend-96ia.onrender.com,https://neela-backend-dfmg.onrender.com',
         ).split(',')
         if o.strip()
     ]

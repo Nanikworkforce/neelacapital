@@ -2,6 +2,7 @@ import { Tenant, Payment, MaintenanceRequest, Listing, Property, LeaseSigningMet
 import { getAuthHeader, clearInvalidTokens, refreshAccessToken, refreshTokenIfNeeded } from './auth';
 import { applyListingImages } from '../utils/listingImages';
 import { getApiOrigin } from '../utils/apiOrigin';
+import { browserFetch, isNetworkFailure } from '../utils/userFacingError';
 import { resolveLeaseDatesFromApplication } from '../utils/date';
 
 // In dev, use Vite proxy (/api → backend) unless VITE_API_URL is set explicitly.
@@ -97,16 +98,7 @@ const withFreshAuthHeaders = (headers: HeadersInit | undefined): HeadersInit => 
   return next;
 };
 
-const isNetworkFetchError = (error: unknown): boolean => {
-  if (!(error instanceof Error)) return false;
-  const msg = error.message || '';
-  return (
-    error.name === 'TypeError' ||
-    msg === 'Failed to fetch' ||
-    msg.includes('NetworkError') ||
-    msg.includes('Load failed')
-  );
-};
+const isNetworkFetchError = isNetworkFailure;
 
 const fetchWithAuth = async (
   url: string,
@@ -124,7 +116,7 @@ const fetchWithAuth = async (
     await refreshTokenIfNeeded();
   }
   let headers = wantsAuth ? withFreshAuthHeaders(options.headers) : options.headers;
-  const run = () => fetch(url, { ...options, headers });
+  const run = () => browserFetch(url, { ...options, headers });
 
   let response: Response;
   try {
@@ -137,7 +129,7 @@ const fetchWithAuth = async (
       await refreshTokenIfNeeded();
       headers = withFreshAuthHeaders(options.headers);
     }
-    response = await fetch(url, { ...options, headers });
+    response = await browserFetch(url, { ...options, headers });
   }
 
   // If we get a 401 and retry is enabled, try to refresh token and retry
@@ -146,7 +138,7 @@ const fetchWithAuth = async (
     if (isRefreshing && refreshPromise) {
       await refreshPromise;
       headers = withFreshAuthHeaders(options.headers);
-      response = await fetch(url, { ...options, headers });
+      response = await browserFetch(url, { ...options, headers });
     } else {
       isRefreshing = true;
       refreshPromise = (async () => {
@@ -164,7 +156,7 @@ const fetchWithAuth = async (
       try {
         await refreshPromise;
         headers = withFreshAuthHeaders(options.headers);
-        response = await fetch(url, { ...options, headers });
+        response = await browserFetch(url, { ...options, headers });
       } catch {
         return response;
       }
@@ -1151,7 +1143,7 @@ export const api = {
     phone?: string;
     source?: 'website' | 'portal';
   }): Promise<Inquiry> => {
-    const response = await fetch(`${API_URL}/inquiries/`, {
+    const response = await browserFetch(`${API_URL}/inquiries/`, {
       method: 'POST',
       headers: getHeaders(true, false),
       body: JSON.stringify({
@@ -1193,7 +1185,7 @@ export const api = {
   },
 
   getListings: async (): Promise<Listing[]> => {
-    const response = await fetch(`${API_URL}/listings/`, {
+    const response = await browserFetch(`${API_URL}/listings/`, {
       headers: getHeaders(false),
     });
     if (!response.ok) throw new Error('Failed to fetch listings');
@@ -1292,7 +1284,7 @@ export const api = {
       headers = getHeaders();
     }
     
-    const response = await fetch(`${API_URL}/tenants/`, {
+    const response = await browserFetch(`${API_URL}/tenants/`, {
       method: 'POST',
       headers,
       body,
@@ -1362,7 +1354,7 @@ export const api = {
   },
 
   deleteTenant: async (id: string): Promise<void> => {
-    const response = await fetch(`${API_URL}/tenants/${id}/`, {
+    const response = await browserFetch(`${API_URL}/tenants/${id}/`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
@@ -1416,7 +1408,7 @@ export const api = {
 
   createMaintenanceRequest: async (requestData: Partial<MaintenanceRequest>): Promise<MaintenanceRequest> => {
     const backendData = api.mapMaintenanceToBackend(requestData);
-    const response = await fetch(`${API_URL}/maintenance/`, {
+    const response = await browserFetch(`${API_URL}/maintenance/`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(backendData),
@@ -1430,7 +1422,7 @@ export const api = {
 
   updateMaintenanceRequest: async (id: string, requestData: Partial<MaintenanceRequest>): Promise<MaintenanceRequest> => {
     const backendData = api.mapMaintenanceToBackend(requestData);
-    const response = await fetch(`${API_URL}/maintenance/${id}/`, {
+    const response = await browserFetch(`${API_URL}/maintenance/${id}/`, {
       method: 'PATCH',
       headers: getHeaders(),
       body: JSON.stringify(backendData),
@@ -1443,7 +1435,7 @@ export const api = {
   },
 
   deleteMaintenanceRequest: async (id: string): Promise<void> => {
-    const response = await fetch(`${API_URL}/maintenance/${id}/`, {
+    const response = await browserFetch(`${API_URL}/maintenance/${id}/`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
@@ -1491,7 +1483,7 @@ export const api = {
     const hasAuth = !!getAuthHeader();
     const response = hasAuth
       ? await fetchWithAuth(`${API_URL}/properties/`, { headers: getHeaders(false, true) })
-      : await fetch(`${API_URL}/properties/`, { headers: getHeaders(false, false) });
+      : await browserFetch(`${API_URL}/properties/`, { headers: getHeaders(false, false) });
 
     if (!response.ok) throw new Error('Failed to fetch properties');
     const data = await response.json();
@@ -1588,7 +1580,7 @@ export const api = {
       headers['Authorization'] = authHeader;
     }
     
-    const response = await fetch(`${API_URL}/properties/`, {
+    const response = await browserFetch(`${API_URL}/properties/`, {
       method: 'POST',
       headers,
       body,
@@ -1681,7 +1673,7 @@ export const api = {
       headers['Authorization'] = authHeader;
     }
     
-    const response = await fetch(`${API_URL}/properties/${id}/`, {
+    const response = await browserFetch(`${API_URL}/properties/${id}/`, {
       method: 'PATCH',
       headers,
       body,
@@ -1711,7 +1703,7 @@ export const api = {
   },
 
   deleteProperty: async (id: string): Promise<void> => {
-    const response = await fetch(`${API_URL}/properties/${id}/`, {
+    const response = await browserFetch(`${API_URL}/properties/${id}/`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
@@ -1951,7 +1943,7 @@ export const api = {
   },
 
   getTenantProfileByToken: async (token: string): Promise<any> => {
-    const response = await fetch(`${API_URL}/tenant-profile/?token=${encodeURIComponent(token)}`);
+    const response = await browserFetch(`${API_URL}/tenant-profile/?token=${encodeURIComponent(token)}`);
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || 'This link is invalid or has expired.');
     return data;
@@ -1961,7 +1953,7 @@ export const api = {
     const form = new FormData();
     form.append('data', JSON.stringify(payload));
     photoIdFiles.forEach(f => form.append('photo_id_files', f));
-    const response = await fetch(`${API_URL}/tenant-profile/?token=${encodeURIComponent(token)}`, {
+    const response = await browserFetch(`${API_URL}/tenant-profile/?token=${encodeURIComponent(token)}`, {
       method: 'POST',
       body: form,
     });
@@ -2578,7 +2570,7 @@ export const api = {
     (input.incomeFiles || []).forEach((file) => {
       formData.append('income_verification_files_upload', file);
     });
-    const response = await fetch(`${API_URL}/tenants/${input.tenantId}/resubmit/`, {
+    const response = await browserFetch(`${API_URL}/tenants/${input.tenantId}/resubmit/`, {
       method: 'POST',
       body: formData,
     });
@@ -2591,7 +2583,7 @@ export const api = {
 
   // Check Application Status
   checkApplicationStatus: async (email: string, phone: string): Promise<any> => {
-    const response = await fetch(`${API_URL}/tenants/check_status/`, {
+    const response = await browserFetch(`${API_URL}/tenants/check_status/`, {
       method: 'POST',
       headers: getHeaders(true, false), // Public endpoint
       body: JSON.stringify({ email, phone }),
@@ -2744,7 +2736,7 @@ export const api = {
     const timeoutId = setTimeout(() => controller.abort(), 90000);
     let response: Response;
     try {
-      response = await fetch(`${API_URL}/short-stay-bookings/`, {
+      response = await browserFetch(`${API_URL}/short-stay-bookings/`, {
         method: 'POST',
         body: formData,
         signal: controller.signal,
@@ -2815,7 +2807,7 @@ export const api = {
 
   checkShortStayAvailability: async (propertyId: string, checkIn: string, checkOut: string): Promise<boolean> => {
     const params = new URLSearchParams({ property_id: propertyId, check_in: checkIn, check_out: checkOut });
-    const response = await fetch(`${API_URL}/short-stay-bookings/check-availability/?${params}`);
+    const response = await browserFetch(`${API_URL}/short-stay-bookings/check-availability/?${params}`);
     if (!response.ok) throw new Error('Failed to check availability');
     const data = await response.json();
     return !!data.available;
@@ -2842,7 +2834,7 @@ export const api = {
 
     let response: Response;
     try {
-      response = await fetch(`${API_URL}/short-stay-bookings/quote/?${params}`, {
+      response = await browserFetch(`${API_URL}/short-stay-bookings/quote/?${params}`, {
         signal: timeoutController.signal,
       });
     } catch (e) {
@@ -2883,7 +2875,7 @@ export const api = {
     blocked: { id: number; startDate: string; endDate: string; reason: string }[];
   }> => {
     const params = new URLSearchParams({ property_id: propertyId });
-    const response = await fetch(`${API_URL}/short-stay-bookings/booked-dates/?${params}`);
+    const response = await browserFetch(`${API_URL}/short-stay-bookings/booked-dates/?${params}`);
     if (!response.ok) throw new Error('Failed to fetch booked dates');
     const data = await response.json();
     return {
@@ -3166,7 +3158,7 @@ export const api = {
       check_out: checkOut,
       num_guests: String(numGuests),
     });
-    const response = await fetch(`${API_URL}/short-stay-bookings/pricing-recommendation/?${params}`);
+    const response = await browserFetch(`${API_URL}/short-stay-bookings/pricing-recommendation/?${params}`);
     if (!response.ok) throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Failed to get pricing tip'));
     const d = await response.json();
     return {
@@ -3192,7 +3184,7 @@ export const api = {
   },
 
   signupPropertyManager: async (input: PropertyManagerSignupInput): Promise<{ status: string; message: string; email: string }> => {
-    const response = await fetch(`${API_URL}/property-managers/signup/`, {
+    const response = await browserFetch(`${API_URL}/property-managers/signup/`, {
       method: 'POST',
       headers: getHeaders(true, false),
       body: JSON.stringify({
