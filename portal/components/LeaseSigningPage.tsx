@@ -636,15 +636,19 @@ const LeaseSigningPage: React.FC = () => {
         stamp: f.stamp,
       }));
       // Do not bake HTML blank edits into the lease — terms are locked at generate time.
-      const res = await browserFetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          values,
-          fields: fieldsPayload,
-          signer_note: signerNote.trim() || undefined,
-        }),
-      });
+      const res = await browserFetch(
+        `${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            values,
+            fields: fieldsPayload,
+            signer_note: signerNote.trim() || undefined,
+          }),
+        },
+        120_000,
+      );
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || 'Submission failed.');
       const nextPdf =

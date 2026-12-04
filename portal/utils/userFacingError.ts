@@ -32,12 +32,16 @@ function networkError(): Error {
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-/** fetch() that gives up after 20s and throws a plain message instead of "Failed to fetch". */
-export async function browserFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+/** fetch() that gives up after 20s (or timeoutMs) and throws a plain message instead of "Failed to fetch". */
+export async function browserFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<Response> {
   const callerSignal = init?.signal;
   const timeoutSignal =
     typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      ? AbortSignal.timeout(timeoutMs)
       : undefined;
   const signal =
     callerSignal && timeoutSignal && typeof AbortSignal.any === 'function'
