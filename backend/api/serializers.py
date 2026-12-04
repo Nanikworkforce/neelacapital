@@ -280,10 +280,10 @@ class TenantSerializer(serializers.ModelSerializer):
                         '(for yourself and all adult occupants).'
                     )
                 })
-            if len(income_verification_uploads) < 2:
+            if len(income_verification_uploads) < 1:
                 raise serializers.ValidationError({
                     'income_verification_files_upload': (
-                        'Please upload 2 most recent pay stubs or 2 months of bank statements.'
+                        'Please upload pay stubs or bank statements.'
                     )
                 })
         

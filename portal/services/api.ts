@@ -1292,13 +1292,15 @@ export const api = {
     
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ detail: 'Failed to create tenant' }));
-      // Handle Django REST Framework error format
-      const errorMessage = errorData.detail || errorData.message || 
+      const fieldError = Object.values(errorData).find((value) => {
+        if (typeof value === 'string' && value.trim()) return true;
+        return Array.isArray(value) && typeof value[0] === 'string' && value[0].trim();
+      });
+      const fieldText = Array.isArray(fieldError) ? fieldError[0] : fieldError;
+      const errorMessage = errorData.detail || errorData.message ||
         (errorData.non_field_errors && errorData.non_field_errors[0]) ||
         (Array.isArray(errorData.email) && errorData.email[0]) ||
-        (typeof errorData === 'object' && Object.keys(errorData).length > 0 
-          ? JSON.stringify(errorData) 
-          : 'Application Failed');
+        (typeof fieldText === 'string' ? fieldText : 'Application failed. Please try again.');
       throw new Error(errorMessage);
     }
     
