@@ -3257,6 +3257,49 @@ class LeaseTemplateViewSet(viewsets.ModelViewSet):
     @action(
         detail=True,
         methods=['post'],
+        url_path=r'versions/(?P<vid>[^/.]+)/suggest_fields',
+        permission_classes=[IsAuthenticated],
+    )
+    def suggest_version_fields(self, request, pk=None, vid=None):
+        """
+        Suggest signature/date/initials placements for an uploaded (or draft) PDF.
+        Label search first; Gemini fills gaps when configured. Does not persist —
+        Place fields UI applies suggestions for staff review before Save.
+        """
+        from .lease_suggest_fields import suggest_signing_fields
+        from .models import DocumentTemplateVersion
+
+        template = self.get_object()
+        try:
+            version = template.versions.get(pk=vid)
+        except DocumentTemplateVersion.DoesNotExist:
+            return Response({'error': 'Version not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if not version.pdf_file:
+            return Response(
+                {'error': 'This version has no PDF to analyze.', 'fields': [], 'source': 'none'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            pdf_bytes = read_filefield_bytes(version.pdf_file)
+        except Exception as e:
+            logger.warning('suggest_version_fields read failed: %s', e)
+            return Response(
+                {'error': f'Could not read PDF: {e}', 'fields': [], 'source': 'none'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not pdf_bytes:
+            return Response(
+                {'error': 'PDF was empty.', 'fields': [], 'source': 'none'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        result = suggest_signing_fields(pdf_bytes)
+        return Response(result, status=status.HTTP_200_OK)
+
+    @action(
+        detail=True,
+        methods=['post'],
         url_path=r'versions/(?P<vid>[^/.]+)/publish',
     )
     def publish_version(self, request, pk=None, vid=None):

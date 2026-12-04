@@ -1806,6 +1806,21 @@ export const api = {
     return blob;
   },
 
+  suggestLeaseTemplateVersionFields: async (
+    templateId: string | number,
+    versionId: string | number,
+  ): Promise<{ fields: any[]; source?: string; warnings?: string[]; count?: number }> => {
+    const response = await fetchWithAuth(
+      `${API_URL}/lease-templates/${templateId}/versions/${versionId}/suggest_fields/`,
+      { method: 'POST', headers: getHeaders() },
+    );
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ detail: 'Could not suggest signature fields' }));
+      throw new Error(error.detail || error.error || error.message || 'Could not suggest signature fields');
+    }
+    return await response.json();
+  },
+
   saveLeaseTemplateVersionFields: async (
     templateId: string | number,
     versionId: string | number,

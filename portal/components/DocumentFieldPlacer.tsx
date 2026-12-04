@@ -29,6 +29,8 @@ export interface DocumentFieldPlacerProps {
   templateId: number;
   versionId: number;
   title?: string;
+  /** When the version has no fields yet, ask the server to suggest placements. */
+  autoSuggest?: boolean;
   onClose: () => void;
   onSaved?: (fields: DesignerField[]) => void;
 }
@@ -37,6 +39,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
   templateId,
   versionId,
   title = 'Place signature fields',
+  autoSuggest = true,
   onClose,
   onSaved,
 }) => {
@@ -75,9 +78,31 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
       try {
         const versions = await api.getLeaseTemplateVersions(templateId);
         const ver = (versions || []).find((v: any) => Number(v.id) === Number(versionId));
+        const existing: DesignerField[] = ver?.fields || [];
         if (!cancelled) {
-          setFields(ver?.fields || []);
+          setFields(existing);
           setPageCount(ver?.page_count || 1);
+        }
+        let openOnPage = 1;
+        if (autoSuggest && existing.length === 0) {
+          try {
+            const suggested = await api.suggestLeaseTemplateVersionFields(templateId, versionId);
+            const next = (suggested?.fields || []) as DesignerField[];
+            if (!cancelled && next.length) {
+              setFields(next);
+              openOnPage = next[0]?.page_number || 1;
+              const via = String(suggested.source || '').includes('gemini')
+                ? 'AI suggested'
+                : 'Suggested';
+              setMessage(
+                `${via} ${next.length} field${next.length === 1 ? '' : 's'}. Review them, then Save fields before sending.`,
+              );
+            } else if (!cancelled && suggested?.warnings?.[0]) {
+              setMessage(suggested.warnings[0]);
+            }
+          } catch {
+            // Suggestions are optional — staff can still place fields by hand.
+          }
         }
         const blob = await api.getLeaseTemplateVersionPdfBlob(templateId, versionId);
         if (cancelled) return;
@@ -88,8 +113,9 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
         pdfDocRef.current = pdf;
         if (!cancelled) {
           setPageCount(pdf.numPages);
-          setPage(1);
-          await renderPage(1);
+          const start = Math.min(Math.max(1, openOnPage), pdf.numPages);
+          setPage(start);
+          await renderPage(start);
         }
       } catch (e: any) {
         if (!cancelled) {
@@ -106,7 +132,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
       cancelled = true;
       if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
     };
-  }, [templateId, versionId, renderPage]);
+  }, [templateId, versionId, renderPage, autoSuggest]);
 
   useEffect(() => {
     renderPage(page).catch(() => undefined);
@@ -201,7 +227,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div>
             <h3 className="text-lg font-bold text-slate-900">{title}</h3>
-            <p className="text-xs text-slate-600">Place signature, date, and initials fields, then save before sending.</p>
+            <p className="text-xs text-slate-600">Suggested fields are a starting point. Move them if needed, then save before sending.</p>
           </div>
           <button
             type="button"
