@@ -13,6 +13,10 @@ import ShortStaysPublicPage from './components/ShortStaysPublicPage';
 import CompleteProfilePage from './components/CompleteProfilePage';
 import { isAuthenticated, getCurrentUser } from './services/auth';
 
+// Baked into the main chunk so each CI deploy gets a fresh hashed filename.
+// Needed when Hostinger CDN has cached a bad HTML body under a prior .js URL.
+void import.meta.env.VITE_DEPLOY_ID;
+
 // After Hostinger cleans old hashed chunks during deploy, a tab with a stale
 // shell can white-screen on lazy routes (Income Statement, etc.). Reload once.
 const CHUNK_RELOAD_KEY = 'neela_vite_chunk_reload';
