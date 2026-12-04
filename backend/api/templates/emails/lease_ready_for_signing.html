@@ -81,11 +81,18 @@
         
         <p>Please review the lease agreement carefully. Once you're ready, you can sign it electronically right inside the Neela tenant portal — no account or login required.</p>
 
-        <div style="text-align: center;">
-            <a href="{{ signing_url }}" class="button" style="{{ cta_style|default:'display:inline-block;background-color:#000000;color:#ffffff !important;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;border:2px solid #000000;' }}">Review &amp; Sign Lease</a>
-        </div>
+        <!-- Path-based signing_url (…/sign-lease/<uuid>) — do not wrap with ESP trackers -->
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 24px auto;">
+            <tr>
+                <td align="center" bgcolor="#000000" style="border-radius:6px;border:2px solid #000000;">
+                    <a href="{{ signing_url }}" class="button" target="_blank" rel="noopener noreferrer" style="{{ cta_style|default:'display:inline-block;background-color:#000000;color:#ffffff !important;padding:14px 28px;text-decoration:none;border-radius:6px;font-weight:600;font-size:16px;border:2px solid #000000;' }}">Review &amp; Sign Lease</a>
+                </td>
+            </tr>
+        </table>
 
-        <p style="font-size: 13px; color: #6b7280;">Or copy this link into your browser:<br>{{ signing_url }}</p>
+        <p style="font-size: 13px; color: #6b7280;">If the button does not work, open this link:<br>
+            <a href="{{ signing_url }}" target="_blank" rel="noopener noreferrer" style="color:#0f172a;word-break:break-all;">{{ signing_url }}</a>
+        </p>
 
         <p><strong>Important:</strong> This link expires in 7 days. Please review all terms and conditions before signing. If you have any questions, contact the property management office before signing.</p>
         

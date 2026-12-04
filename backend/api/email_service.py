@@ -60,6 +60,18 @@ def get_tenant_login_url() -> str:
     return f"{get_frontend_url()}/tenant"
 
 
+def build_lease_signing_url(token: str) -> str:
+    """
+    Path-based lease signing URL for emails and admin copy-links.
+
+    Query-string tokens (?token=) are often stripped or rewritten by Yahoo/Outlook
+    Safe Links and ESP click trackers. Putting the UUID in the path survives that.
+    Legacy /portal/sign-lease?token=… links still work in the SPA.
+    """
+    tok = (token or '').strip()
+    return f"{get_frontend_url()}/sign-lease/{tok}"
+
+
 # Shared email CTA style: black background, white text (readable in all clients)
 EMAIL_CTA_STYLE = (
     "display:inline-block;background-color:#000000;color:#ffffff !important;"
@@ -159,6 +171,7 @@ def send_email_with_logging(
     related_model='',
     related_id=None,
     tenant=None,
+    track_clicks=None,
 ):
     """
     Wrapper around send_mail with proper logging, validation, and error handling.
@@ -172,6 +185,8 @@ def send_email_with_logging(
         html_message: Optional HTML message
         email_type: Description of email type for logging
         raise_on_failure: If True, raise RuntimeError when send fails (admin-triggered flows)
+        track_clicks: When False, disable ESP click/open tracking (Anymail + SendGrid).
+            Use for lease signing links so wrappers cannot strip the token.
     
     Returns:
         Number of emails sent (0 on failure when raise_on_failure is False)
@@ -213,16 +228,42 @@ def send_email_with_logging(
     # Always surface errors when caller requires success (e.g. Send Lease);
     # otherwise fail_silently only in production.
     fail_silently = False if raise_on_failure else (not getattr(settings, 'DEBUG', False))
+
+    def _send_via_anymail_message():
+        """Send with optional ESP tracking overrides (lease signing links)."""
+        msg = EmailMultiAlternatives(
+            subject=subject,
+            body=message,
+            from_email=from_email,
+            to=recipient_list,
+        )
+        if html_message:
+            msg.attach_alternative(html_message, 'text/html')
+        if track_clicks is False:
+            # Anymail high-level flags (SendGrid / compatible backends)
+            msg.track_clicks = False
+            msg.track_opens = False
+            # SendGrid v3 explicit payload (ignored by non-SendGrid backends)
+            msg.esp_extra = {
+                'tracking_settings': {
+                    'click_tracking': {'enable': False, 'enable_text': False},
+                    'open_tracking': {'enable': False},
+                }
+            }
+        return msg.send(fail_silently=fail_silently)
     
     try:
-        result = send_mail(
-            subject=subject,
-            message=message,
-            from_email=from_email,
-            recipient_list=recipient_list,
-            html_message=html_message,
-            fail_silently=fail_silently
-        )
+        if track_clicks is False:
+            result = _send_via_anymail_message()
+        else:
+            result = send_mail(
+                subject=subject,
+                message=message,
+                from_email=from_email,
+                recipient_list=recipient_list,
+                html_message=html_message,
+                fail_silently=fail_silently
+            )
         
         if result > 0:
             logger.info(f"{email_type} sent successfully to {recipient_list} (sent {result} email(s))")
@@ -1505,10 +1546,8 @@ def _send_lease_ready_for_signing(legal_document_id, token=None):
             "Update the application email and try again."
         )
 
-    frontend_url = get_frontend_url()
-
     if token:
-        signing_url = f"{frontend_url}/sign-lease?token={token}"
+        signing_url = build_lease_signing_url(str(token))
     else:
         # Fallback: send tenant to the login page with instructions
         signing_url = get_tenant_login_url()
@@ -1549,6 +1588,8 @@ Neela Property Management Team
         html_message=html_message,
         email_type=f"lease ready email (document {legal_doc.id})",
         raise_on_failure=True,
+        # Keep raw hrefs — ESP click wrappers strip path/query tokens for some inboxes.
+        track_clicks=False,
     )
     return recipient
 
@@ -1746,7 +1787,7 @@ def _send_landlord_lease_ready_to_sign(legal_document_id: int, token: str | None
 
     signing_url = None
     if token:
-        signing_url = f"{get_frontend_url()}/sign-lease?token={token}"
+        signing_url = build_lease_signing_url(str(token))
 
     subject = (
         f"[Neela Capital] Signature needed — "
@@ -1783,7 +1824,9 @@ Neela Property Management Team
             Review &amp; Complete Signature
           </a>
         </p>
-        <p style="color:#64748b;font-size:13px;">Or copy this link: {signing_url}</p>
+        <p style="color:#64748b;font-size:13px;">Or open this link:<br>
+          <a href="{signing_url}" style="color:#0f172a;word-break:break-all;">{signing_url}</a>
+        </p>
         """
     html_message += """
     <p>Only after this signature is complete will both parties be marked done and the tenant receive their account setup email.</p>
@@ -1796,6 +1839,7 @@ Neela Property Management Team
         recipient_list=recipients,
         html_message=html_message,
         email_type=f"landlord signing notification (document {legal_doc.id})",
+        track_clicks=False,
     )
 
 
@@ -1877,7 +1921,7 @@ def _send_occupant_lease_ready_for_signing(legal_document_id: int, token: str | 
     if not token:
         raise RuntimeError("Occupant signing token is required.")
 
-    signing_url = f"{get_frontend_url()}/sign-lease?token={token}"
+    signing_url = build_lease_signing_url(str(token))
     subject = f'Please Sign the Lease – {legal_doc.tenant.property_unit}'
 
     plain_message = f"""Lease Agreement — Occupant Signature Needed
@@ -1905,7 +1949,9 @@ Neela Property Management Team
         Review &amp; Sign Lease
       </a>
     </p>
-    <p style="color:#64748b;font-size:13px;">Or copy this link: {signing_url}</p>
+    <p style="color:#64748b;font-size:13px;">Or open this link:<br>
+      <a href="{signing_url}" style="color:#0f172a;word-break:break-all;">{signing_url}</a>
+    </p>
     <p>This link expires in 7 days.</p>
     """
 
@@ -1917,6 +1963,7 @@ Neela Property Management Team
         html_message=html_message,
         email_type=f"occupant lease ready email (document {legal_doc.id})",
         raise_on_failure=True,
+        track_clicks=False,
     )
     return recipient
 
