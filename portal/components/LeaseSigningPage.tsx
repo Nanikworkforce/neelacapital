@@ -592,7 +592,7 @@ const LeaseSigningPage: React.FC = () => {
       .catch((e: Error) => {
         if (!cancelled) {
           setPdfBlobUrl(null);
-          setPdfBlobError(userFacingError(e, 'Could not load the lease PDF. Try View PDF only.'));
+          setPdfBlobError(userFacingError(e, 'Could not load the lease PDF. Try View lease PDF only.'));
         }
       })
       .finally(() => {
@@ -891,7 +891,7 @@ const LeaseSigningPage: React.FC = () => {
               </svg>
               <span>
                 <strong>{tenantName}</strong> has already signed. Review the lease on this page, then continue to the bottom to complete your signature.
-                {' '}Opening “View PDF only” is for reading — come back here to sign.
+                {' '}Opening “View lease PDF only” is for reading — come back here to sign.
               </span>
             </div>
           ) : isOccupantParty ? (
@@ -901,7 +901,7 @@ const LeaseSigningPage: React.FC = () => {
               </svg>
               <span>
                 <strong>{tenantName}</strong> has signed. Review the lease on this page, then continue to the bottom to add your signature.
-                {' '}Opening “View PDF only” is for reading — come back here to sign.
+                {' '}Opening “View lease PDF only” is for reading — come back here to sign.
               </span>
             </div>
           ) : (
@@ -911,7 +911,7 @@ const LeaseSigningPage: React.FC = () => {
               </svg>
               <span>
                 Please review the full lease on this page — scroll through every page — then continue to the bottom to sign.
-                {' '}“View PDF only” opens the file to read; return to this tab to sign.
+                {' '}“View lease PDF only” opens the file to read; return to this tab to sign.
               </span>
             </div>
           )}
@@ -934,11 +934,11 @@ const LeaseSigningPage: React.FC = () => {
                     className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
                     title="Opens the PDF to read only — come back to this page to sign"
                   >
-                    View PDF only
+                    View lease PDF only
                   </a>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-500 leading-snug">
-                  Opens the PDF to read or print. Come back to this page to sign at the bottom.
+                  Opens the lease PDF to read or print. Come back to this page to sign at the bottom.
                 </p>
               </div>
               {pdfBlobLoading && (
@@ -979,10 +979,10 @@ const LeaseSigningPage: React.FC = () => {
                     className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                     title="Opens the PDF to read only — come back to this page to sign"
                   >
-                    View PDF only
+                    View lease PDF only
                   </a>
                   <p className="text-xs text-slate-500 max-w-xs">
-                    That opens the file to read. Return to this page to sign.
+                    That opens the lease PDF to read. Return to this page to sign.
                   </p>
                 </div>
               )}
