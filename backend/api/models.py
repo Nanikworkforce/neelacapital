@@ -443,7 +443,9 @@ class DocumentTemplateVersion(models.Model):
     )
     version_number = models.PositiveIntegerField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT)
-    pdf_file = models.FileField(upload_to='lease_template_versions/', null=True, blank=True)
+    pdf_file = models.FileField(
+        upload_to='lease_template_versions/', null=True, blank=True, max_length=255
+    )
     file_hash = models.CharField(max_length=64, blank=True, default='')
     page_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -564,7 +566,9 @@ class LegalDocument(models.Model):
     delivery_method = models.CharField(max_length=50, null=True, blank=True)
     tracking_number = models.CharField(max_length=100, null=True, blank=True)
     # Lease-specific fields
-    pdf_file = models.FileField(upload_to='leases/', null=True, blank=True)
+    # max_length 255 — signed Cloudinary paths exceed Django's FileField default (100)
+    # and were truncating to "...04.p", which broke landlord counter-sign PDF loads.
+    pdf_file = models.FileField(upload_to='leases/', null=True, blank=True, max_length=255)
     signed_pdf_url = models.URLField(null=True, blank=True)
     signed_at = models.DateTimeField(null=True, blank=True)
     signing_audit = models.JSONField(null=True, blank=True, help_text="Who signed, when, IP, etc.")
