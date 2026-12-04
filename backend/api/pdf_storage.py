@@ -65,8 +65,8 @@ def download_cloudinary_file(
     resource_types=None,
     formats=None,
     *,
-    timeout: float = 6.0,
-    overall_deadline: float = 12.0,
+    timeout: float = 8.0,
+    overall_deadline: float = 20.0,
 ):
     """
     Download a file from Cloudinary with short timeouts and few attempts.
@@ -103,9 +103,9 @@ def download_cloudinary_file(
             if pid and pid not in candidates:
                 candidates.append(pid)
 
-        resource_types = resource_types or ['raw']
-        formats = formats or ['pdf']
-        # Prefer the common lease delivery first; skip long combinatorial probes.
+        # Signed leases may land as raw or image depending on the uploader path.
+        resource_types = resource_types or ['raw', 'image']
+        formats = formats or ['pdf', '']
         delivery_types = ['upload', 'authenticated']
 
         started = time.monotonic()
@@ -113,7 +113,55 @@ def download_cloudinary_file(
         def remaining() -> float:
             return max(0.5, overall_deadline - (time.monotonic() - started))
 
-        # 1) Admin API → secure_url (usually one round-trip when public_id is correct)
+        def _private_download(public_id: str, resource_type: str, file_format: str, delivery_type: str):
+            if not hasattr(cloudinary.utils, 'private_download_url'):
+                return None
+            # public_ids that already end in .pdf need an empty format; "pdf" doubles the suffix.
+            fmt = '' if (not file_format or public_id.lower().endswith('.pdf')) else file_format
+            download_url = cloudinary.utils.private_download_url(
+                public_id,
+                fmt,
+                resource_type=resource_type,
+                type=delivery_type,
+                attachment=False,
+            )
+            response = requests.get(download_url, timeout=min(timeout, remaining()))
+            if response.status_code == 200 and response.content:
+                return response.content
+            return None
+
+        # 1) Prefer authenticated private download — unsigned secure_url often 401s on this cloud.
+        for public_id in candidates[:4]:
+            if remaining() < 1:
+                break
+            for resource_type in resource_types[:2]:
+                for file_format in formats[:2]:
+                    for delivery_type in delivery_types:
+                        if remaining() < 1:
+                            break
+                        try:
+                            data = _private_download(
+                                public_id, resource_type, file_format, delivery_type
+                            )
+                            if data:
+                                logger.info(
+                                    'Downloaded Cloudinary file via private %s/%s: %s',
+                                    resource_type,
+                                    delivery_type,
+                                    public_id,
+                                )
+                                return data
+                        except Exception as e:
+                            logger.warning(
+                                'Error with %s/%s/%s: %s',
+                                public_id,
+                                resource_type,
+                                delivery_type,
+                                e,
+                            )
+                            continue
+
+        # 2) Admin API → secure_url (works only when the asset is publicly deliverable)
         for public_id in candidates[:3]:
             if remaining() < 1:
                 break
@@ -140,46 +188,6 @@ def download_cloudinary_file(
                         return response.content
                 except Exception as e:
                     logger.warning('Admin API secure_url failed for %s: %s', public_id, e)
-
-        # 2) private_download_url for a tight set of variants
-        for public_id in candidates[:2]:
-            if remaining() < 1:
-                break
-            for resource_type in resource_types[:1]:
-                for file_format in formats[:1]:
-                    for delivery_type in delivery_types:
-                        if remaining() < 1:
-                            break
-                        try:
-                            if not hasattr(cloudinary.utils, 'private_download_url') or not file_format:
-                                continue
-                            download_url = cloudinary.utils.private_download_url(
-                                public_id,
-                                format=file_format,
-                                resource_type=resource_type,
-                                type=delivery_type,
-                                attachment=False,
-                            )
-                            response = requests.get(
-                                download_url, timeout=min(timeout, remaining())
-                            )
-                            if response.status_code == 200 and response.content:
-                                logger.info(
-                                    'Downloaded Cloudinary file via %s/%s: %s',
-                                    resource_type,
-                                    delivery_type,
-                                    public_id,
-                                )
-                                return response.content
-                        except Exception as e:
-                            logger.warning(
-                                'Error with %s/%s/%s: %s',
-                                public_id,
-                                resource_type,
-                                delivery_type,
-                                e,
-                            )
-                            continue
 
         logger.error(
             'All download methods failed for: %s (tried %s in %.1fs)',

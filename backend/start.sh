@@ -20,6 +20,10 @@ python manage.py collectstatic --noinput
 echo "Checking for superuser creation..."
 python manage.py create_superuser_from_env
 
+# Point Edilberto lease #54 at the recoverable tenant-signed PDF (idempotent)
+echo "Repairing Edilberto lease PDF pointer if needed..."
+python manage.py repair_edilberto_lease_pdf || true
+
 # Start Celery worker in the background
 echo "Starting Celery worker..."
 celery -A neela_backend worker --loglevel=info --concurrency=2 &
