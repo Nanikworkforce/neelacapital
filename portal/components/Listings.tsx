@@ -55,8 +55,8 @@ const ListingCard: React.FC<{
         ${listing.price}/mo
       </div>
     </div>
-    <div className="p-7 flex-1 flex flex-col bg-white">
-      <h3 className="text-2xl font-bold text-slate-900 mb-3 tracking-tight">{listing.title}</h3>
+    <div className="p-4 sm:p-5 md:p-7 flex-1 flex flex-col bg-white">
+      <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-3 tracking-tight">{listing.title}</h3>
       <div className="flex items-start text-slate-600 mb-3 text-sm font-medium">
         <MapPin className="w-5 h-5 mr-2 mt-0.5 flex-shrink-0 text-indigo-500" />
         <span className="leading-relaxed">{listing.address}</span>
@@ -67,10 +67,10 @@ const ListingCard: React.FC<{
           {driveMin != null && <span className="font-medium">🚗 {driveMin} min drive</span>}
         </div>
       )}
-      <div className="flex items-center justify-between mb-4 text-sm text-slate-600 font-semibold bg-slate-50 rounded-xl p-4">
-        <div className="flex items-center gap-2"><BedDouble className="w-5 h-5 text-indigo-500"/> <span>{listing.beds} Beds</span></div>
-        <div className="flex items-center gap-2"><Bath className="w-5 h-5 text-indigo-500"/> <span>{listing.baths} Baths</span></div>
-        <div className="flex items-center gap-2"><Maximize className="w-5 h-5 text-indigo-500"/> <span>{listing.sqft} sqft</span></div>
+      <div className="grid grid-cols-3 gap-2 mb-4 text-xs sm:text-sm text-slate-600 font-semibold bg-slate-50 rounded-xl p-3 sm:p-4">
+        <div className="flex min-w-0 items-center gap-1.5"><BedDouble className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.beds} Beds</span></div>
+        <div className="flex min-w-0 items-center gap-1.5"><Bath className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.baths} Baths</span></div>
+        <div className="flex min-w-0 items-center gap-1.5"><Maximize className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.sqft} sqft</span></div>
       </div>
 
       <div className="mb-4 text-sm text-slate-700 space-y-1">
@@ -86,7 +86,7 @@ const ListingCard: React.FC<{
         <p>Deposit: <span className="font-semibold">{formatUsd(standardDeposit(listing))}</span></p>
       </div>
 
-      <div className="flex items-center justify-between mb-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 text-sm">
         <span className="text-slate-600 font-medium capitalize">{furnishingLabel.replace(/-/g, ' ')}</span>
         {listing.furnishingsBreakdown?.some((item) => /bills included|utilities included/i.test(item)) && (
           <span className="text-emerald-700 font-semibold">Bills included</span>
@@ -303,7 +303,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
   return (
     <div className="space-y-0 pb-16">
       {/* Hero Section */}
-      <div className="bg-gradient-to-br from-indigo-900 via-blue-900 to-indigo-900 text-white py-20 md:py-28 px-6 md:px-12 relative overflow-hidden">
+      <div className="bg-gradient-to-br from-indigo-900 via-blue-900 to-indigo-900 text-white py-12 sm:py-20 md:py-28 px-4 sm:px-6 md:px-12 relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-20 bg-cover bg-center"
           style={{ backgroundImage: `url(${assetUrl('/property-images/the-hideaway.jpg')})` }}
@@ -318,8 +318,8 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 <ArrowLeft className="h-4 w-4" />
                 Back to Neela Capital
               </a>
-              <h1 className="text-4xl md:text-6xl font-bold mb-6 leading-tight tracking-tight">Find your next home in Texas</h1>
-              <p className="text-indigo-100 text-xl mb-10 leading-relaxed font-medium">Browse our curated selection of premium rentals with transparent pricing and instant applications.</p>
+              <h1 className="text-3xl sm:text-4xl md:text-6xl font-bold mb-4 sm:mb-6 leading-tight tracking-tight">Find your next home in Texas</h1>
+              <p className="text-indigo-100 text-base sm:text-xl mb-8 sm:mb-10 leading-relaxed font-medium">Browse our curated selection of premium rentals with transparent pricing and instant applications.</p>
               
               <div className="flex flex-wrap items-center gap-4">
                  <button onClick={() => setView('check_status')} className="px-8 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-2xl shadow-emerald-500/30 transition-all duration-300 flex items-center gap-3 transform hover:-translate-y-1 focus:outline-none focus:ring-4 focus:ring-emerald-500/30">
@@ -337,8 +337,8 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
         className="sticky top-4 z-30 -mt-7 mb-2 px-4"
       />
 
-      <div id="listings" className="max-w-7xl mx-auto px-6 md:px-10 w-full pt-10">
-          <h2 className="text-4xl font-bold text-slate-900 mb-10 tracking-tight">Available Properties</h2>
+      <div id="listings" className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 w-full pt-8 sm:pt-10">
+          <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-6 sm:mb-10 tracking-tight">Available Properties</h2>
 
           {/* Filter */}
           <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
@@ -347,24 +347,24 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               <div className="flex items-center gap-2">
                 <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Bedrooms</label>
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => setFilterBeds(Math.max(0, filterBeds - 1))} className="p-1.5 rounded bg-white border border-slate-200 hover:bg-slate-100">
-                    <Minus className="w-3.5 h-3.5 text-slate-600" />
+                  <button type="button" aria-label="Fewer bedrooms" onClick={() => setFilterBeds(Math.max(0, filterBeds - 1))} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">
+                    <Minus className="w-4 h-4 text-slate-600" />
                   </button>
-                  <span className="w-6 text-center text-sm font-semibold text-slate-800">{filterBeds}</span>
-                  <button type="button" onClick={() => setFilterBeds(filterBeds + 1)} className="p-1.5 rounded bg-white border border-slate-200 hover:bg-slate-100">
-                    <Plus className="w-3.5 h-3.5 text-slate-600" />
+                  <span className="w-8 text-center text-sm font-semibold text-slate-800">{filterBeds}</span>
+                  <button type="button" aria-label="More bedrooms" onClick={() => setFilterBeds(filterBeds + 1)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">
+                    <Plus className="w-4 h-4 text-slate-600" />
                   </button>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Bathrooms</label>
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => setFilterBaths(Math.max(0, filterBaths - 1))} className="p-1.5 rounded bg-white border border-slate-200 hover:bg-slate-100">
-                    <Minus className="w-3.5 h-3.5 text-slate-600" />
+                  <button type="button" aria-label="Fewer bathrooms" onClick={() => setFilterBaths(Math.max(0, filterBaths - 1))} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">
+                    <Minus className="w-4 h-4 text-slate-600" />
                   </button>
-                  <span className="w-6 text-center text-sm font-semibold text-slate-800">{filterBaths}</span>
-                  <button type="button" onClick={() => setFilterBaths(filterBaths + 1)} className="p-1.5 rounded bg-white border border-slate-200 hover:bg-slate-100">
-                    <Plus className="w-3.5 h-3.5 text-slate-600" />
+                  <span className="w-8 text-center text-sm font-semibold text-slate-800">{filterBaths}</span>
+                  <button type="button" aria-label="More bathrooms" onClick={() => setFilterBaths(filterBaths + 1)} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">
+                    <Plus className="w-4 h-4 text-slate-600" />
                   </button>
                 </div>
               </div>
@@ -373,7 +373,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 <select
                   value={filterArea}
                   onChange={e => setFilterArea(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-sm text-slate-800 bg-white"
+                  className="w-full min-h-11 px-3 py-2 rounded-lg border border-slate-200 text-base sm:text-sm text-slate-800 bg-white"
                 >
                   <option value="">Any area</option>
                   {areaOptions.map(area => (
@@ -388,23 +388,23 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                   value={nearLocation}
                   onChange={e => setNearLocation(e.target.value)}
                   placeholder="e.g. Downtown Houston"
-                  className="w-full px-2.5 py-1.5 rounded border border-slate-200 text-sm text-slate-800 placeholder-slate-400"
+                  className="w-full min-h-11 px-3 py-2 rounded-lg border border-slate-200 text-base sm:text-sm text-slate-800 placeholder-slate-400"
                 />
                 <p className="text-[10px] text-slate-400 mt-1 mb-0.5">Suggested:</p>
                 <div className="flex flex-wrap gap-1">
                   {QUICK_LOCATIONS.map(loc => (
-                    <button key={loc} type="button" onClick={() => setNearLocation(loc)} className="text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 text-slate-600">
+                    <button key={loc} type="button" onClick={() => setNearLocation(loc)} className="min-h-10 text-xs px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 text-slate-600">
                       {loc}
                     </button>
                   ))}
                 </div>
               </div>
-              <div className="flex items-center gap-2 ml-auto">
-                <button type="button" onClick={applyFilters} disabled={geocoding} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium rounded-lg text-xs">
+              <div className="flex w-full sm:w-auto flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:ml-auto">
+                <button type="button" onClick={applyFilters} disabled={geocoding} className="min-h-11 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-lg text-sm">
                   {geocoding ? 'Calculating…' : 'Apply'}
                 </button>
                 {(appliedBeds != null || appliedBaths != null || appliedNear || appliedArea) && (
-                  <button type="button" onClick={clearFilters} className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium rounded-lg text-xs">
+                  <button type="button" onClick={clearFilters} className="min-h-11 px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold rounded-lg text-sm">
                     Clear
                   </button>
                 )}

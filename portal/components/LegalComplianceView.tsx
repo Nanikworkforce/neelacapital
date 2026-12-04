@@ -596,14 +596,14 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
         {/* 2. HISTORY TAB */}
         {activeTab === 'history' && (
            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-              <div className="p-6 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+              <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center bg-slate-50">
                  <div>
                     <h3 className="font-bold text-slate-800 text-lg">Compliance Audit Log</h3>
                     <p className="text-sm text-slate-500">Track delivery status of all sent legal notices.</p>
                  </div>
                  <button 
                     onClick={handleExportHistory}
-                    className="flex items-center px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 font-medium shadow-sm"
+                    className="flex items-center justify-center min-h-11 px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 font-medium shadow-sm"
                  >
                     <Download className="w-4 h-4 mr-2" /> Export CSV
                  </button>

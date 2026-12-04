@@ -27,7 +27,7 @@ export const FloatingPillSwitch: React.FC<FloatingPillSwitchProps> = ({
         role="tab"
         aria-selected={mode === 'rentals'}
         onClick={onSelectRentals}
-        className={`flex min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm ${
+        className={`flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-5 sm:text-sm ${
           mode === 'rentals'
             ? 'bg-slate-900 text-white shadow-md'
             : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
@@ -42,7 +42,7 @@ export const FloatingPillSwitch: React.FC<FloatingPillSwitchProps> = ({
         role="tab"
         aria-selected={mode === 'short-stay'}
         onClick={onSelectShortStay}
-        className={`flex min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-5 sm:py-2.5 sm:text-sm ${
+        className={`flex min-h-11 min-w-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-colors sm:gap-2 sm:px-5 sm:text-sm ${
           mode === 'short-stay'
             ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/25'
             : 'text-slate-600 hover:bg-amber-50 hover:text-amber-700'
