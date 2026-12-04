@@ -36,19 +36,22 @@ class TenantListSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         rep = super().to_representation(instance)
         helper = TenantSerializer(context=self.context)
-        rep['photo_id_files'] = helper._normalize_file_entries(instance.id, rep.get('photo_id_files'))
-        rep['income_verification_files'] = helper._normalize_file_entries(
-            instance.id, rep.get('income_verification_files')
-        )
-        rep['background_check_files'] = helper._normalize_file_entries(
-            instance.id, rep.get('background_check_files')
-        )
-        try:
-            rep['deposit_paid'] = bool(instance.deposit_is_paid())
-            rep['deposit_pending'] = bool(instance.deposit_payment_pending())
-        except Exception:
-            rep['deposit_paid'] = False
-            rep['deposit_pending'] = False
+        # Normalize document URLs for admin preview — avoid rework when urls already exist.
+        for key in ('photo_id_files', 'income_verification_files', 'background_check_files'):
+            entries = rep.get(key)
+            if not entries:
+                rep[key] = []
+                continue
+            needs_url = any(
+                isinstance(e, dict) and not e.get('url') and (e.get('path') or e.get('file'))
+                for e in entries
+            )
+            rep[key] = helper._normalize_file_entries(instance.id, entries) if needs_url else entries
+        # Do NOT call deposit_is_paid() / deposit_payment_pending() here — each one hits
+        # payments multiple times and made /tenants/ (and admin splash) extremely slow.
+        # Detail/retrieve + portal tenant payload still compute these flags.
+        rep.setdefault('deposit_paid', False)
+        rep.setdefault('deposit_pending', False)
         return rep
 
 
