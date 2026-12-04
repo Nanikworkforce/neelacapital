@@ -38,13 +38,13 @@ jobs:
         working-directory: website
         run: npm ci && npm run build
         env:
-          VITE_API_URL: https://neela-backend-96ia.onrender.com
+          VITE_API_URL: https://neela-backend-dfmg.onrender.com
 
       - name: Build portal
         working-directory: portal
         run: npm ci && npm run build
         env:
-          VITE_API_URL: https://neela-backend-96ia.onrender.com
+          VITE_API_URL: https://neela-backend-dfmg.onrender.com
           # Paalark Adobe Project → PDF Embed API client ID (domains: neelacapital.com)
           VITE_ADOBE_PDF_EMBED_CLIENT_ID: ${{ secrets.VITE_ADOBE_PDF_EMBED_CLIENT_ID }}
           # Forces a new main-chunk hash every deploy (CDN bust after bad HTML caches).
