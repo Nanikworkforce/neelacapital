@@ -820,8 +820,8 @@ const LeaseSigningPage: React.FC = () => {
     const copyUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     const openUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-8">
-      <div className="max-w-3xl w-full bg-white rounded-2xl shadow-lg p-8 text-center">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-3 py-6 sm:px-4 sm:py-8">
+      <div className="max-w-3xl w-full bg-white rounded-2xl shadow-lg p-4 sm:p-8 text-center">
         <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
           <svg className="w-7 h-7 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -850,7 +850,7 @@ const LeaseSigningPage: React.FC = () => {
         </div>
         <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden bg-slate-100 text-left">
           {signedPdfBlobUrl ? (
-            <iframe title="Signed lease PDF" src={signedPdfBlobUrl} className="w-full h-[70vh] bg-white" />
+            <iframe title="Signed lease PDF" src={signedPdfBlobUrl} className="w-full h-[50vh] sm:h-[70vh] bg-white" />
           ) : (
             <div className="h-[40vh] flex items-center justify-center px-6 text-center text-sm text-slate-600">
               Adding your signature to the lease…
@@ -895,12 +895,12 @@ const LeaseSigningPage: React.FC = () => {
 
       <div className="min-h-screen bg-slate-100 print:bg-white">
         {/* Top bar */}
-        <div className="no-print sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm px-4 py-3 flex items-center justify-between">
-          <div>
+        <div className="no-print sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <p className="font-bold text-slate-900 text-sm">Lease Agreement</p>
-            {data && <p className="text-xs text-slate-500">{tenantName} · {data.property_unit}</p>}
+            {data && <p className="text-xs text-slate-500 truncate">{tenantName} · {data.property_unit}</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => { void printLeasePdf(); }}
@@ -912,20 +912,23 @@ const LeaseSigningPage: React.FC = () => {
               </svg>
               Save / Print
             </button>
-            <div className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+            <div className={`px-2 py-1 rounded-full text-[10px] sm:text-xs font-bold whitespace-nowrap ${
               isLandlordParty ? 'bg-indigo-100 text-indigo-700'
                 : isOccupantParty ? 'bg-violet-100 text-violet-700'
                 : 'bg-amber-100 text-amber-700'
             }`}>
-              {isLandlordParty ? 'Signature Required'
-                : isOccupantParty ? 'Occupant Signature Required'
-                : 'Tenant Signature Required'}
+              <span className="sm:hidden">Sign</span>
+              <span className="hidden sm:inline">
+                {isLandlordParty ? 'Signature Required'
+                  : isOccupantParty ? 'Occupant Signature Required'
+                  : 'Tenant Signature Required'}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Document */}
-        <div className="max-w-3xl mx-auto px-4 py-8 print:px-0 print:py-0">
+        <div className="max-w-3xl mx-auto px-3 py-4 sm:px-4 sm:py-8 print:px-0 print:py-0">
           {isLandlordParty ? (
             <div className="no-print mb-4 flex items-start gap-3 px-4 py-3 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-900">
               <svg className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -961,7 +964,7 @@ const LeaseSigningPage: React.FC = () => {
           {data?.pdf_url && (
             <div className="no-print mb-6 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <p className="text-sm font-semibold text-slate-800">
                     {isOccupantParty
                       ? 'Lease PDF'
@@ -1024,7 +1027,7 @@ const LeaseSigningPage: React.FC = () => {
             </div>
           )}
 
-          <div className="lease-paper bg-white rounded-2xl shadow-md border border-slate-200 p-8 md:p-12 print:rounded-none print:shadow-none print:border-none">
+          <div className="lease-paper bg-white rounded-2xl shadow-md border border-slate-200 p-4 sm:p-8 md:p-12 print:rounded-none print:shadow-none print:border-none">
 
             {/* Prefer branded PDF; HTML fallback is read-only (no term edits). */}
             {!isLandlordParty && !isOccupantParty && !data?.pdf_url && renderReadOnlyBody(body)}
