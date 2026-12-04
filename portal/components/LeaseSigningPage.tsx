@@ -533,6 +533,9 @@ const LeaseSigningPage: React.FC = () => {
   const [pdfBlobError, setPdfBlobError] = useState<string | null>(null);
   const pdfBlobUrlRef = useRef<string | null>(null);
   const [signerNote, setSignerNote] = useState('');
+  const [sendingNote, setSendingNote] = useState(false);
+  const [noteSent, setNoteSent] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) { setError('No signing token found. Please use the link from your email.'); setLoading(false); return; }
@@ -670,6 +673,32 @@ const LeaseSigningPage: React.FC = () => {
       setSubmitError(userFacingError(e, 'Something went wrong. Please try again.'));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSendNote = async () => {
+    if (!token) return;
+    const note = signerNote.trim();
+    if (!note) {
+      setNoteError('Please enter your question or concern first.');
+      return;
+    }
+    setSendingNote(true);
+    setNoteError(null);
+    try {
+      const res = await browserFetch(`${BASE_URL}/api/sign-lease/?token=${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_note', signer_note: note }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'Could not send message.');
+      setNoteSent(true);
+      setSignerNote('');
+    } catch (e: any) {
+      setNoteError(userFacingError(e, 'Could not send your message. Please try again.'));
+    } finally {
+      setSendingNote(false);
     }
   };
 
@@ -1109,22 +1138,51 @@ const LeaseSigningPage: React.FC = () => {
                 </>
               )}
 
-              {/* Optional note to landlord — does not change the lease */}
-              {!isLandlordParty && !isOccupantParty && (
+              {/* Pre-sign question — sends without signing */}
+              {!isLandlordParty && (
                 <div className="mb-6 no-print p-4 rounded-xl border border-slate-200 bg-slate-50">
                   <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wide mb-1.5">
                     Message to landlord (optional)
                   </label>
                   <p className="text-xs text-slate-500 mb-2">
-                    Questions or requests only — this does not change the lease. Staff will follow up separately if needed.
+                    Have a concern before you sign? Send it here — this does not sign the lease and does not change the terms. Staff will follow up.
                   </p>
-                  <textarea
-                    value={signerNote}
-                    onChange={(e) => setSignerNote(e.target.value.slice(0, 2000))}
-                    rows={3}
-                    placeholder="e.g. I have a question about the move-in date…"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
-                  />
+                  {noteSent ? (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 space-y-2">
+                      <p>Message sent. You can keep reviewing and sign when you’re ready.</p>
+                      <button
+                        type="button"
+                        onClick={() => setNoteSent(false)}
+                        className="text-xs font-semibold text-emerald-900 underline underline-offset-2"
+                      >
+                        Send another message
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <textarea
+                        value={signerNote}
+                        onChange={(e) => {
+                          setSignerNote(e.target.value.slice(0, 2000));
+                          if (noteError) setNoteError(null);
+                        }}
+                        rows={3}
+                        placeholder="e.g. I have a question about the move-in date…"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                      />
+                      {noteError && (
+                        <p className="mt-2 text-sm text-rose-600">{noteError}</p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { void handleSendNote(); }}
+                        disabled={sendingNote || !signerNote.trim()}
+                        className="mt-3 inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {sendingNote ? 'Sending…' : 'Send message (without signing)'}
+                      </button>
+                    </>
+                  )}
                 </div>
               )}
 

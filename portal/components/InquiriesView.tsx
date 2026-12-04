@@ -14,8 +14,16 @@ const statusStyles: Record<string, string> = {
 const sourceLabels: Record<string, string> = {
   website: 'Main Website',
   portal: 'Portal',
+  lease_signing: 'Lease question',
   zillow: 'Zillow',
+  referral: 'Referral',
+  other: 'Other',
 };
+
+type InquiryBucket = 'lease_questions' | 'leads';
+
+const isLeaseQuestion = (item: Inquiry) =>
+  item.source === 'lease_signing' || item.leadCategory === 'lease_question';
 
 const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }> = ({
   onUnreadCountChange,
@@ -26,6 +34,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [sourceFilter, setSourceFilter] = useState<string>('All');
+  const [bucket, setBucket] = useState<InquiryBucket>('lease_questions');
   const [selected, setSelected] = useState<Inquiry | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -59,11 +68,20 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
     }).catch(() => {});
   });
 
-  const filtered = inquiries.filter((item) => {
+  const leaseQuestions = inquiries.filter(isLeaseQuestion);
+  const leadInquiries = inquiries.filter((item) => !isLeaseQuestion(item));
+  const bucketRows = bucket === 'lease_questions' ? leaseQuestions : leadInquiries;
+  const leaseNewCount = leaseQuestions.filter((i) => i.status === 'new').length;
+  const leadNewCount = leadInquiries.filter((i) => i.status === 'new').length;
+
+  const filtered = bucketRows.filter((item) => {
     const haystack = `${item.firstName} ${item.lastName} ${item.email} ${item.message} ${item.propertyAddress}`.toLowerCase();
     const matchesSearch = haystack.includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'All' || item.status === statusFilter;
-    const matchesSource = sourceFilter === 'All' || item.source === sourceFilter;
+    const matchesSource =
+      bucket === 'lease_questions'
+        ? true
+        : sourceFilter === 'All' || item.source === sourceFilter;
     return matchesSearch && matchesStatus && matchesSource;
   });
 
@@ -121,7 +139,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Inquiries</h2>
           <p className="text-slate-500 mt-1 text-sm">
-            Contact messages from the main website, portal, and Zillow
+            Lease signing questions stay separate from website / Zillow leads
             {newCount > 0 && (
               <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                 {newCount} new
@@ -142,7 +160,57 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => { setBucket('lease_questions'); setSourceFilter('All'); }}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border transition-colors ${
+            bucket === 'lease_questions'
+              ? 'bg-violet-700 text-white border-violet-700 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Lease questions
+          {leaseNewCount > 0 && (
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              bucket === 'lease_questions' ? 'bg-white/20 text-white' : 'bg-violet-100 text-violet-800'
+            }`}>
+              {leaseNewCount} new
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setBucket('leads')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border transition-colors ${
+            bucket === 'leads'
+              ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
+              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          Leads & contact
+          {leadNewCount > 0 && (
+            <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+              bucket === 'leads' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+            }`}>
+              {leadNewCount} new
+            </span>
+          )}
+        </button>
+      </div>
+
+      <div className={`bg-white rounded-xl border shadow-sm overflow-hidden ${
+        bucket === 'lease_questions' ? 'border-violet-200' : 'border-slate-200'
+      }`}>
+        <div className={`px-4 py-3 border-b text-sm ${
+          bucket === 'lease_questions'
+            ? 'bg-violet-50 border-violet-100 text-violet-900'
+            : 'bg-slate-50 border-slate-100 text-slate-700'
+        }`}>
+          {bucket === 'lease_questions'
+            ? 'Questions from people reviewing a lease before they sign — not Zillow or website leads.'
+            : 'Website, portal, Zillow, and other contact leads.'}
+        </div>
         <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -164,16 +232,18 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
             <option value="read">Read</option>
             <option value="archived">Archived</option>
           </select>
-          <select
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-          >
-            <option value="All">All sources</option>
-            <option value="website">Main Website</option>
-            <option value="portal">Portal</option>
-            <option value="zillow">Zillow</option>
-          </select>
+          {bucket === 'leads' && (
+            <select
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            >
+              <option value="All">All sources</option>
+              <option value="website">Main Website</option>
+              <option value="portal">Portal</option>
+              <option value="zillow">Zillow</option>
+            </select>
+          )}
         </div>
 
         {error && (
@@ -188,8 +258,14 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
         ) : filtered.length === 0 ? (
           <div className="py-20 text-center text-slate-400">
             <Inbox className="w-10 h-10 mx-auto mb-3 opacity-50" />
-            <p className="font-medium">No inquiries yet</p>
-            <p className="text-sm mt-1">Messages from the contact form will show up here.</p>
+            <p className="font-medium">
+              {bucket === 'lease_questions' ? 'No lease questions yet' : 'No leads yet'}
+            </p>
+            <p className="text-sm mt-1">
+              {bucket === 'lease_questions'
+                ? 'When someone messages from a signing link before signing, it will appear here.'
+                : 'Messages from the contact form and Zillow will show up here.'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -224,7 +300,15 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                         )}
                       </td>
                       <td className="px-4 py-3.5 hidden md:table-cell text-slate-600">
-                        {sourceLabels[item.source] || item.source}
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          isLeaseQuestion(item)
+                            ? 'bg-violet-100 text-violet-800'
+                            : item.source === 'zillow'
+                              ? 'bg-sky-100 text-sky-800'
+                              : 'bg-slate-100 text-slate-700'
+                        }`}>
+                          {sourceLabels[item.source] || item.source}
+                        </span>
                         {item.propertyAddress && (
                           <div className="text-xs text-slate-400 mt-0.5 max-w-[180px] truncate">{item.propertyAddress}</div>
                         )}
@@ -264,7 +348,9 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
           >
             <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2 text-slate-500 text-xs font-semibold uppercase tracking-wide mb-1">
+                <div className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wide mb-1 ${
+                  isLeaseQuestion(selected) ? 'text-violet-700' : 'text-slate-500'
+                }`}>
                   <MessageSquare className="w-3.5 h-3.5" />
                   {sourceLabels[selected.source] || selected.source}
                 </div>
@@ -337,8 +423,8 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                       }
                     }}
                   >
-                    {['rental', 'application', 'management', 'owner', 'investor', 'short_stay', 'general'].map((s) => (
-                      <option key={s} value={s}>{s.replace('_', ' ')}</option>
+                    {['lease_question', 'rental', 'application', 'management', 'owner', 'investor', 'short_stay', 'general'].map((s) => (
+                      <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
                     ))}
                   </select>
                 </label>
@@ -409,7 +495,11 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 </button>
               )}
               <a
-                href={`mailto:${selected.email}?subject=Re: Your inquiry to Neela Capital`}
+                href={`mailto:${selected.email}?subject=${encodeURIComponent(
+                  isLeaseQuestion(selected)
+                    ? 'Re: Your lease question — Neela Capital'
+                    : 'Re: Your inquiry to Neela Capital',
+                )}`}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 <Mail className="w-4 h-4" />

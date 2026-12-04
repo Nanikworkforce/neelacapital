@@ -230,7 +230,7 @@ export interface Inquiry {
   email: string;
   phone: string;
   message: string;
-  source: 'website' | 'portal' | 'zillow' | 'referral' | 'other' | string;
+  source: 'website' | 'portal' | 'lease_signing' | 'zillow' | 'referral' | 'other' | string;
   propertyAddress: string;
   status: 'new' | 'read' | 'archived';
   stage?: string;
