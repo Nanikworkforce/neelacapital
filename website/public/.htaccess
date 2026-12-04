@@ -7,6 +7,10 @@ RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
+# Missing hashed assets must 404 — never return index.html under a .js/.css URL
+# (Hostinger CDN will cache that HTML and break deploys for up to a week).
+RewriteRule \.(?:js|mjs|css|map|json|webp|png|jpe?g|gif|svg|ico|woff2?|ttf|txt|xml|pdf)$ - [L]
+
 # Admin & property manager fallback → portal SPA
 RewriteRule ^admin/?$ /portal/index.html [L]
 RewriteRule ^admin/.*$ /portal/index.html [L]

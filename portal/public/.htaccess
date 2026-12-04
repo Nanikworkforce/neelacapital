@@ -7,6 +7,10 @@ RewriteBase /portal/
   AddType application/javascript .js .mjs
 </IfModule>
 
+# Never SPA-fallback static assets — a 200 HTML response gets CDN-cached
+# under the .js/.css URL and breaks the portal until the hash changes.
+RewriteRule \.(?:js|mjs|css|map|json|webp|png|jpe?g|gif|svg|ico|woff2?|ttf|txt|xml|pdf)$ - [L]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.html [L]

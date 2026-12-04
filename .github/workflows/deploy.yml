@@ -47,6 +47,8 @@ jobs:
           VITE_API_URL: https://neela-backend-96ia.onrender.com
           # Paalark Adobe Project → PDF Embed API client ID (domains: neelacapital.com)
           VITE_ADOBE_PDF_EMBED_CLIENT_ID: ${{ secrets.VITE_ADOBE_PDF_EMBED_CLIENT_ID }}
+          # Forces a new main-chunk hash every deploy (CDN bust after bad HTML caches).
+          VITE_DEPLOY_ID: ${{ github.sha }}-${{ github.run_id }}
 
       - name: Assemble Hostinger dist (main + portal + htaccess)
         run: |
@@ -80,7 +82,9 @@ jobs:
           echo "Dist entrypoints:"
           ls -la website/dist/.htaccess website/dist/admin website/dist/manager website/dist/portal/index.html
 
-      - name: Upload to Hostinger (wipe old site files, then upload fresh)
+      # No dangerous-clean-slate: a mid-upload FTP drop previously wiped public_html
+      # and left CDN-poisoned HTML under hashed .js URLs. Hashed assets can accumulate.
+      - name: Upload to Hostinger
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
           server: ${{ secrets.FTP_SERVER }}
@@ -88,7 +92,7 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./website/dist/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          dangerous-clean-slate: true
+          dangerous-clean-slate: false
           # Ensure dotfiles (.htaccess) are included in the upload
           exclude: |
             **/.git*
