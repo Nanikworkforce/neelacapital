@@ -12,6 +12,7 @@ import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
 import { formatDateMMDDYYYY, formatDateTimeUTC, resolveLeaseDatesFromApplication, toDateInputValue } from '../utils/date';
 import { getApiOrigin } from '../utils/apiOrigin';
+import { browserFetch, isNetworkFailure, softenMessage, userFacingError } from '../utils/userFacingError';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
 import LeaseExtraOptions from './LeaseExtraOptions';
@@ -671,7 +672,9 @@ Landlord                            Tenant
         }
       }
     } catch (error) {
-      console.error('Failed to fetch lease documents:', error);
+      if (!isNetworkFailure(error)) {
+        console.error('Could not load lease documents:', error);
+      }
     }
   };
 
@@ -778,7 +781,7 @@ Landlord                            Tenant
     const authHeader = getAuthHeader();
     if (authHeader) headers['Authorization'] = authHeader;
 
-    fetch(documentPreview.url, {
+    browserFetch(documentPreview.url, {
       method: 'GET',
       headers,
     })
@@ -1254,7 +1257,7 @@ Landlord                            Tenant
           /* clipboard may be blocked */
         }
       } else {
-        setErrorMessage(error instanceof Error ? error.message : 'Failed to send lease');
+        setErrorMessage(userFacingError(error, 'Failed to send lease'));
       }
     } finally {
       setIsSending(false);
@@ -1669,7 +1672,7 @@ Landlord                            Tenant
                  )}
                  {errorMessage && (
                    <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-lg text-sm">
-                     {errorMessage}
+                     {softenMessage(errorMessage)}
                    </div>
                  )}
                  {applicantModalTab === 'overview' && (
@@ -2002,15 +2005,15 @@ Landlord                            Tenant
                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                      {selectedApplicant.photoIdFiles.map((file: any, idx: number) => {
                                         const fileUrl = getFilePreviewUrl(file, selectedApplicant.id);
-                                        const fileDownloadUrl = getFileDownloadUrl(file, selectedApplicant.id);
+                                        const label = file.filename || 'Photo ID';
                                         return (
-                                        <div key={idx} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50">
-                                            <div className="flex items-center gap-3">
-                                               <div className="p-2 bg-slate-100 rounded text-slate-500">
+                                        <div key={idx} className="flex items-center justify-between gap-3 p-3 border border-slate-200 rounded-lg hover:bg-slate-50 min-w-0 overflow-hidden">
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                               <div className="p-2 bg-slate-100 rounded text-slate-500 shrink-0">
                                                   <FileText className="w-4 h-4" />
                                                </div>
-                                               <div>
-                                                  <p className="text-sm font-medium text-slate-800">{file.filename || 'Photo ID'}</p>
+                                               <div className="min-w-0 overflow-hidden">
+                                                  <p className="text-sm font-medium text-slate-800 truncate" title={label}>{label}</p>
                                                   <p className="text-xs text-slate-500">{file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''}</p>
                                                </div>
                                             </div>
@@ -2018,7 +2021,7 @@ Landlord                            Tenant
                                               <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
+                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2037,15 +2040,15 @@ Landlord                            Tenant
                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                      {selectedApplicant.incomeVerificationFiles.map((file: any, idx: number) => {
                                         const fileUrl = getFilePreviewUrl(file, selectedApplicant.id);
-                                        const fileDownloadUrl = getFileDownloadUrl(file, selectedApplicant.id);
+                                        const label = file.filename || 'Income Document';
                                         return (
-                                        <div key={idx} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50">
-                                            <div className="flex items-center gap-3">
-                                               <div className="p-2 bg-slate-100 rounded text-slate-500">
+                                        <div key={idx} className="flex items-center justify-between gap-3 p-3 border border-slate-200 rounded-lg hover:bg-slate-50 min-w-0 overflow-hidden">
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                               <div className="p-2 bg-slate-100 rounded text-slate-500 shrink-0">
                                                   <FileText className="w-4 h-4" />
                                                </div>
-                                               <div>
-                                                  <p className="text-sm font-medium text-slate-800">{file.filename || 'Income Document'}</p>
+                                               <div className="min-w-0 overflow-hidden">
+                                                  <p className="text-sm font-medium text-slate-800 truncate" title={label}>{label}</p>
                                                   <p className="text-xs text-slate-500">{file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''}</p>
                                                </div>
                                             </div>
@@ -2053,7 +2056,7 @@ Landlord                            Tenant
                                               <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
+                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2071,17 +2074,17 @@ Landlord                            Tenant
                                    <p className="text-xs text-slate-500 font-medium mb-2">Other Documents</p>
                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                       {selectedApplicant.applicationData.documents.map((doc: any, idx: number) => (
-                                         <div key={idx} className="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
-                                            <div className="flex items-center gap-3">
-                                               <div className="p-2 bg-slate-100 rounded text-slate-500">
+                                         <div key={idx} className="flex items-center justify-between gap-3 p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer min-w-0 overflow-hidden">
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                               <div className="p-2 bg-slate-100 rounded text-slate-500 shrink-0">
                                                   <FileText className="w-4 h-4" />
                                                </div>
-                                               <div>
-                                                  <p className="text-sm font-medium text-slate-800">{doc.name}</p>
-                                                  <p className="text-xs text-slate-500">{doc.type}</p>
+                                               <div className="min-w-0 overflow-hidden">
+                                                  <p className="text-sm font-medium text-slate-800 truncate" title={doc.name}>{doc.name}</p>
+                                                  <p className="text-xs text-slate-500 truncate">{doc.type}</p>
                                                </div>
                                             </div>
-                                            <Download className="w-4 h-4 text-slate-400" />
+                                            <Download className="w-4 h-4 text-slate-400 shrink-0" />
                                          </div>
                                       ))}
                                    </div>
@@ -2147,17 +2150,17 @@ Landlord                            Tenant
                                       const fileUrl = getFilePreviewUrl(file, selectedApplicant.id);
                                       const fileDownloadUrl = getFileDownloadUrl(file, selectedApplicant.id);
                                       return (
-                                      <div key={idx} className="flex items-center justify-between gap-3 p-4 border border-slate-200 rounded-xl hover:bg-slate-50/80 bg-white shadow-sm">
+                                      <div key={idx} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border border-slate-200 rounded-xl hover:bg-slate-50/80 bg-white shadow-sm min-w-0 overflow-hidden">
                                          <div className="flex items-center gap-3 min-w-0 flex-1">
                                             <div className="p-2.5 bg-indigo-100 rounded-lg text-indigo-600 shrink-0">
                                                <FileText className="w-5 h-5" />
                                             </div>
-                                            <div className="min-w-0">
-                                               <p className="text-sm font-medium text-slate-800 truncate">{file.filename || 'Photo ID'}</p>
+                                            <div className="min-w-0 overflow-hidden">
+                                               <p className="text-sm font-medium text-slate-800 truncate" title={file.filename || 'Photo ID'}>{file.filename || 'Photo ID'}</p>
                                                <p className="text-xs text-slate-500">{file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''}</p>
                                             </div>
                                          </div>
-                                         <div className="flex items-center gap-2 shrink-0">
+                                         <div className="flex items-center gap-2 shrink-0 flex-wrap">
                                             {fileUrl ? (
                                                <>
                                                  <button
@@ -2206,17 +2209,17 @@ Landlord                            Tenant
                                       const fileUrl = getFilePreviewUrl(file, selectedApplicant.id);
                                       const fileDownloadUrl = getFileDownloadUrl(file, selectedApplicant.id);
                                       return (
-                                      <div key={idx} className="flex items-center justify-between gap-3 p-4 border border-slate-200 rounded-xl hover:bg-slate-50/80 bg-white shadow-sm">
+                                      <div key={idx} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-4 border border-slate-200 rounded-xl hover:bg-slate-50/80 bg-white shadow-sm min-w-0 overflow-hidden">
                                          <div className="flex items-center gap-3 min-w-0 flex-1">
                                             <div className="p-2.5 bg-green-100 rounded-lg text-green-600 shrink-0">
                                                <FileText className="w-5 h-5" />
                                             </div>
-                                            <div className="min-w-0">
-                                               <p className="text-sm font-medium text-slate-800 truncate">{file.filename || 'Income Document'}</p>
+                                            <div className="min-w-0 overflow-hidden">
+                                               <p className="text-sm font-medium text-slate-800 truncate" title={file.filename || 'Income Document'}>{file.filename || 'Income Document'}</p>
                                                <p className="text-xs text-slate-500">{file.size ? `${(file.size / 1024).toFixed(1)} KB` : ''}</p>
                                             </div>
                                          </div>
-                                         <div className="flex items-center gap-2 shrink-0">
+                                         <div className="flex items-center gap-2 shrink-0 flex-wrap">
                                             {fileUrl ? (
                                                <>
                                                  <button
@@ -2999,7 +3002,7 @@ Landlord                            Tenant
               )}
               {errorMessage && (
                 <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-sm">
-                  {errorMessage}
+                  {softenMessage(errorMessage)}
                 </div>
               )}
 
