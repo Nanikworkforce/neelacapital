@@ -15,6 +15,7 @@ import {
   paymentStatusDisplay,
   paymentStatusPillClass,
 } from '../utils/paymentStatus';
+import { isRentCollectionResident } from '../utils/tenantStatus';
 
 interface PaymentsViewProps {
   tenants: Tenant[];
@@ -124,9 +125,9 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     .filter(p => p.status === 'Paid' && new Date(p.date).getMonth() === new Date().getMonth())
     .reduce((acc, p) => acc + p.amount, 0);
   
-  // Total Overdue: Sum of tenant balances (more accurate than just invoices)
+  // Total Overdue: residents only (exclude applicants / approved pre-move-in)
   const totalOverdue = initialTenants
-    .filter(t => t.balance > 0)
+    .filter(t => isRentCollectionResident(t.status) && t.balance > 0)
     .reduce((acc, t) => acc + t.balance, 0);
   
   // Projected Revenue: Sum of all active tenants' rent amounts
@@ -138,7 +139,9 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     .slice(0, 8);
 
-  const overdueTenants = initialTenants.filter(t => t.balance > 0);
+  const overdueTenants = initialTenants.filter(
+    t => isRentCollectionResident(t.status) && t.balance > 0,
+  );
 
   const pendingPaymentsWithProof = [...initialPayments]
     .filter(isPaymentAwaitingProofReview)
