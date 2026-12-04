@@ -259,6 +259,30 @@ def create_lease_download_token(legal_doc, *, days: int = 30) -> LeaseSigningTok
     return create_signing_token(legal_doc, LeaseSigningToken.ROLE_DOWNLOAD, days=days)
 
 
+def _reconnect_db() -> None:
+    """Hostinger drops the idle connection while the signed PDF uploads."""
+    from django.db import close_old_connections, connection
+
+    try:
+        connection.close()
+    except Exception:
+        pass
+    close_old_connections()
+
+
+def _save_with_fresh_connection(save) -> None:
+    last_error = None
+    for _ in range(2):
+        _reconnect_db()
+        try:
+            save()
+            return
+        except Exception as exc:
+            last_error = exc
+    if last_error:
+        raise last_error
+
+
 def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
     """Persist stamped PDF to Cloudinary (preferred) or local storage, then save to DB."""
     from .pdf_storage import pdf_cache_invalidate_prefix, pdf_cache_set
@@ -296,16 +320,21 @@ def save_stamped_pdf(legal_doc, signed_pdf_bytes: bytes, filename: str) -> None:
             legal_doc.pdf_file.name = upload_result.get('public_id') or public_id_new
             legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
             # Persist path immediately so later status updates cannot keep the draft PDF.
-            legal_doc.save(update_fields=['pdf_file', 'signed_pdf_url'])
+            _save_with_fresh_connection(
+                lambda: legal_doc.save(update_fields=['pdf_file', 'signed_pdf_url'])
+            )
             pdf_cache_set(legal_doc.pdf_file.name.lstrip('/'), signed_pdf_bytes)
             saved = True
         except Exception as e:
             logger.error(f"Cloudinary upload failed for signed PDF: {e}")
 
     if not saved:
-        legal_doc.pdf_file.save(filename, ContentFile(signed_pdf_bytes), save=True)
-        legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
-        legal_doc.save(update_fields=['signed_pdf_url'])
+        def _save_local():
+            legal_doc.pdf_file.save(filename, ContentFile(signed_pdf_bytes), save=True)
+            legal_doc.signed_pdf_url = f"/api/legal-documents/{legal_doc.id}/pdf/"
+            legal_doc.save(update_fields=['signed_pdf_url'])
+
+        _save_with_fresh_connection(_save_local)
         name = (legal_doc.pdf_file.name or '').lstrip('/')
         if name:
             pdf_cache_set(name, signed_pdf_bytes)
