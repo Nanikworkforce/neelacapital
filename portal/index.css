@@ -1,3 +1,7 @@
+@import "tailwindcss";
+
+@tailwind base;
+
 /* Neela admin — shared aesthetic utilities */
 
 @keyframes fade-up {
@@ -609,3 +613,6 @@
     flex: 0 1 auto;
   }
 }
+
+@tailwind components;
+@tailwind utilities;

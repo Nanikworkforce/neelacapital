@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
+import './index.css';
 import App from './App';
 import TenantLoginPage from './components/TenantLoginPage';
 import AdminLoginPage from './components/AdminLoginPage';
