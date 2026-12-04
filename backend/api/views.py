@@ -5873,9 +5873,14 @@ def sign_lease_by_token(request):
         from .lease_signing import merge_stamp_fields
         stamp_fields = merge_stamp_fields(fields_for_role(role, legal_doc=legal_doc), fields)
         stamp_and_save(legal_doc, pdf_bytes, stamp_fields, values, filename)
+    except ValueError as e:
+        return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
     except Exception as e:
         logger.error(f"Error stamping PDF (token signing): {e}", exc_info=True)
-        return Response({'error': f'Failed to stamp PDF: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response(
+            {'error': 'The signed lease could not be saved. Please try again.'},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
 
     request_obj = request._request if hasattr(request, '_request') else request
     audit = {
