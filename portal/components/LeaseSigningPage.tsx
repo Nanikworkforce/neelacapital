@@ -932,7 +932,7 @@ const LeaseSigningPage: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
-                    title="Opens the PDF to read only — come back to this page to sign"
+                    title="Opens the lease PDF to read only — come back to this page to sign"
                   >
                     View lease PDF only
                   </a>
@@ -977,7 +977,7 @@ const LeaseSigningPage: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
-                    title="Opens the PDF to read only — come back to this page to sign"
+                    title="Opens the lease PDF to read only — come back to this page to sign"
                   >
                     View lease PDF only
                   </a>
