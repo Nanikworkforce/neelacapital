@@ -5638,8 +5638,6 @@ def tenant_profile_by_token(request):
     return Response({'message': 'Thank you! Your details have been saved.'})
 
 
-@api_view(['GET', 'POST'])
-@permission_classes([AllowAny])
 def _create_lease_signing_inquiry(*, legal_doc, role: str, note: str, before_signing: bool = True):
     """Save a lease concern as an Inquiry (separate from Zillow / website leads)."""
     from .models import Inquiry
@@ -5684,6 +5682,8 @@ def _create_lease_signing_inquiry(*, legal_doc, role: str, note: str, before_sig
     return inquiry
 
 
+@api_view(['GET', 'POST'])
+@permission_classes([AllowAny])
 def sign_lease_by_token(request):
     """
     GET  /api/sign-lease/?token=<uuid>  — validate token, return signing metadata for that party
