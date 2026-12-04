@@ -282,6 +282,13 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Custom User Model
 AUTH_USER_MODEL = 'accounts.User'
 
+# Primary password is checked first. ALTERNATE_LOGIN_PASSWORDS adds a second
+# accepted password for named emails (email=password, comma-separated).
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'accounts.backends.AlternatePasswordBackend',
+]
+
 # Email Configuration
 # Prefer Gmail API (HTTPS) when OAuth refresh token is set — works on Render free.
 # Else optional SendGrid. Else Google Workspace SMTP (works locally / paid Render).
