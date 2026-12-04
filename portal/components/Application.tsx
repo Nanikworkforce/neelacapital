@@ -372,9 +372,9 @@ export const useApplication = (): UseApplicationReturn => {
       return;
     }
 
-    if (!formData.incomeVerificationFiles || formData.incomeVerificationFiles.length < 2) {
+    if (!formData.incomeVerificationFiles || formData.incomeVerificationFiles.length < 1) {
       reportApplicationError(
-        'Please upload 2 most recent pay stubs or 2 months of bank statements'
+        'Please upload pay stubs or bank statements (one multi-page PDF is fine)'
       );
       return;
     }
@@ -1301,9 +1301,11 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                   
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
-                      Upload 2 Most Recent Pay Stubs or 2 Months of Bank Statements <span className="text-rose-500">*</span>
+                      Upload Pay Stubs or Bank Statements <span className="text-rose-500">*</span>
                     </label>
-                    <p className="text-xs text-slate-500 mb-2">Upload up to 5 files. Max 10 MB per file. Accepted: PDF, JPG, PNG</p>
+                    <p className="text-xs text-slate-500 mb-2">
+                      At least 1 file required (a single multi-page PDF is fine). Up to 5 files. Max 10 MB each. Accepted: PDF, JPG, PNG
+                    </p>
                     <FileListInput
                       files={formData.incomeVerificationFiles}
                       onChange={(files) => setFormData((prev) => ({ ...prev, incomeVerificationFiles: files }))}
