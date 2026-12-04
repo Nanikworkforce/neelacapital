@@ -5,6 +5,7 @@ import { withBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { PenTool } from 'lucide-react';
 import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
+import LoadingProgressPanel from './LoadingProgressPanel';
 
 const BASE_URL = getApiOrigin();
 
@@ -705,11 +706,12 @@ const LeaseSigningPage: React.FC = () => {
 
   // ── Loading ──
   if (loading) return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-      <div className="text-center">
-        <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-slate-600 font-medium">Loading your lease…</p>
-      </div>
+    <div className="min-h-[100dvh] min-h-screen bg-slate-50 flex items-center justify-center px-4">
+      <LoadingProgressPanel
+        className="!bg-transparent !min-h-0 py-0"
+        label="Loading your lease…"
+        detail="Fetching signing details"
+      />
     </div>
   );
 
@@ -899,9 +901,10 @@ const LeaseSigningPage: React.FC = () => {
                 </a>
               </div>
               {pdfBlobLoading && (
-                <div className="w-full min-h-[40vh] flex items-center justify-center bg-slate-100 text-sm text-slate-600">
-                  Loading lease PDF…
-                </div>
+                <LoadingProgressPanel
+                  label="Loading lease PDF…"
+                  detail="Downloading the agreement for preview"
+                />
               )}
               {!pdfBlobLoading && pdfBlobUrl && useAdobePreview && adobeConfigured && (
                 <AdobePdfEmbedViewer
@@ -917,18 +920,22 @@ const LeaseSigningPage: React.FC = () => {
                 />
               )}
               {!pdfBlobLoading && pdfBlobUrl && !(useAdobePreview && adobeConfigured) && (
-                <iframe src={pdfBlobUrl} title="Lease agreement" className="w-full min-h-[70vh] bg-slate-100" />
+                <iframe
+                  src={pdfBlobUrl}
+                  title="Lease agreement"
+                  className="w-full min-h-[60vh] sm:min-h-[70vh] md:min-h-[75vh] bg-slate-100"
+                />
               )}
               {!pdfBlobLoading && !pdfBlobUrl && (
-                <div className="w-full min-h-[30vh] flex flex-col items-center justify-center gap-3 bg-slate-100 px-6 py-10 text-center">
-                  <p className="text-sm text-slate-700">
+                <div className="w-full min-h-[30vh] sm:min-h-[36vh] flex flex-col items-center justify-center gap-3 bg-slate-100 px-4 sm:px-6 py-10 text-center">
+                  <p className="text-sm sm:text-base text-slate-700 max-w-sm">
                     {pdfBlobError || 'Could not embed the lease PDF in this page.'}
                   </p>
                   <a
                     href={data.pdf_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                   >
                     Open PDF in new tab
                   </a>

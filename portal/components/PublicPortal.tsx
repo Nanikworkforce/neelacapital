@@ -14,6 +14,7 @@ import NeelaLogo from './NeelaLogo';
 import { ApplicantPortalStatus, StatusTrackerView } from './Status';
 import { OnboardingTour } from './OnboardingTour';
 import LeaseSigningOverlay from './LeaseSigningOverlay';
+import LoadingProgressPanel from './LoadingProgressPanel';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
@@ -879,12 +880,11 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
             <div className="flex-1 bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden flex flex-col md:flex-row">
               <div className="flex-1 bg-gray-50 p-4 sm:p-6 lg:p-8 overflow-y-auto border-r border-gray-200 max-h-[calc(100vh-220px)]">
                   {loadingLease ? (
-                    <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
-                      <div className="text-center">
-                      <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600 mb-4" />
-                      <p className="text-gray-600">Loading lease document...</p>
-                      </div>
-                    </div>
+                    <LoadingProgressPanel
+                      className="!bg-transparent min-h-[45vh] md:min-h-[55vh]"
+                      label="Loading lease document…"
+                      detail="Preparing your agreement"
+                    />
                   ) : leaseError ? (
                     <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
                     <div className="text-center bg-red-50 border border-red-200 rounded-xl p-8 max-w-md">
