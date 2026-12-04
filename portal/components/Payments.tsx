@@ -6,13 +6,12 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
-import { getApiOrigin } from '../utils/apiOrigin';
 import {
   DEFAULT_OFFICE_ADDRESS,
   DEFAULT_OFFICE_PHONE,
   DEFAULT_ZELLE_EMAIL,
   DEFAULT_ZELLE_NAME,
-  loadRentPaymentInfo,
+  defaultRentPaymentInfo,
   type RentPaymentInfo,
 } from '../utils/paymentInfo';
 
@@ -705,15 +704,7 @@ export const usePayments = (currentTenant: Tenant | null, tenantId?: string): Us
   const [paymentSubTab, setPaymentSubTab] = useState<PaymentSubTab>('history');
   // Zelle is the primary / lease-preferred method — open that by default.
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethod>('zelle');
-  const [paymentInfo, setPaymentInfo] = useState<RentPaymentInfo | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    loadRentPaymentInfo(getApiOrigin()).then((info) => {
-      if (alive) setPaymentInfo(info);
-    });
-    return () => { alive = false; };
-  }, []);
+  const [paymentInfo] = useState<RentPaymentInfo | null>(() => defaultRentPaymentInfo());
 
   // Fetch payments when payments tab is opened or tenant changes
   useEffect(() => {
