@@ -38,37 +38,3 @@ export const defaultRentPaymentInfo = (): RentPaymentInfo => ({
   methods_note: `Preferred payment method is Zelle to ${DEFAULT_ZELLE_EMAIL}.`,
 });
 
-let cached: RentPaymentInfo | null = null;
-
-/** Load rent/Zelle instructions from site-settings (falls back to lease defaults). */
-export async function loadRentPaymentInfo(apiOrigin: string): Promise<RentPaymentInfo> {
-  if (cached) return cached;
-  const fallback = defaultRentPaymentInfo();
-  try {
-    const res = await fetch(`${apiOrigin.replace(/\/+$/, '')}/api/site-settings/`);
-    if (!res.ok) return fallback;
-    const data = await res.json();
-    const z = data?.payment?.zelle;
-    if (!z?.email) return fallback;
-    const office = data?.payment?.office || {};
-    cached = {
-      primary_method: 'zelle',
-      zelle: {
-        email: String(z.email),
-        name: String(z.name || DEFAULT_ZELLE_NAME),
-        label: String(z.label || `Zelle: ${z.email}`),
-        preferable: z.preferable !== false,
-        memo_hint: String(z.memo_hint || 'Rent - [Your Unit Number]'),
-      },
-      office: {
-        address: String(office.address || DEFAULT_OFFICE_ADDRESS),
-        phone: String(office.phone || DEFAULT_OFFICE_PHONE),
-        hours: String(office.hours || fallback.office.hours),
-      },
-      methods_note: String(data.payment.methods_note || fallback.methods_note),
-    };
-    return cached;
-  } catch {
-    return fallback;
-  }
-}
