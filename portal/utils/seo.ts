@@ -63,7 +63,7 @@ export function setPageMeta(options: PageMetaOptions) {
   const description = options.description || DEFAULT_DESCRIPTION;
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
   const canonical = options.canonical || `${getSiteUrl()}${path}`;
-  const ogImage = options.ogImage || `${getSiteUrl()}${import.meta.env.BASE_URL}neela-logo.webp`.replace(/([^:]\/)\/+/g, '$1');
+  const ogImage = options.ogImage || `${getSiteUrl()}${import.meta.env.BASE_URL}images/logo.png`.replace(/([^:]\/)\/+/g, '$1');
 
   document.title = fullTitle;
   upsertMeta('description', description);
@@ -173,7 +173,7 @@ export function shortStayListingMeta(property: Property): PageMetaOptions {
       month || '1,200'
     }/mo.`;
   const canonical = `${getSiteUrl()}/short-stays/${property.id}`;
-  const image = property.image || `${getSiteUrl()}${import.meta.env.BASE_URL}neela-logo.webp`.replace(/([^:]\/)\/+/g, '$1');
+  const image = property.image || `${getSiteUrl()}${import.meta.env.BASE_URL}images/logo.png`.replace(/([^:]\/)\/+/g, '$1');
 
   return {
     title: metaTitle,
