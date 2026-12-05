@@ -5765,20 +5765,73 @@ def sign_lease_by_token(request):
     except (LeaseSigningToken.DoesNotExist, Exception):
         return Response({'error': 'Invalid or expired signing link.'}, status=status.HTTP_404_NOT_FOUND)
 
-    if signing_token.legal_document.status == STATUS_VOIDED:
-        return Response({'error': VOIDED_LEASE_MESSAGE}, status=status.HTTP_410_GONE)
-
-    if not signing_token.is_valid:
-        return Response({'error': 'This signing link has already been used or has expired.'}, status=status.HTTP_410_GONE)
-
     legal_doc = signing_token.legal_document
     role = signing_token.role or LST.ROLE_TENANT
+    if legal_doc.status == STATUS_VOIDED:
+        return Response({'error': VOIDED_LEASE_MESSAGE}, status=status.HTTP_410_GONE)
+
     if role == LST.ROLE_DOWNLOAD:
         return Response(
             {'error': 'This link is for downloading the signed lease only.'},
             status=status.HTTP_400_BAD_REQUEST,
         )
     post_tenant_statuses = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
+
+    def _signing_page_payload(*, fields, already_signed: bool = False):
+        request_obj = request._request if hasattr(request, '_request') else request
+        pdf_proxy_url = request_obj.build_absolute_uri(
+            f"/api/legal-documents/{legal_doc.id}/pdf/?token={raw_token}"
+        )
+        occ = first_adult_occupant(legal_doc.tenant) if role == LST.ROLE_OCCUPANT else None
+        from .lease_service import normalize_lease_display_content
+
+        display_content = normalize_lease_display_content(
+            legal_doc.generated_content or '',
+            legal_doc.tenant,
+        )
+        return {
+            'id': legal_doc.id,
+            'tenant_id': legal_doc.tenant_id,
+            'tenant_name': legal_doc.tenant.name,
+            'occupant_name': (occ or {}).get('name') or '',
+            'property_unit': legal_doc.tenant.property_unit,
+            'type': legal_doc.type,
+            'status': legal_doc.status,
+            'party': role,
+            'tenant_signed': legal_doc.status in post_tenant_statuses,
+            'already_signed': already_signed,
+            'pdf_url': pdf_proxy_url,
+            'generated_content': display_content,
+            'fields': fields,
+            'saved_signature': get_saved_signature('landlord') if role == LST.ROLE_LANDLORD else '',
+        }
+
+    # Fully signed leases: reopen the email link to view the executed PDF, not to sign again.
+    if request.method == 'GET' and legal_doc.status == STATUS_SIGNED:
+        return Response(
+            _signing_page_payload(fields=[], already_signed=True),
+            status=status.HTTP_200_OK,
+        )
+
+    if not signing_token.is_valid:
+        # Party already finished their step — show the signed file instead of a dead link.
+        if request.method == 'GET':
+            if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:
+                return Response(
+                    _signing_page_payload(fields=[], already_signed=True),
+                    status=status.HTTP_200_OK,
+                )
+            if role == LST.ROLE_OCCUPANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
+                return Response(
+                    _signing_page_payload(fields=[], already_signed=True),
+                    status=status.HTTP_200_OK,
+                )
+            if role == LST.ROLE_LANDLORD and legal_doc.status == STATUS_SIGNED:
+                return Response(
+                    _signing_page_payload(fields=[], already_signed=True),
+                    status=status.HTTP_200_OK,
+                )
+        return Response({'error': 'This signing link has already been used or has expired.'}, status=status.HTTP_410_GONE)
 
     # Pre-sign concern: create an Inquiry without consuming the signing token.
     if request.method == 'POST' and (request.data.get('action') or '').strip() == 'send_note':
@@ -5815,23 +5868,18 @@ def sign_lease_by_token(request):
     if request.method == 'GET':
         if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:
             return Response(
-                {'error': 'This lease has already been signed by the tenant.'},
-                status=status.HTTP_410_GONE,
+                _signing_page_payload(fields=[], already_signed=True),
+                status=status.HTTP_200_OK,
             )
         if role == LST.ROLE_OCCUPANT and legal_doc.status in (STATUS_AWAITING_LANDLORD, STATUS_SIGNED):
             return Response(
-                {'error': 'This lease has already been signed by the occupant.'},
-                status=status.HTTP_410_GONE,
+                _signing_page_payload(fields=[], already_signed=True),
+                status=status.HTTP_200_OK,
             )
         if role == LST.ROLE_OCCUPANT and legal_doc.status != STATUS_AWAITING_OCCUPANT:
             return Response(
                 {'error': 'The tenant has not signed this lease yet.'},
                 status=status.HTTP_400_BAD_REQUEST,
-            )
-        if role == LST.ROLE_LANDLORD and legal_doc.status == STATUS_SIGNED:
-            return Response(
-                {'error': 'This lease has already been fully signed.'},
-                status=status.HTTP_410_GONE,
             )
         if role == LST.ROLE_LANDLORD and legal_doc.status != STATUS_AWAITING_LANDLORD:
             if legal_doc.status == STATUS_AWAITING_OCCUPANT:
@@ -5844,39 +5892,15 @@ def sign_lease_by_token(request):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        request_obj = request._request if hasattr(request, '_request') else request
-        pdf_proxy_url = request_obj.build_absolute_uri(
-            f"/api/legal-documents/{legal_doc.id}/pdf/?token={raw_token}"
-        )
         fields = (
             fields_for_role(role, legal_doc=legal_doc)
             if (legal_doc.type or '').lower() == 'lease agreement'
             else []
         )
-        occ = first_adult_occupant(legal_doc.tenant) if role == LST.ROLE_OCCUPANT else None
-
-        from .lease_service import normalize_lease_display_content
-
-        display_content = normalize_lease_display_content(
-            legal_doc.generated_content or '',
-            legal_doc.tenant,
+        return Response(
+            _signing_page_payload(fields=fields, already_signed=False),
+            status=status.HTTP_200_OK,
         )
-
-        return Response({
-            'id': legal_doc.id,
-            'tenant_id': legal_doc.tenant_id,
-            'tenant_name': legal_doc.tenant.name,
-            'occupant_name': (occ or {}).get('name') or '',
-            'property_unit': legal_doc.tenant.property_unit,
-            'type': legal_doc.type,
-            'status': legal_doc.status,
-            'party': role,
-            'tenant_signed': legal_doc.status in post_tenant_statuses,
-            'pdf_url': pdf_proxy_url,
-            'generated_content': display_content,
-            'fields': fields,
-            'saved_signature': get_saved_signature('landlord') if role == LST.ROLE_LANDLORD else '',
-        }, status=status.HTTP_200_OK)
 
     # POST — submit signed values for this party
     if role == LST.ROLE_TENANT and legal_doc.status in post_tenant_statuses:

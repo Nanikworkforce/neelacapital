@@ -34,6 +34,7 @@ interface TokenData {
   fields: Field[];
   party?: 'tenant' | 'landlord' | 'occupant';
   tenant_signed?: boolean;
+  already_signed?: boolean;
   pdf_url?: string;
   saved_signature?: string;
 }
@@ -553,6 +554,27 @@ const LeaseSigningPage: React.FC = () => {
         const init: Record<string, string | boolean> = {};
         (d.fields || []).forEach((f) => { init[f.id] = f.type === 'checkbox' ? false : ''; });
         setValues(init);
+        // Lease already finished for this link — show the signed copy, do not ask again.
+        if (d.already_signed || d.status === 'Signed') {
+          const pdf = d.pdf_url || '';
+          if (pdf) {
+            setSignedPdfUrl(pdf);
+            void (async () => {
+              try {
+                const pdfRes = await fetch(pdf, { method: 'GET', credentials: 'omit', cache: 'no-store' });
+                if (!pdfRes.ok) return;
+                const blob = await pdfRes.blob();
+                if (signedPdfBlobUrlRef.current) URL.revokeObjectURL(signedPdfBlobUrlRef.current);
+                const blobUrl = URL.createObjectURL(blob);
+                signedPdfBlobUrlRef.current = blobUrl;
+                setSignedPdfBlobUrl(blobUrl);
+              } catch {
+                /* Open Lease PDF still uses signedPdfUrl */
+              }
+            })();
+          }
+          setDone(true);
+        }
       })
       .catch((e) => setError(userFacingError(e, 'This signing link could not be opened. Please try again.')))
       .finally(() => setLoading(false));
@@ -854,7 +876,9 @@ const LeaseSigningPage: React.FC = () => {
             <iframe title="Signed lease PDF" src={signedPdfBlobUrl} className="w-full h-[50vh] sm:h-[70vh] bg-white" />
           ) : (
             <div className="h-[40vh] flex items-center justify-center px-6 text-center text-sm text-slate-600">
-              Adding your signature to the lease…
+              {data?.already_signed || data?.status === 'Signed'
+                ? 'Loading the signed lease…'
+                : 'Adding your signature to the lease…'}
             </div>
           )}
         </div>
