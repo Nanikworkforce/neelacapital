@@ -895,7 +895,7 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             img = fitz.open(stream=raw, filetype=(lower.rsplit('.', 1)[-1] or 'png'))
             open_bytes = img.convert_to_pdf()
             warnings.append(
-                'Image upload converted to PDF. Scanned pages without selectable text often cannot be read — use a text PDF when possible, or fill remaining fields manually.'
+                'Photo uploaded. Some details may need to be entered by hand if the image is hard to read.'
             )
         except Exception:
             return {
@@ -947,11 +947,11 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
             has_text = bool(full_text.strip())
             if not has_text:
                 warnings.append(
-                    'No readable text found in this PDF (likely a scan). Fill details manually, or upload a text-based / fillable lease PDF.'
+                    'Couldn’t read text from this file. Please fill in the details manually.'
                 )
             else:
                 warnings.append(
-                    'Could not auto-read enough fields from this lease. Fill the form manually — any lease file can still be saved with the tenant.'
+                    'Couldn’t pull enough details from this lease. Please fill in the form — you can still save the file with the tenant.'
                 )
 
         first, last = _split_name(merged.get('tenant_name', ''))
@@ -993,7 +993,7 @@ def extract_lease_fields_from_bytes(raw: bytes, filename: str = '') -> dict[str,
                 pdf_bytes=open_bytes,
             )
         except Exception as ai_err:
-            warnings.append(f'AI autofill skipped ({ai_err}).')
+            warnings.append('Automatic fill was limited — please complete any empty fields.')
             result['warnings'] = warnings
         return result
     finally:

@@ -457,7 +457,7 @@ def enrich_lease_fields_with_ai(
             enriched, gem_fields, 'ai-gemini', prefer_ai=True
         )
     elif _needs_ai(result, full_text) and not _groq_key():
-        warns.append('AI autofill skipped — set GEMINI_API_KEY on Render.')
+        warns.append('Automatic fill was limited — please complete any empty fields.')
         enriched['warnings'] = list(dict.fromkeys([*(result.get('warnings') or []), *warns]))
         return enriched
 
@@ -474,7 +474,7 @@ def enrich_lease_fields_with_ai(
         and _critical_filled(enriched) <= before
         and _needs_ai(result, full_text)
     ):
-        warns.append('Gemini ran but could not confidently fill more fields.')
+        warns.append('Some fields could not be read automatically — please fill those in.')
         enriched['warnings'] = list(dict.fromkeys([*(enriched.get('warnings') or []), *warns]))
 
     return enriched
