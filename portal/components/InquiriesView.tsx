@@ -138,14 +138,13 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Inquiries</h2>
-          <p className="text-slate-500 mt-1 text-sm">
-            Lease signing questions stay separate from website / Zillow leads
-            {newCount > 0 && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+          {newCount > 0 && (
+            <p className="text-slate-500 mt-1 text-sm">
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
                 {newCount} new
               </span>
-            )}
-          </p>
+            </p>
+          )}
         </div>
         {newCount > 0 && (
           <button
@@ -202,15 +201,6 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
       <div className={`bg-white rounded-xl border shadow-sm overflow-hidden ${
         bucket === 'lease_questions' ? 'border-violet-200' : 'border-slate-200'
       }`}>
-        <div className={`px-4 py-3 border-b text-sm ${
-          bucket === 'lease_questions'
-            ? 'bg-violet-50 border-violet-100 text-violet-900'
-            : 'bg-slate-50 border-slate-100 text-slate-700'
-        }`}>
-          {bucket === 'lease_questions'
-            ? 'Questions from people reviewing a lease before they sign — not Zillow or website leads.'
-            : 'Website, portal, Zillow, and other contact leads.'}
-        </div>
         <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
