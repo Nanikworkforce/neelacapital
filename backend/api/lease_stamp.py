@@ -188,6 +188,7 @@ def _iter_label_targets(
     blank_index = int(target.get('blank_index', 0))
     all_occ = bool(target.get('all_occurrences'))
     occurrence = int(target.get('occurrence', 0))
+    prefer = (target.get('prefer_contains') or '').strip()
     results: list[tuple[int, fitz.Rect]] = []
     match_i = 0
 
@@ -201,9 +202,12 @@ def _iter_label_targets(
                 if not chars:
                     continue
                 text = _line_text(chars)
-                if needle and needle not in text.replace('\xa0', ' '):
+                text_norm = text.replace('\xa0', ' ')
+                if needle and needle not in text_norm:
                     continue
-                if prefix and not text.replace('\xa0', ' ').strip().startswith(prefix):
+                if prefix and not text_norm.strip().startswith(prefix):
+                    continue
+                if prefer and prefer not in text_norm:
                     continue
                 runs = _underscore_runs(chars)
                 run_after = target.get('run_after')
@@ -318,15 +322,24 @@ def _format_date(raw: Any) -> str:
 
 
 def _coord_fallback_rect(page: fitz.Page, field: dict) -> fitz.Rect | None:
+    # Only Place-fields (or other real overlays) carry explicit geometry. Injected
+    # label-guarantee stubs must not invent mid-page boxes — those land on the
+    # landlord signature / Print Name band and wipe ink with "NC".
+    if not all(k in field for k in ('x', 'y', 'width', 'height')):
+        return None
     try:
-        x = float(field.get('x', 0))
-        y = float(field.get('y', 0))
-        w = float(field.get('width', 0.1))
-        h = float(field.get('height', 0.05))
+        x = float(field['x'])
+        y = float(field['y'])
+        w = float(field['width'])
+        h = float(field['height'])
     except (TypeError, ValueError):
         return None
+    page_num = int(field.get('page', 1) or 1)
     # Ignore legacy page-1 furniture-zone coords (clearly wrong for branded lease)
-    if int(field.get('page', 1) or 1) <= 1 and y >= 0.65:
+    if page_num <= 1 and y >= 0.65:
+        return None
+    # Reject the historical stamp_and_save placeholder (page 13, y≈0.5, w≈0.3)
+    if page_num >= 12 and abs(y - 0.5) < 0.03 and abs(w - 0.3) < 0.05:
         return None
     pw = page.rect.width or 612.0
     ph = page.rect.height or 792.0
@@ -396,6 +409,69 @@ def _iter_label_fallback_after_label(
             x1 = min(page.rect.width - 8.0, x0 + 220.0)
             y0 = max(0.0, hit.y0 - 6.0)
             y1 = min(page.rect.height, hit.y1 + 8.0)
+            rect = fitz.Rect(x0, y0, x1, y1)
+            if not rect.is_empty:
+                results.append((page_index, rect))
+    return results
+
+
+def _iter_print_name_fallback(
+    doc: fitz.Document, occurrence: int
+) -> list[tuple[int, fitz.Rect]]:
+    """
+    Stamp to the right of the Nth 'Print Name:' label when underscores were filled away.
+    occurrence 0/1/2 → landlord / tenant / occupant on the execution page.
+    Rect starts just past the label so whiteout clears a prefilled N/A without
+    covering 'Print Name:' itself.
+    """
+    hits: list[tuple[int, fitz.Rect]] = []
+    for page_index, page in enumerate(doc):
+        for hit in page.search_for('Print Name:') or []:
+            # Match the label baseline; start just past the colon so N/A can whiteout.
+            x0 = min(page.rect.width - 40.0, hit.x1 + 4.0)
+            x1 = min(page.rect.width - 8.0, x0 + 220.0)
+            rect = fitz.Rect(x0, hit.y0, x1, hit.y1)
+            if not rect.is_empty:
+                hits.append((page_index, rect))
+    if 0 <= occurrence < len(hits):
+        return [hits[occurrence]]
+    return []
+
+
+def _iter_party_initials_fallback(
+    doc: fitz.Document, party: str
+) -> list[tuple[int, fitz.Rect]]:
+    """
+    When Initials blanks were prefilled (N/A), stamp a small box after the party
+    word on pages that also contain an Initials label — never the execution page.
+    """
+    results: list[tuple[int, fitz.Rect]] = []
+    party_l = (party or '').strip().lower()
+    if not party_l:
+        return results
+    for page_index, page in enumerate(doc):
+        if not page.search_for('Initials:'):
+            continue
+        # Skip the main execution/signature page — initials belong on disclosure pages
+        page_text = (page.get_text() or '').replace('\xa0', ' ')
+        if "Landlord's Signature:" in page_text and "Tenant's Signature:" in page_text:
+            continue
+        for hit in page.search_for(party) or []:
+            # Prefer hits that sit near an Initials label (same neighborhood)
+            near_initials = any(
+                abs(hit.y0 - ini.y0) < 40.0
+                for ini in (page.search_for('Initials:') or [])
+            )
+            if not near_initials and party_l not in (
+                page.get_textbox(fitz.Rect(0, hit.y0 - 8, page.rect.width, hit.y1 + 8))
+                .replace('\xa0', ' ')
+                .lower()
+            ):
+                continue
+            x0 = min(page.rect.width - 36.0, hit.x1 + 4.0)
+            x1 = min(page.rect.width - 8.0, x0 + 36.0)
+            y0 = max(0.0, hit.y0 - 1.0)
+            y1 = min(page.rect.height, hit.y1 + 2.0)
             rect = fitz.Rect(x0, y0, x1, y1)
             if not rect.is_empty:
                 results.append((page_index, rect))
@@ -489,6 +565,29 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
                     if page_index in stamped_pages:
                         continue
                     if _place_on_rect(doc[page_index], 'signature', fid, raw, rect):
+                        placed = True
+                        stamped_pages.add(page_index)
+
+            # Print Name lines often lose underscores after template fill — place
+            # text clearly to the right of the label (landlord / tenant / occupant).
+            if not placed and fid in (
+                'landlord_print_name',
+                'tenant_print_name',
+                'occupant_print_name',
+            ):
+                occ = int((target or {}).get('occurrence', 0))
+                for page_index, rect in _iter_print_name_fallback(doc, occ):
+                    if _place_on_rect(doc[page_index], 'text', fid, raw, rect):
+                        placed = True
+                        stamped_pages.add(page_index)
+                        break
+
+            # Initials blanks may be prefilled N/A — stamp beside the party word on
+            # disclosure pages only (never the execution signature block).
+            if not placed and fid in ('landlord_initials', 'tenant_initials'):
+                party = 'Landlord' if fid == 'landlord_initials' else 'Tenant'
+                for page_index, rect in _iter_party_initials_fallback(doc, party):
+                    if _place_on_rect(doc[page_index], 'text', fid, raw, rect):
                         placed = True
                         stamped_pages.add(page_index)
 

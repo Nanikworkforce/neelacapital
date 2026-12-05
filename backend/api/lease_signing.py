@@ -469,23 +469,28 @@ def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -
     _persist_signature_images(legal_doc, merged)
 
     # Guarantee label-backed fields are present even when Place-fields used custom ids.
+    # Do NOT invent mid-page coordinates — label search is authoritative, and a fake
+    # page-13 y=0.5 box painted "NC" over the landlord signature / Print Name band.
     stamp_fields = list(fields or [])
     known_ids = {f.get('id') for f in stamp_fields if isinstance(f, dict)}
     for fid, ftype in (
         ('tenant_signature', 'signature'),
         ('tenant_signature_date', 'text'),
         ('tenant_initials', 'text'),
+        ('tenant_print_name', 'text'),
         ('landlord_signature', 'signature'),
         ('landlord_signature_date', 'text'),
         ('landlord_initials', 'text'),
+        ('landlord_print_name', 'text'),
         ('occupant_signature', 'signature'),
         ('occupant_signature_date', 'text'),
+        ('occupant_print_name', 'text'),
     ):
         if fid in known_ids:
             continue
         if merged.get(fid) in (None, ''):
             continue
-        stamp_fields.append({'id': fid, 'type': ftype, 'page': 13, 'x': 0.2, 'y': 0.5, 'width': 0.3, 'height': 0.05})
+        stamp_fields.append({'id': fid, 'type': ftype})
 
     party_sig = None
     for cand in ('landlord_signature', 'tenant_signature', 'occupant_signature'):
