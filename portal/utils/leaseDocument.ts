@@ -1,12 +1,5 @@
 /** Prefer the lease a tenant should open from overview / signing / Documents. */
 
-const ACTIVE_STATUSES = new Set([
-  'Signed',
-  'Sent',
-  'AwaitingOccupant',
-  'AwaitingLandlord',
-]);
-
 function filenamePart(raw: unknown, maxLen = 48): string {
   const cleaned = String(raw || '')
     .trim()
@@ -53,24 +46,42 @@ function isLeaseAgreement(doc: any): boolean {
   return Boolean(doc && doc.type === 'Lease Agreement');
 }
 
+/** Lower number = more advanced in the signing flow (prefer over a newer Sent). */
+function signingRank(status: unknown): number {
+  switch (String(status || '')) {
+    case 'Signed':
+      return 0;
+    case 'AwaitingLandlord':
+      return 1;
+    case 'AwaitingOccupant':
+      return 2;
+    case 'Sent':
+      return 3;
+    case 'Draft':
+      return 4;
+    default:
+      return 9;
+  }
+}
+
 /**
  * Pick the primary Lease Agreement for a tenant.
- * Prefers Signed, then in-progress signing, then newest non-Voided draft.
- * Never prefers Voided / replaced history rows over a live signed lease.
+ * Prefers furthest-along signing status (Signed → AwaitingLandlord → Occupant → Sent),
+ * then newest id. Never prefers Voided / replaced history rows over a live lease.
  */
 export function pickPrimaryLeaseDocument(docs: any[] | null | undefined): any | null {
   const leases = (docs || []).filter(isLeaseAgreement);
   if (!leases.length) return null;
 
-  const byNewest = [...leases].sort((a, b) => leaseId(b) - leaseId(a));
-  const signed = byNewest.find((d) => String(d.status || '') === 'Signed');
-  if (signed) return signed;
+  const live = leases.filter((d) => String(d.status || '') !== 'Voided');
+  const pool = live.length ? live : leases;
 
-  const inProgress = byNewest.find((d) => ACTIVE_STATUSES.has(String(d.status || '')));
-  if (inProgress) return inProgress;
-
-  const live = byNewest.find((d) => String(d.status || '') !== 'Voided');
-  return live || byNewest[0] || null;
+  const ranked = [...pool].sort((a, b) => {
+    const rankDiff = signingRank(a.status) - signingRank(b.status);
+    if (rankDiff !== 0) return rankDiff;
+    return leaseId(b) - leaseId(a);
+  });
+  return ranked[0] || null;
 }
 
 /**
