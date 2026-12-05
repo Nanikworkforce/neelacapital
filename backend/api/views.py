@@ -3494,17 +3494,19 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             'user_agent': (request_obj.META.get('HTTP_USER_AGENT') or '')[:500],
         }
 
-        if signing_token and signing_token.legal_document_id == legal_doc.id:
-            signing_token.used_at = timezone.now()
-            signing_token.save(update_fields=['used_at'])
-
         pdf_qs = f"?token={raw_token}" if raw_token else ""
         pdf_url = request_obj.build_absolute_uri(
             f"/api/legal-documents/{legal_doc.id}/pdf/{pdf_qs}"
         )
 
+        def _mark_auth_token_used():
+            if signing_token and signing_token.legal_document_id == legal_doc.id:
+                signing_token.used_at = timezone.now()
+                signing_token.save(update_fields=['used_at'])
+
         if party == LST.ROLE_TENANT:
             complete_tenant_signature(legal_doc, audit)
+            _mark_auth_token_used()
             serializer = self.get_serializer(legal_doc)
             data = dict(serializer.data)
             data['pdf_url'] = pdf_url
@@ -3518,6 +3520,7 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         if party == LST.ROLE_OCCUPANT:
             complete_occupant_signature(legal_doc, audit)
+            _mark_auth_token_used()
             serializer = self.get_serializer(legal_doc)
             data = dict(serializer.data)
             data['pdf_url'] = pdf_url
@@ -3526,6 +3529,7 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             return Response(data, status=status.HTTP_200_OK)
 
         complete_landlord_signature(legal_doc, audit)
+        _mark_auth_token_used()
         serializer = self.get_serializer(legal_doc)
         data = dict(serializer.data)
         data['pdf_url'] = pdf_url
@@ -4228,36 +4232,23 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
 
         from django.utils import timezone as dj_timezone
         from .lease_service import build_lease_pdf_filename
-        from .lease_signing import save_stamped_pdf
-        from .email_service import run_async, send_lease_signed_confirmation
+        from .lease_signing import complete_landlord_signature, save_stamped_pdf
 
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix='Lease_Signed')
         if not filename.lower().endswith('.pdf'):
             filename = f'{filename}.pdf'
 
         save_stamped_pdf(legal_doc, pdf_bytes, filename)
-        legal_doc.status = 'Signed'
         legal_doc.delivery_method = legal_doc.delivery_method or 'Acrobat'
-        legal_doc.signed_at = dj_timezone.now()
-        audit = dict(legal_doc.signing_audit or {})
-        audit['acrobat_manual'] = {
+        legal_doc.save(update_fields=['delivery_method'])
+        audit = {
             'uploaded_by': getattr(request.user, 'email', None) or str(request.user),
-            'uploaded_at': legal_doc.signed_at.isoformat(),
+            'uploaded_at': dj_timezone.now().isoformat(),
             'original_filename': getattr(upload, 'name', '') or filename,
+            'method': 'acrobat_manual',
         }
-        legal_doc.signing_audit = audit
-        legal_doc.save()
-
-        legal_doc.tenant.lease_status = 'Signed'
-        legal_doc.tenant.save(update_fields=['lease_status'])
-
-        try:
-            run_async(send_lease_signed_confirmation, legal_doc.id)
-        except Exception:
-            try:
-                send_lease_signed_confirmation(legal_doc.id)
-            except Exception as e:
-                logger.warning(f'Could not send lease signed confirmation: {e}')
+        # Same completion path as e-sign: Signed lease + Approved (not Active).
+        complete_landlord_signature(legal_doc, audit)
 
         serializer = self.get_serializer(legal_doc)
         return Response(serializer.data, status=status.HTTP_200_OK)
@@ -5963,16 +5954,19 @@ def sign_lease_by_token(request):
     if signer_note:
         audit['note'] = signer_note
 
-    signing_token.used_at = timezone.now()
-    signing_token.save(update_fields=['used_at'])
-
-    # Keep token on pdf_url so Save / Print works after the link is marked used
+    # Keep token on pdf_url so Save / Print still works after the link is marked used.
+    # Mark used only after status updates succeed so a failed countersign does not burn the link.
     pdf_url = request_obj.build_absolute_uri(
         f"/api/legal-documents/{legal_doc.id}/pdf/?token={raw_token}"
     )
 
+    def _mark_token_used():
+        signing_token.used_at = timezone.now()
+        signing_token.save(update_fields=['used_at'])
+
     if role == LST.ROLE_TENANT:
         complete_tenant_signature(legal_doc, audit)
+        _mark_token_used()
         if signer_note:
             try:
                 from .activity import log_activity, notify_user
@@ -6012,6 +6006,7 @@ def sign_lease_by_token(request):
 
     if role == LST.ROLE_OCCUPANT:
         complete_occupant_signature(legal_doc, audit)
+        _mark_token_used()
         return Response({
             'status': STATUS_AWAITING_LANDLORD,
             'party': role,
@@ -6020,6 +6015,7 @@ def sign_lease_by_token(request):
         }, status=status.HTTP_200_OK)
 
     complete_landlord_signature(legal_doc, audit)
+    _mark_token_used()
     return Response({
         'status': STATUS_SIGNED,
         'party': role,

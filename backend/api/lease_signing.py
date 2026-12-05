@@ -648,7 +648,11 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
         'landlord': audit,
         'fully_signed_at': legal_doc.signed_at.isoformat(),
     }
-    legal_doc.save(update_fields=['status', 'signed_at', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
+
+    def _save_doc():
+        legal_doc.save(update_fields=['status', 'signed_at', 'signing_audit', 'pdf_file', 'signed_pdf_url'])
+
+    _save_with_fresh_connection(_save_doc)
 
     tenant = legal_doc.tenant
     is_renewal = getattr(legal_doc, 'kind', None) == LegalDocument.KIND_RENEWAL
@@ -662,7 +666,11 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
         if tenant.status != 'Active':
             tenant.status = 'Approved'
             update_fields.append('status')
-        tenant.save(update_fields=update_fields)
+
+        def _save_tenant():
+            tenant.save(update_fields=update_fields)
+
+        _save_with_fresh_connection(_save_tenant)
 
         try:
             from .lease_service import ensure_tenant_lease_dates

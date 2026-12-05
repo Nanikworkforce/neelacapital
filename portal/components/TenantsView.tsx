@@ -81,6 +81,9 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const [leasePdfBlobUrl, setLeasePdfBlobUrl] = useState<string | null>(null);
   const [leasePdfBlobLoading, setLeasePdfBlobLoading] = useState(false);
   const leasePdfBlobUrlRef = useRef<string | null>(null);
+  /** Bumps when switching applicants so late lease fetches cannot overwrite the open profile. */
+  const leaseFetchGenRef = useRef(0);
+  const selectedApplicantIdRef = useRef<string | null>(null);
   const [leaseOptions, setLeaseOptions] = useState<LeaseOptions>(mergeLeaseOptions());
   const [isSavingLeaseOptions, setIsSavingLeaseOptions] = useState(false);
   const [isUploadingLeasePdf, setIsUploadingLeasePdf] = useState(false);
@@ -184,6 +187,21 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
   const awaitingMoveIn = applicantsAll.filter(
     t => t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed'
   );
+
+  // Keep open applicant badge in sync with refreshed tenant list (e.g. after dual sign → Approved).
+  useEffect(() => {
+    if (!selectedApplicant?.id) return;
+    const fresh = tenants.find((t) => String(t.id) === String(selectedApplicant.id));
+    if (!fresh) return;
+    if (fresh.status === selectedApplicant.status && fresh.leaseStatus === selectedApplicant.leaseStatus) {
+      return;
+    }
+    setSelectedApplicant((prev) =>
+      prev && String(prev.id) === String(fresh.id)
+        ? { ...prev, status: fresh.status, leaseStatus: fresh.leaseStatus }
+        : prev,
+    );
+  }, [tenants, selectedApplicant?.id, selectedApplicant?.status, selectedApplicant?.leaseStatus]);
   const declined = tenants.filter(t => t.status === TenantStatus.DECLINED);
 
   const getStatusColor = (status: TenantStatus) => {
@@ -532,6 +550,8 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
       
       // Close modal after a short delay and switch tab
       setTimeout(() => {
+        leaseFetchGenRef.current += 1;
+        selectedApplicantIdRef.current = null;
         setSelectedApplicant(null);
         setSuccessMessage(null);
         setActiveTab('residents');
@@ -644,32 +664,80 @@ Landlord                            Tenant
     }
   };
 
+  const applyLeaseDocToUi = (
+    leaseDoc: any,
+    tenantId: string,
+    fetchGen: number,
+  ) => {
+    if (fetchGen !== leaseFetchGenRef.current) return;
+    if (String(selectedApplicantIdRef.current || '') !== String(tenantId)) return;
+
+    setGeneratedLeaseDoc({
+      ...leaseDoc,
+      templateId: leaseDoc.template_id || leaseDoc.templateId,
+      templateVersionId:
+        leaseDoc.template_version ||
+        leaseDoc.template_version_id ||
+        leaseDoc.templateVersionId,
+      pdfUrl: leaseDoc.pdf_url || leaseDoc.pdfUrl,
+      generatedContent: leaseDoc.generated_content || leaseDoc.generatedContent,
+    });
+    const newStatus =
+      (leaseDoc.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') ||
+      'Draft';
+    setLeaseStatus(newStatus);
+
+    const content = leaseDoc.generatedContent || leaseDoc.generated_content || '';
+    if (content) {
+      setGeneratedLease(content);
+    } else if (leaseDoc.pdf_url || leaseDoc.pdfUrl) {
+      setGeneratedLease('(Lease PDF ready)');
+    }
+
+    if (newStatus === 'Signed') {
+      setSuccessMessage(
+        'Lease fully signed by both parties. Tenant account setup email sent — use Finalize Move-In when ready.',
+      );
+      setSelectedApplicant((prev) =>
+        prev && String(prev.id) === String(tenantId)
+          ? {
+              ...prev,
+              status:
+                prev.status === TenantStatus.ACTIVE ? TenantStatus.ACTIVE : TenantStatus.APPROVED,
+              leaseStatus: 'Signed',
+            }
+          : prev,
+      );
+      if (onTenantsChange) onTenantsChange();
+    } else if (newStatus === 'AwaitingOccupant') {
+      setSuccessMessage('Tenant has signed. Waiting for the adult occupant to sign (emailed).');
+    } else if (newStatus === 'AwaitingLandlord') {
+      setSuccessMessage('Tenant has signed. Check your email for the landlord signing link.');
+    } else if (newStatus === 'Sent') {
+      setSuccessMessage('Lease sent to the tenant. Waiting for their signature.');
+    } else {
+      setSuccessMessage(null);
+    }
+  };
+
   const fetchLeaseDocument = async (tenantId: string) => {
+    const fetchGen = leaseFetchGenRef.current;
     try {
       const docs = await api.getLegalDocuments(tenantId);
+      if (fetchGen !== leaseFetchGenRef.current) return;
+      if (String(selectedApplicantIdRef.current || '') !== String(tenantId)) return;
+
       const leaseDoc = pickPrimaryLeaseDocument(docs);
-      
-      if (leaseDoc) {
-        setGeneratedLeaseDoc({
-          ...leaseDoc,
-          templateId: leaseDoc.template_id || leaseDoc.templateId,
-          templateVersionId: leaseDoc.template_version || leaseDoc.template_version_id || leaseDoc.templateVersionId,
-          pdfUrl: leaseDoc.pdf_url || leaseDoc.pdfUrl,
-          generatedContent: leaseDoc.generated_content || leaseDoc.generatedContent,
-        });
-        setLeaseStatus(leaseDoc.status || 'Draft');
+      if (!leaseDoc) return;
 
-        const content = leaseDoc.generatedContent || leaseDoc.generated_content || '';
-        if (content) {
-          setGeneratedLease(content);
-        } else if (leaseDoc.pdfUrl) {
-          // PDF exists even if text content wasn't mapped — still show lease UI
-          setGeneratedLease('(Lease PDF ready)');
-        }
+      applyLeaseDocToUi(leaseDoc, tenantId, fetchGen);
 
-        if (leaseDoc.status === 'Sent' || leaseDoc.status === 'AwaitingOccupant' || leaseDoc.status === 'AwaitingLandlord') {
-           handleCheckStatus(leaseDoc.id);
-        }
+      if (
+        leaseDoc.status === 'Sent' ||
+        leaseDoc.status === 'AwaitingOccupant' ||
+        leaseDoc.status === 'AwaitingLandlord'
+      ) {
+        void handleCheckStatus(leaseDoc.id, tenantId, fetchGen);
       }
     } catch (error) {
       if (!isNetworkFailure(error)) {
@@ -678,10 +746,21 @@ Landlord                            Tenant
     }
   };
 
-  const handleCheckStatus = async (docId?: string) => {
+  const handleCheckStatus = async (
+    docId?: string,
+    tenantIdOverride?: string,
+    fetchGenOverride?: number,
+  ) => {
+    const tenantId = String(tenantIdOverride || selectedApplicantIdRef.current || '');
+    if (!tenantId) return;
+    const fetchGen = fetchGenOverride ?? leaseFetchGenRef.current;
+
     setIsCheckingStatus(true);
     try {
-      const docs = await api.getLegalDocuments(selectedApplicant?.id);
+      const docs = await api.getLegalDocuments(tenantId);
+      if (fetchGen !== leaseFetchGenRef.current) return;
+      if (String(selectedApplicantIdRef.current || '') !== tenantId) return;
+
       // Prefer furthest-along lease (AwaitingLandlord over a newer Sent), not only the open doc id.
       const updatedDoc =
         pickPrimaryLeaseDocument(docs) ||
@@ -691,31 +770,7 @@ Landlord                            Tenant
       if (!updatedDoc) {
         throw new Error('Document not found');
       }
-      setGeneratedLeaseDoc({
-        ...updatedDoc,
-        templateId: updatedDoc.template_id || updatedDoc.templateId,
-        templateVersionId:
-          updatedDoc.template_version ||
-          updatedDoc.template_version_id ||
-          updatedDoc.templateVersionId,
-        pdfUrl: updatedDoc.pdf_url || updatedDoc.pdfUrl,
-        generatedContent: updatedDoc.generated_content || updatedDoc.generatedContent,
-      });
-      
-      const newStatus = (updatedDoc.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') || 'Draft';
-      setLeaseStatus(newStatus);
-      
-      if (newStatus === 'Signed') {
-         setSuccessMessage("Lease fully signed by both parties. Tenant account setup email sent — use Finalize Move-In when ready.");
-         // Update tenant list locally to reflect status change
-         if (onTenantsChange) onTenantsChange();
-      } else if (newStatus === 'AwaitingOccupant') {
-         setSuccessMessage("Tenant has signed. Waiting for the adult occupant to sign (emailed).");
-         if (onTenantsChange) onTenantsChange();
-      } else if (newStatus === 'AwaitingLandlord') {
-         setSuccessMessage("Tenant has signed. Check your email for the landlord signing link.");
-         if (onTenantsChange) onTenantsChange();
-      }
+      applyLeaseDocToUi(updatedDoc, tenantId, fetchGen);
     } catch (error) {
       console.error('Failed to check lease status:', error);
       // Don't show error message to user on auto-check, only on manual
@@ -723,7 +778,9 @@ Landlord                            Tenant
         setErrorMessage('Failed to check lease status');
       }
     } finally {
-      setIsCheckingStatus(false);
+      if (fetchGen === leaseFetchGenRef.current) {
+        setIsCheckingStatus(false);
+      }
     }
   };
 
@@ -833,12 +890,16 @@ Landlord                            Tenant
   }, [documentPreview?.url, documentPreview?.isPdf, documentPreview?.isImage]);
 
   const openApplicationReview = (applicant: Tenant) => {
+    leaseFetchGenRef.current += 1;
+    selectedApplicantIdRef.current = String(applicant.id);
     setSelectedApplicant(applicant);
     setInternalNotes(applicant.applicationData?.internalNotes || '');
     if (applicant.applicationData?.requestResubmitMessage) {
       setResubmitMessage(applicant.applicationData.requestResubmitMessage);
     }
     setApplicantModalTab('overview');
+    setSuccessMessage(null);
+    setErrorMessage(null);
     void loadActivity(applicant.id);
 
     const app = (applicant.applicationData || {}) as Record<string, unknown>;
@@ -877,7 +938,7 @@ Landlord                            Tenant
     setLeaseStatus('Draft');
     
     // Fetch latest lease document info
-    fetchLeaseDocument(applicant.id);
+    fetchLeaseDocument(String(applicant.id));
   };
 
   const saveLeaseOptions = async () => {
@@ -1570,7 +1631,13 @@ Landlord                            Tenant
                       ? 'Ready for Move-In'
                       : selectedApplicant.status}
                  </div>
-                 <button onClick={() => setSelectedApplicant(null)} className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors" aria-label="Close modal">
+                 <button onClick={() => {
+                   leaseFetchGenRef.current += 1;
+                   selectedApplicantIdRef.current = null;
+                   setSelectedApplicant(null);
+                   setSuccessMessage(null);
+                   setErrorMessage(null);
+                 }} className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full transition-colors" aria-label="Close modal">
                     <X className="w-5 h-5 sm:w-6 sm:h-6" />
                  </button>
               </div>

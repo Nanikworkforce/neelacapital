@@ -687,6 +687,9 @@ const LeaseSigningPage: React.FC = () => {
       const freshPdf = `${nextPdf}${nextPdf.includes('?') ? '&' : '?'}fresh=${Date.now()}`;
       setSignedPdfUrl(freshPdf);
       // Show success immediately — do not block submit on a second full PDF download.
+      if (body?.status) {
+        setData((prev) => (prev ? { ...prev, status: body.status } : prev));
+      }
       setDone(true);
       void (async () => {
         try {
@@ -830,13 +833,18 @@ const LeaseSigningPage: React.FC = () => {
       : isOccupant
         ? (data?.occupant_name || 'Occupant')
         : data?.tenant_name;
-    const headline = isLandlord
+    const fullyExecuted = isLandlord && data?.status === 'Signed';
+    const headline = fullyExecuted
       ? 'Lease Fully Executed!'
+      : isLandlord
+        ? 'Landlord Signature Submitted!'
       : isOccupant
         ? 'Occupant Signature Submitted!'
         : 'Tenant Signature Submitted!';
-    const detail = isLandlord
+    const detail = fullyExecuted
       ? `The lease for ${data?.property_unit} is now signed by all parties. The tenant will receive their account setup email.`
+      : isLandlord
+        ? `Your signature for ${data?.property_unit} has been submitted.`
       : isOccupant
         ? `Your signature for ${data?.property_unit} has been submitted. The landlord will counter-sign next.`
         : `Your signature for ${data?.property_unit} has been submitted. Any adult occupant (if listed with email) and then the landlord will sign next; you will receive a confirmation email once the lease is fully signed.`
