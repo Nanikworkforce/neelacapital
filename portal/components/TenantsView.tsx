@@ -679,17 +679,28 @@ Landlord                            Tenant
   };
 
   const handleCheckStatus = async (docId?: string) => {
-    const idToCheck = docId || generatedLeaseDoc?.id;
-    if (!idToCheck) return;
-    
     setIsCheckingStatus(true);
     try {
       const docs = await api.getLegalDocuments(selectedApplicant?.id);
-      const updatedDoc = docs.find((d: any) => String(d.id) === String(idToCheck));
+      // Prefer furthest-along lease (AwaitingLandlord over a newer Sent), not only the open doc id.
+      const updatedDoc =
+        pickPrimaryLeaseDocument(docs) ||
+        (docId || generatedLeaseDoc?.id
+          ? docs.find((d: any) => String(d.id) === String(docId || generatedLeaseDoc?.id))
+          : null);
       if (!updatedDoc) {
         throw new Error('Document not found');
       }
-      setGeneratedLeaseDoc(updatedDoc);
+      setGeneratedLeaseDoc({
+        ...updatedDoc,
+        templateId: updatedDoc.template_id || updatedDoc.templateId,
+        templateVersionId:
+          updatedDoc.template_version ||
+          updatedDoc.template_version_id ||
+          updatedDoc.templateVersionId,
+        pdfUrl: updatedDoc.pdf_url || updatedDoc.pdfUrl,
+        generatedContent: updatedDoc.generated_content || updatedDoc.generatedContent,
+      });
       
       const newStatus = (updatedDoc.status as 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed') || 'Draft';
       setLeaseStatus(newStatus);
