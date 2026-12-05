@@ -21,7 +21,7 @@ export function withBase(path: string): string {
   return `${APP_BASE}${normalized}`;
 }
 
-/** Public asset URL under the Vite base (e.g. `/portal/neela-logo.webp`). */
+/** Public asset URL under the Vite base (e.g. `/portal/images/logo.png`). */
 export function assetUrl(path: string): string {
   const cleaned = path.replace(/^\//, '');
   return `${import.meta.env.BASE_URL}${cleaned}`;

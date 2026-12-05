@@ -137,7 +137,7 @@ ________________________ Tenant`);
   const [branding, setBranding] = useState({
     companyName: 'Neela Capital Investment',
     primaryColor: '#4f46e5',
-    logoUrl: assetUrl('/neela-logo.webp'),
+    logoUrl: assetUrl('/images/logo.png'),
   });
 
   useEffect(() => {

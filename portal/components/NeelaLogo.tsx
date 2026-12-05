@@ -1,7 +1,7 @@
 import React from 'react';
 import { NEELA_BRAND_NAME, NEELA_LOGO_SRC } from '../constants/branding';
 
-/** Full wordmark — height + max-width so text stays readable on every breakpoint */
+/** Full NCI wordmark — same asset as the public website */
 const FULL_CLASS: Record<NonNullable<NeelaLogoProps['size']>, string> = {
   xs: 'h-7 min-h-[1.75rem] max-w-[8.5rem] sm:max-w-[9rem]',
   sm: 'h-9 min-h-[2.25rem] max-w-[10.5rem] sm:max-w-[11.5rem]',
@@ -10,7 +10,7 @@ const FULL_CLASS: Record<NonNullable<NeelaLogoProps['size']>, string> = {
   xl: 'h-12 min-h-[3rem] max-w-[13rem] sm:max-w-[14.5rem] lg:max-w-[15.5rem]',
 };
 
-/** Icon mark — square crop of the pillar graphic */
+/** Icon mark — square crop of the left NCI pillars */
 const MARK_CLASS: Record<NonNullable<NeelaLogoProps['size']>, string> = {
   xs: 'w-9 h-9 min-w-[2.25rem] min-h-[2.25rem]',
   sm: 'w-10 h-10 min-w-[2.5rem] min-h-[2.5rem] sm:w-11 sm:h-11',
@@ -39,7 +39,7 @@ const NeelaLogo: React.FC<NeelaLogoProps> = ({
           <div className="absolute -inset-0.5 rounded-lg logo-glow blur-sm" aria-hidden />
         )}
         <div
-          className={`logo-surface logo-surface--mark relative overflow-hidden rounded-lg flex-shrink-0 ring-1 ring-white/10 ${MARK_CLASS[size]}`}
+          className={`logo-surface logo-surface--mark relative overflow-hidden rounded-lg flex-shrink-0 ring-1 ring-slate-200/80 ${MARK_CLASS[size]}`}
           aria-hidden
         >
           <img
@@ -58,7 +58,7 @@ const NeelaLogo: React.FC<NeelaLogoProps> = ({
       {showGlow && (
         <div className="absolute -inset-1 rounded-xl logo-glow blur-sm" aria-hidden />
       )}
-      <div className="logo-surface logo-surface--full relative overflow-hidden rounded-lg px-1.5 py-0.5 sm:px-2 ring-1 ring-white/10 leading-none max-w-full">
+      <div className="logo-surface logo-surface--full relative overflow-hidden rounded-lg px-1.5 py-0.5 sm:px-2 ring-1 ring-slate-200/80 leading-none max-w-full">
         <img
           src={NEELA_LOGO_SRC}
           alt={NEELA_BRAND_NAME}
