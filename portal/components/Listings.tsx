@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { FloatingPillSwitch } from './FloatingPillSwitch';
 import ViewportPortal from './ViewportPortal';
+import { RequestTourModal } from './RequestTourModal';
 import {
   LISTINGS_DISPLAY_ORDER,
   getPropertyGroupKeyFromProperty,
@@ -31,10 +32,11 @@ interface ListingsProps {
 const ListingCard: React.FC<{
   listing: Listing;
   handleApply: (listing: Listing) => void;
+  onRequestTour: (listing: Listing) => void;
   onViewDetails: (listing: Listing) => void;
   distanceKm?: number;
   driveMin?: number;
-}> = ({ listing, handleApply, onViewDetails, distanceKm, driveMin }) => {
+}> = ({ listing, handleApply, onRequestTour, onViewDetails, distanceKm, driveMin }) => {
   const isOccupied = listing.status === 'occupied';
   const isComingSoon = listing.status === 'coming_soon';
   const isUnavailable = isOccupied || isComingSoon;
@@ -104,9 +106,9 @@ const ListingCard: React.FC<{
         </button>
       </div>
 
-      <div className="mt-auto pt-5 border-t-2 border-slate-100">
+      <div className="mt-auto pt-5 border-t-2 border-slate-100 space-y-2.5">
         {isUnavailable && (
-          <p className={`text-xs font-semibold mb-3 text-right tracking-wide ${isComingSoon ? 'text-amber-600' : 'text-rose-600'}`}>
+          <p className={`text-xs font-semibold mb-1 text-right tracking-wide ${isComingSoon ? 'text-amber-600' : 'text-rose-600'}`}>
             {isComingSoon ? 'Coming Soon' : 'Occupied'}
           </p>
         )}
@@ -123,6 +125,16 @@ const ListingCard: React.FC<{
           <span>{isUnavailable ? 'Unavailable' : 'Apply Now'}</span>
           {!isUnavailable && <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-300">→</span>}
         </button>
+        {!isUnavailable && (
+          <button
+            type="button"
+            onClick={() => onRequestTour(listing)}
+            className="w-full py-3 font-semibold rounded-xl border-2 border-indigo-200 text-indigo-700 hover:bg-indigo-50 transition-colors focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
+            aria-label={`Request a tour of ${listing.title}`}
+          >
+            Request a tour
+          </button>
+        )}
       </div>
     </div>
   </div>
@@ -142,6 +154,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
   const [loadingProperties, setLoadingProperties] = useState(true);
   const [loadingMessagePhase, setLoadingMessagePhase] = useState<0 | 1>(0);
   const [detailsListing, setDetailsListing] = useState<Listing | null>(null);
+  const [tourListing, setTourListing] = useState<Listing | null>(null);
 
   const [filterBeds, setFilterBeds] = useState(0);
   const [filterBaths, setFilterBaths] = useState(0);
@@ -500,6 +513,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                           key={listing.id}
                           listing={listing}
                           handleApply={handleApply}
+                          onRequestTour={setTourListing}
                           onViewDetails={setDetailsListing}
                           distanceKm={dist?.distanceKm}
                           driveMin={dist?.driveMin}
@@ -557,11 +571,37 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 </ul>
               </div>
             )}
-            <div className="px-5 pb-5">
+            <div className="px-5 pb-5 space-y-2">
+              {detailsListing.status !== 'occupied' && detailsListing.status !== 'coming_soon' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const listing = detailsListing;
+                      setDetailsListing(null);
+                      handleApply(listing);
+                    }}
+                    className="w-full py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+                  >
+                    Apply Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const listing = detailsListing;
+                      setDetailsListing(null);
+                      setTourListing(listing);
+                    }}
+                    className="w-full py-3 text-sm font-semibold text-indigo-700 border-2 border-indigo-200 hover:bg-indigo-50 rounded-xl transition-colors"
+                  >
+                    Request a tour
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => setDetailsListing(null)}
-                className="w-full py-2.5 text-sm font-semibold text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors"
+                className="w-full py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
               >
                 Close
               </button>
@@ -569,6 +609,10 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
           </div>
         </div>
         </ViewportPortal>
+      )}
+
+      {tourListing && (
+        <RequestTourModal listing={tourListing} onClose={() => setTourListing(null)} />
       )}
     </div>
   );
