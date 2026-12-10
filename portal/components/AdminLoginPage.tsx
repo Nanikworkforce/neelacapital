@@ -4,6 +4,8 @@ import { login, isAuthenticated, logout, getCurrentUser } from '../services/auth
 import { Mail, Lock, Loader2, AlertCircle, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
+import { isNetworkFailure } from '../utils/userFacingError';
+import { wakeApi } from '../utils/wakeApi';
 
 interface AdminLoginPageProps {
   onSuccess?: () => void;
@@ -15,6 +17,7 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState<0 | 1>(0);
 
   usePageMeta(SEO_PAGES.adminLogin);
 
@@ -27,6 +30,7 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
   };
 
   useEffect(() => {
+    void wakeApi();
     if (!isAuthenticated('admin')) return;
     const user = getCurrentUser('admin');
     if (user?.is_staff || user?.is_superuser) {
@@ -36,10 +40,20 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingPhase(0);
+      return;
+    }
+    const t = window.setTimeout(() => setLoadingPhase(1), 10_000);
+    return () => window.clearTimeout(t);
+  }, [isLoading]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
+    void wakeApi();
     try {
       const response = await login(email, password, 'admin');
       if (!response.user?.is_staff && !response.user?.is_superuser) {
@@ -49,7 +63,13 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
       }
       enterDashboard();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      setError(
+        isNetworkFailure(err)
+          ? 'Please try again in a moment.'
+          : err instanceof Error
+            ? err.message
+            : 'Something went wrong. Try again.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -151,7 +171,7 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    Signing In...
+                    {loadingPhase === 0 ? 'Signing you in…' : 'Almost there…'}
                   </>
                 ) : (
                   'Sign In to Dashboard'

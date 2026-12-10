@@ -5,6 +5,8 @@ import { api } from '../services/api';
 import NeelaLogo from './NeelaLogo';
 import { Mail, Lock, Loader2, AlertCircle, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
+import { isNetworkFailure } from '../utils/userFacingError';
+import { wakeApi } from '../utils/wakeApi';
 
 const PropertyManagerLoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -12,11 +14,13 @@ const PropertyManagerLoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState<0 | 1>(0);
   const navigate = useNavigate();
 
   usePageMeta(SEO_PAGES.managerLogin);
 
   useEffect(() => {
+    void wakeApi();
     if (!isAuthenticated('manager')) return;
     const user = getCurrentUser('manager');
     if (user?.role === 'property_manager' && !user.is_staff && !user.is_superuser) {
@@ -24,10 +28,20 @@ const PropertyManagerLoginPage: React.FC = () => {
     }
   }, [navigate]);
 
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingPhase(0);
+      return;
+    }
+    const t = window.setTimeout(() => setLoadingPhase(1), 10_000);
+    return () => window.clearTimeout(t);
+  }, [isLoading]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
+    void wakeApi();
     try {
       const response = await login(email, password, 'manager');
       if (
@@ -47,7 +61,13 @@ const PropertyManagerLoginPage: React.FC = () => {
       }
       navigate('/manager', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      setError(
+        isNetworkFailure(err)
+          ? 'Please try again in a moment.'
+          : err instanceof Error
+            ? err.message
+            : 'Something went wrong. Try again.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -100,7 +120,14 @@ const PropertyManagerLoginPage: React.FC = () => {
               </div>
             </div>
             <button type="submit" disabled={isLoading} className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold rounded-xl shadow-lg hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 flex items-center justify-center gap-2">
-              {isLoading ? <><Loader2 className="w-5 h-5 animate-spin" /> Signing in…</> : 'Sign In'}
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  {loadingPhase === 0 ? 'Signing you in…' : 'Almost there…'}
+                </>
+              ) : (
+                'Sign In'
+              )}
             </button>
             <p className="text-center text-sm text-slate-500 pt-1">
               Need an account?{' '}

@@ -14,6 +14,7 @@ import {
 } from '../utils/propertyGrouping';
 import { assetUrl } from '../utils/basePath';
 import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
+import { wakeApi } from '../utils/wakeApi';
 
 const QUICK_LOCATIONS = ['Downtown Houston', 'Houston Airport', 'Galleria', 'University of Houston'];
 
@@ -161,6 +162,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
       try {
         setLoadingProperties(true);
         setLoadingMessagePhase(0);
+        void wakeApi();
         const propertiesData = await api.getProperties();
         setProperties(propertiesData);
       } catch (error) {
