@@ -769,8 +769,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
             className="flex items-center gap-2 sm:gap-3 cursor-pointer group min-w-0 shrink-0" 
           onClick={() => { setView('listings'); setUserStatus('guest'); }}
         >
-            <NeelaLogo variant="mark" size="sm" className="sm:hidden" />
-            <NeelaLogo variant="full" size="sm" showGlow className="hidden sm:block group-hover:scale-[1.02] transition-transform duration-300" />
+            <NeelaLogo variant="full" size="sm" showGlow className="group-hover:scale-[1.02] transition-transform duration-300" />
            <div className="flex flex-col min-w-0 hidden sm:flex border-l border-gray-200/80 pl-2 sm:pl-3 ml-0.5">
               <span className="text-[10px] sm:text-xs font-medium text-gray-500 uppercase tracking-[0.15em] sm:tracking-[0.2em] leading-tight whitespace-nowrap">Resident Portal</span>
            </div>
