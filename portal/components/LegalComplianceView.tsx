@@ -3,10 +3,12 @@ import { Tenant, LegalNoticeType, LegalDocument, NoticeTemplate } from '../types
 import { api } from '../services/api';
 import { 
   AlertTriangle, FileText, Send, Printer, Loader2, History, 
-  FileSignature, Download, CheckCircle2, Search, Mail, PenTool, Save, Plus
+  FileSignature, Download, CheckCircle2, Search, Mail, PenTool, Save, Plus, X
 } from 'lucide-react';
 import Modal from './Modal';
+import ViewportPortal from './ViewportPortal';
 import { formatDateMMDDYYYY } from '../utils/date';
+import { buildLeaseDownloadFilename } from '../utils/leaseDocument';
 
 const LeaseTemplateDesigner = lazy(() => import('./LeaseTemplateDesigner'));
 
@@ -41,6 +43,11 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
   const [signedLeasesError, setSignedLeasesError] = useState<string | null>(null);
   const [signedSearch, setSignedSearch] = useState('');
   const [openingLeaseId, setOpeningLeaseId] = useState<string | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<{
+    url: string;
+    title: string;
+    filename: string;
+  } | null>(null);
 
   useEffect(() => {
     if (activeTab !== 'signed-leases') return;
@@ -66,19 +73,53 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
     };
   }, [activeTab]);
 
-  const openSignedLeasePdf = async (docId: string, tenantLabel: string) => {
+  const closePdfPreview = () => {
+    setPdfPreview((prev) => {
+      if (prev?.url) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pdfPreview?.url) URL.revokeObjectURL(pdfPreview.url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!pdfPreview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePdfPreview();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pdfPreview]);
+
+  const openSignedLeasePdf = async (
+    docId: string,
+    tenantLabel: string,
+    unitLabel?: string,
+    signedAt?: string,
+  ) => {
     setOpeningLeaseId(docId);
     try {
       const blob = await api.getLegalDocumentPdfAsBlob(docId);
       const url = URL.createObjectURL(blob);
-      const win = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!win) {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `Signed_Lease_${(tenantLabel || 'tenant').replace(/\s+/g, '_')}.pdf`;
-        a.click();
-      }
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const filename = buildLeaseDownloadFilename({
+        tenantName: tenantLabel,
+        propertyUnit: unitLabel,
+        signedAt,
+        prefix: 'Signed_Lease',
+      });
+      setPdfPreview((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return {
+          url,
+          title: tenantLabel ? `Signed lease — ${tenantLabel}` : 'Signed lease',
+          filename,
+        };
+      });
     } catch (e) {
       setModalState({
         isOpen: true,
@@ -582,58 +623,113 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                   : 'No fully signed lease PDFs yet.'}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-sm text-left">
-                  <thead className="bg-white text-slate-500 border-b border-slate-100">
-                    <tr>
-                      <th className="px-6 py-4 font-medium">Tenant</th>
-                      <th className="px-6 py-4 font-medium">Unit</th>
-                      <th className="px-6 py-4 font-medium">Signed</th>
-                      <th className="px-6 py-4 font-medium">Type</th>
-                      <th className="px-6 py-4 font-medium text-right">Document</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredSignedLeases.map((doc) => {
-                      const tenantName =
-                        doc.tenantName || tenantsMap[doc.tenantId]?.name || 'Unknown';
-                      const unit =
-                        doc.tenantUnit || tenantsMap[doc.tenantId]?.propertyUnit || '—';
-                      const kindLabel =
-                        doc.kind === 'renewal'
-                          ? 'Renewal'
-                          : doc.kind === 'amendment'
-                            ? 'Amendment'
-                            : 'Lease';
-                      return (
-                        <tr key={doc.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="px-6 py-4 font-medium text-slate-800">{tenantName}</td>
-                          <td className="px-6 py-4 text-slate-600">{unit}</td>
-                          <td className="px-6 py-4 text-slate-600">
-                            {formatDateMMDDYYYY(doc.signedAt || doc.createdAt)}
-                          </td>
-                          <td className="px-6 py-4 text-slate-600">{kindLabel}</td>
-                          <td className="px-6 py-4 text-right">
-                            <button
-                              type="button"
-                              disabled={openingLeaseId === doc.id}
-                              onClick={() => openSignedLeasePdf(doc.id, tenantName)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[40px]"
-                            >
-                              {openingLeaseId === doc.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <Download className="w-4 h-4" />
-                              )}
-                              Open PDF
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                {/* Mobile cards */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {filteredSignedLeases.map((doc) => {
+                    const tenantName =
+                      doc.tenantName || tenantsMap[doc.tenantId]?.name || 'Unknown';
+                    const unit =
+                      doc.tenantUnit || tenantsMap[doc.tenantId]?.propertyUnit || '—';
+                    const kindLabel =
+                      doc.kind === 'renewal'
+                        ? 'Renewal'
+                        : doc.kind === 'amendment'
+                          ? 'Amendment'
+                          : 'Lease';
+                    return (
+                      <div key={doc.id} className="p-4 space-y-3">
+                        <div>
+                          <p className="font-semibold text-slate-900">{tenantName}</p>
+                          <p className="text-sm text-slate-500 mt-0.5">{unit}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                          <span>Signed {formatDateMMDDYYYY(doc.signedAt || doc.createdAt)}</span>
+                          <span className="text-slate-300">·</span>
+                          <span>{kindLabel}</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={openingLeaseId === doc.id}
+                          onClick={() =>
+                            openSignedLeasePdf(
+                              doc.id,
+                              tenantName,
+                              unit !== '—' ? unit : undefined,
+                              doc.signedAt || doc.createdAt,
+                            )
+                          }
+                          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[44px]"
+                        >
+                          {openingLeaseId === doc.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : null}
+                          Open PDF
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-sm text-left">
+                    <thead className="bg-white text-slate-500 border-b border-slate-100">
+                      <tr>
+                        <th className="px-6 py-4 font-medium">Tenant</th>
+                        <th className="px-6 py-4 font-medium">Unit</th>
+                        <th className="px-6 py-4 font-medium">Signed</th>
+                        <th className="px-6 py-4 font-medium">Type</th>
+                        <th className="px-6 py-4 font-medium text-right">Document</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredSignedLeases.map((doc) => {
+                        const tenantName =
+                          doc.tenantName || tenantsMap[doc.tenantId]?.name || 'Unknown';
+                        const unit =
+                          doc.tenantUnit || tenantsMap[doc.tenantId]?.propertyUnit || '—';
+                        const kindLabel =
+                          doc.kind === 'renewal'
+                            ? 'Renewal'
+                            : doc.kind === 'amendment'
+                              ? 'Amendment'
+                              : 'Lease';
+                        return (
+                          <tr key={doc.id} className="hover:bg-slate-50 transition-colors">
+                            <td className="px-6 py-4 font-medium text-slate-800">{tenantName}</td>
+                            <td className="px-6 py-4 text-slate-600">{unit}</td>
+                            <td className="px-6 py-4 text-slate-600">
+                              {formatDateMMDDYYYY(doc.signedAt || doc.createdAt)}
+                            </td>
+                            <td className="px-6 py-4 text-slate-600">{kindLabel}</td>
+                            <td className="px-6 py-4 text-right">
+                              <button
+                                type="button"
+                                disabled={openingLeaseId === doc.id}
+                                onClick={() =>
+                                  openSignedLeasePdf(
+                                    doc.id,
+                                    tenantName,
+                                    unit !== '—' ? unit : undefined,
+                                    doc.signedAt || doc.createdAt,
+                                  )
+                                }
+                                className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[40px] min-w-[7.5rem]"
+                              >
+                                {openingLeaseId === doc.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : null}
+                                Open PDF
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -891,6 +987,54 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
         message={modalState.message}
         type={modalState.type}
       />
+
+      {pdfPreview && (
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[80] flex items-stretch sm:items-center justify-center bg-slate-900/55 p-0 sm:p-4 md:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={pdfPreview.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closePdfPreview();
+            }}
+          >
+            <div className="flex h-[100dvh] sm:h-auto sm:max-h-[92vh] w-full sm:max-w-5xl flex-col bg-white sm:rounded-2xl shadow-2xl overflow-hidden">
+              <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 bg-slate-50 safe-area-top">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm sm:text-base font-semibold text-slate-900 truncate">
+                    {pdfPreview.title}
+                  </p>
+                  <p className="text-xs text-slate-500 hidden sm:block">Preview</p>
+                </div>
+                <a
+                  href={pdfPreview.url}
+                  download={pdfPreview.filename}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 min-h-[40px] shrink-0"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={closePdfPreview}
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 min-h-[40px] min-w-[40px] shrink-0"
+                  aria-label="Close preview"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="flex-1 min-h-0 bg-slate-100">
+                <iframe
+                  src={pdfPreview.url}
+                  title={pdfPreview.title}
+                  className="w-full h-full min-h-[70dvh] sm:min-h-[70vh] border-0 bg-white"
+                />
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
     </div>
   );
 };
