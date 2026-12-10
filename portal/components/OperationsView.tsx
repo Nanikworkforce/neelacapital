@@ -40,6 +40,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
   const [vendorTrade, setVendorTrade] = useState('');
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
+  const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
   const [budgetCategory, setBudgetCategory] = useState('maintenance');
   const [budgetAmount, setBudgetAmount] = useState('');
   const [inspType, setInspType] = useState('routine');
@@ -169,14 +170,75 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             </button>
           </div>
           <ul className="divide-y divide-slate-100 max-h-[60vh] overflow-auto">
-            {calendar.map((ev) => (
-              <li key={ev.id} className="py-2 text-sm flex justify-between gap-3">
-                <span className="font-medium text-slate-800">{ev.title}</span>
-                <span className="text-xs text-slate-500 shrink-0">{String(ev.starts_at).slice(0, 16)} · {ev.event_type}</span>
-              </li>
-            ))}
+            {calendar.map((ev) => {
+              const propName = ev.property_name || properties.find((p) => String(p.id) === String(ev.property))?.name;
+              const isShowing = ev.event_type === 'showing';
+              return (
+                <li key={ev.id}>
+                  <button
+                    type="button"
+                    className="w-full py-2.5 text-sm flex justify-between gap-3 text-left hover:bg-slate-50 rounded-lg px-1"
+                    onClick={() => setSelectedEvent(ev)}
+                  >
+                    <span className="min-w-0">
+                      <span className="font-medium text-slate-800 block truncate">{ev.title}</span>
+                      {isShowing && (
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                          {[propName, ev.assignee_email || ev.assignee_name].filter(Boolean).join(' · ') || 'Showing'}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs text-slate-500 shrink-0 text-right">
+                      {String(ev.starts_at).slice(0, 16)}
+                      <span className="block capitalize">{ev.event_type}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
             {!busy && calendar.length === 0 && <li className="text-sm text-slate-500 py-4">No events in this range.</li>}
           </ul>
+
+          {selectedEvent && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-bold text-slate-900">{selectedEvent.title}</h3>
+                <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => setSelectedEvent(null)}>Close</button>
+              </div>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Type</dt>
+                  <dd className="capitalize">{selectedEvent.event_type}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">When</dt>
+                  <dd>
+                    {String(selectedEvent.starts_at).slice(0, 16)}
+                    {selectedEvent.ends_at ? ` – ${String(selectedEvent.ends_at).slice(0, 16)}` : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Property</dt>
+                  <dd>
+                    {selectedEvent.property_name
+                      || properties.find((p) => String(p.id) === String(selectedEvent.property))?.name
+                      || selectedEvent.property
+                      || '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold text-slate-500">Assigned</dt>
+                  <dd>{selectedEvent.assignee_email || selectedEvent.assignee_name || selectedEvent.assignee || '—'}</dd>
+                </div>
+              </dl>
+              {selectedEvent.notes && (
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 mb-1">Notes</p>
+                  <p className="text-sm text-slate-700 whitespace-pre-wrap">{selectedEvent.notes}</p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

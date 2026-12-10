@@ -3105,3 +3105,241 @@ def send_manager_approved_email(profile_id):
 def send_manager_approved_email_task(profile_id):
     _send_manager_approved_email(profile_id)
 
+
+# ==================== Tour booking emails ====================
+
+def _tour_visitor_name(inquiry) -> str:
+    return f'{(inquiry.first_name or "").strip()} {(inquiry.last_name or "").strip()}'.strip() or inquiry.email
+
+
+def _tour_property_label(inquiry) -> str:
+    if inquiry.property_id and inquiry.property:
+        prop = inquiry.property
+        bits = [prop.name or '', prop.address or '', prop.city or '']
+        return ', '.join(b for b in bits if b) or inquiry.property_address or 'the property'
+    return inquiry.property_address or 'the property'
+
+
+def _tour_type_label(inquiry) -> str:
+    return 'Virtual tour' if inquiry.tour_type == 'virtual' else 'In-person tour'
+
+
+def _format_dt(value) -> str:
+    if not value:
+        return 'TBD'
+    try:
+        return value.astimezone().strftime('%a, %b %d, %Y at %I:%M %p')
+    except Exception:
+        return str(value)
+
+
+def get_tour_staff_recipients(inquiry) -> list:
+    """Landlord/office + configured PM inbox + PMs assigned to the property."""
+    from .models import PropertyManagerProfile
+
+    landlord = get_admin_emails()
+    configured_pm = get_configured_manager_emails()
+    assigned = []
+    if inquiry.property_id:
+        for profile in PropertyManagerProfile.objects.filter(
+            properties=inquiry.property_id, status='approved'
+        ).select_related('user'):
+            email = getattr(profile.user, 'email', None)
+            if email:
+                assigned.append(email)
+    return merge_email_recipients(landlord, configured_pm, assigned)
+
+
+def _send_tour_request_ack_to_visitor(inquiry_id):
+    from .models import Inquiry
+
+    inquiry = Inquiry.objects.filter(id=inquiry_id).first()
+    if not inquiry or not inquiry.email:
+        return 0
+    name = _tour_visitor_name(inquiry)
+    prop = _tour_property_label(inquiry)
+    preferred = inquiry.preferred_times or []
+    preferred_lines = '\n'.join(f'  • {p}' for p in preferred) or '  • (none listed)'
+    subject = f'Tour request received — {prop}'
+    plain = f"""Hi {name},
+
+Your tour request has been received. We'll contact you to confirm your appointment.
+
+Property: {prop}
+Tour type: {_tour_type_label(inquiry)}
+Preferred times:
+{preferred_lines}
+
+— Neela Capital
+"""
+    html = f"""
+    <p>Hi {name},</p>
+    <p>Your tour request has been received. We'll contact you to confirm your appointment.</p>
+    <p><strong>Property:</strong> {prop}<br/>
+    <strong>Tour type:</strong> {_tour_type_label(inquiry)}</p>
+    <p><strong>Preferred times:</strong></p>
+    <ul>{''.join(f'<li>{p}</li>' for p in preferred) or '<li>(none listed)</li>'}</ul>
+    <p style="color:#666;font-size:12px">Neela Capital</p>
+    """
+    return send_email_with_logging(
+        subject=subject,
+        message=plain,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+        recipient_list=[inquiry.email],
+        html_message=html,
+        email_type='tour request ack',
+        related_model='Inquiry',
+        related_id=inquiry.id,
+    )
+
+
+def _send_tour_request_notify_staff(inquiry_id):
+    from .models import Inquiry
+
+    inquiry = Inquiry.objects.filter(id=inquiry_id).first()
+    if not inquiry:
+        return 0
+    recipients = get_tour_staff_recipients(inquiry)
+    if not recipients:
+        return 0
+    name = _tour_visitor_name(inquiry)
+    prop = _tour_property_label(inquiry)
+    preferred = inquiry.preferred_times or []
+    preferred_lines = '\n'.join(f'  • {p}' for p in preferred) or '  • (none listed)'
+    subject = f'New tour request — {prop}'
+    plain = f"""A new tour request was submitted in the portal.
+
+Visitor: {name}
+Email: {inquiry.email}
+Phone: {inquiry.phone or '—'}
+Property: {prop}
+Tour type: {_tour_type_label(inquiry)}
+Preferred times:
+{preferred_lines}
+
+Open Inquiries in the app to review and confirm.
+
+— Neela Capital
+"""
+    return send_email_with_logging(
+        subject=subject,
+        message=plain,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+        recipient_list=recipients,
+        email_type='tour request staff notify',
+        related_model='Inquiry',
+        related_id=inquiry.id,
+    )
+
+
+def _send_tour_status_email_to_visitor(inquiry_id, *, kind: str):
+    """kind: confirmed | rescheduled | cancelled"""
+    from .models import Inquiry
+
+    inquiry = Inquiry.objects.filter(id=inquiry_id).first()
+    if not inquiry or not inquiry.email:
+        return 0
+    name = _tour_visitor_name(inquiry)
+    prop = _tour_property_label(inquiry)
+    when = _format_dt(inquiry.confirmed_starts_at)
+    end = _format_dt(inquiry.confirmed_ends_at) if inquiry.confirmed_ends_at else ''
+    tour_type = _tour_type_label(inquiry)
+
+    if kind == 'cancelled':
+        subject = f'Tour cancelled — {prop}'
+        plain = f"""Hi {name},
+
+Your tour for {prop} has been cancelled.
+{f'Reason: {inquiry.cancel_reason}' if inquiry.cancel_reason else ''}
+
+Reply to this email if you'd like to request another time.
+
+— Neela Capital
+"""
+    elif kind == 'rescheduled':
+        subject = f'Tour rescheduled — {prop}'
+        plain = f"""Hi {name},
+
+Your tour for {prop} has been rescheduled.
+
+New time: {when}{f' – {end}' if end and end != 'TBD' else ''}
+Tour type: {tour_type}
+
+— Neela Capital
+"""
+    else:
+        subject = f'Tour confirmed — {prop}'
+        plain = f"""Hi {name},
+
+Your tour is confirmed.
+
+Property: {prop}
+When: {when}{f' – {end}' if end and end != 'TBD' else ''}
+Tour type: {tour_type}
+
+We look forward to meeting you.
+
+— Neela Capital
+"""
+    return send_email_with_logging(
+        subject=subject,
+        message=plain,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+        recipient_list=[inquiry.email],
+        email_type=f'tour {kind} visitor',
+        related_model='Inquiry',
+        related_id=inquiry.id,
+    )
+
+
+def _send_tour_status_email_to_staff(inquiry_id, *, kind: str):
+    from .models import Inquiry
+
+    inquiry = Inquiry.objects.filter(id=inquiry_id).first()
+    if not inquiry:
+        return 0
+    recipients = get_tour_staff_recipients(inquiry)
+    if inquiry.assigned_to_id and getattr(inquiry.assigned_to, 'email', None):
+        recipients = merge_email_recipients(recipients, [inquiry.assigned_to.email])
+    if not recipients:
+        return 0
+    name = _tour_visitor_name(inquiry)
+    prop = _tour_property_label(inquiry)
+    when = _format_dt(inquiry.confirmed_starts_at)
+    subject = f'Tour {kind} — {prop}'
+    plain = f"""Tour {kind} in the portal.
+
+Visitor: {name} ({inquiry.email})
+Property: {prop}
+When: {when}
+Tour type: {_tour_type_label(inquiry)}
+Status: {inquiry.tour_status or kind}
+
+— Neela Capital
+"""
+    return send_email_with_logging(
+        subject=subject,
+        message=plain,
+        from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', None),
+        recipient_list=recipients,
+        email_type=f'tour {kind} staff',
+        related_model='Inquiry',
+        related_id=inquiry.id,
+    )
+
+
+def send_tour_request_ack_to_visitor(inquiry_id):
+    run_async(_send_tour_request_ack_to_visitor, inquiry_id)
+
+
+def send_tour_request_notify_staff(inquiry_id):
+    run_async(_send_tour_request_notify_staff, inquiry_id)
+
+
+def send_tour_status_email_to_visitor(inquiry_id, kind: str):
+    run_async(_send_tour_status_email_to_visitor, inquiry_id, kind=kind)
+
+
+def send_tour_status_email_to_staff(inquiry_id, kind: str):
+    run_async(_send_tour_status_email_to_staff, inquiry_id, kind=kind)
+

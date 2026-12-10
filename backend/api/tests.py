@@ -589,6 +589,37 @@ class InquiryApiTests(TestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Inquiry.objects.filter(email='pat@example.com', status='new').count(), 1)
 
+    @patch('api.email_service.send_tour_request_ack_to_visitor')
+    @patch('api.email_service.send_tour_request_notify_staff')
+    def test_public_create_tour_inquiry(self, _staff, _ack):
+        resp = self.client.post(
+            '/api/inquiries/',
+            {
+                'first_name': 'Sam',
+                'last_name': 'Visitor',
+                'email': 'sam@example.com',
+                'phone': '555-0100',
+                'message': 'Tour request for: 123 Main\nProperty ID: 9\n\nPreferred times:\n1. Sat 10am',
+                'source': 'portal',
+                'property_address': '123 Main St, Houston, TX',
+                'lead_category': 'tour',
+                'tour_type': 'in_person',
+                'preferred_times': ['Sat Jun 15, 2030 at 10:00 AM'],
+                'follow_up_at': '2030-06-15T15:00:00Z',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        inquiry = Inquiry.objects.get(email='sam@example.com')
+        self.assertEqual(inquiry.lead_category, 'tour')
+        self.assertEqual(inquiry.source, 'portal')
+        self.assertEqual(inquiry.property_address, '123 Main St, Houston, TX')
+        self.assertEqual(inquiry.tour_type, 'in_person')
+        self.assertEqual(inquiry.tour_status, 'new')
+        self.assertEqual(inquiry.next_action, 'Confirm tour time')
+        self.assertIsNotNone(inquiry.follow_up_at)
+        self.assertEqual(len(inquiry.preferred_times), 1)
+
 
 class IncomeGuidelineAndResubmitTests(TestCase):
     def setUp(self):

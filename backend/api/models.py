@@ -1199,6 +1199,7 @@ class Inquiry(models.Model):
     CATEGORY_CHOICES = [
         ('rental', 'Rental enquiry'),
         ('application', 'Rental application'),
+        ('tour', 'Tour request'),
         ('lease_question', 'Lease signing question'),
         ('management', 'Property management'),
         ('owner', 'Property owner lead'),
@@ -1207,6 +1208,19 @@ class Inquiry(models.Model):
         ('rehab', 'Rehabilitation'),
         ('short_stay', 'Short-stay'),
         ('general', 'General business'),
+    ]
+    TOUR_TYPE_CHOICES = [
+        ('in_person', 'In-person tour'),
+        ('virtual', 'Virtual tour'),
+    ]
+    TOUR_STATUS_CHOICES = [
+        ('new', 'New'),
+        ('reviewing', 'Reviewing'),
+        ('awaiting_response', 'Awaiting response'),
+        ('confirmed', 'Confirmed'),
+        ('rescheduled', 'Rescheduled'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
     ]
 
     first_name = models.CharField(max_length=150, blank=True, default='')
@@ -1230,8 +1244,33 @@ class Inquiry(models.Model):
     converted_tenant = models.ForeignKey(
         'Tenant', on_delete=models.SET_NULL, null=True, blank=True, related_name='source_inquiries',
     )
+    # Tour-booking fields (used when lead_category='tour')
+    property = models.ForeignKey(
+        'Property', on_delete=models.SET_NULL, null=True, blank=True, related_name='tour_inquiries',
+    )
+    tour_type = models.CharField(max_length=20, choices=TOUR_TYPE_CHOICES, blank=True, default='')
+    tour_status = models.CharField(max_length=30, choices=TOUR_STATUS_CHOICES, blank=True, default='')
+    preferred_times = models.JSONField(default=list, blank=True)
+    confirmed_starts_at = models.DateTimeField(null=True, blank=True)
+    confirmed_ends_at = models.DateTimeField(null=True, blank=True)
+    calendar_event = models.ForeignKey(
+        'CalendarEvent', on_delete=models.SET_NULL, null=True, blank=True, related_name='tour_inquiries',
+    )
+    cancel_reason = models.TextField(blank=True, default='')
+    tour_internal_notes = models.TextField(blank=True, default='')
+    tour_history = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    def append_tour_history(self, action: str, detail: str = '', actor: str = ''):
+        history = list(self.tour_history or [])
+        history.append({
+            'at': timezone.now().isoformat(),
+            'action': action,
+            'detail': detail or '',
+            'by': actor or '',
+        })
+        self.tour_history = history[-100:]
 
     class Meta:
         ordering = ['-created_at']

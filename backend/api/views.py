@@ -142,7 +142,9 @@ class InquiryViewSet(viewsets.ModelViewSet):
         if self.action == 'list':
             from .zillow_inquiries import sync_zillow_inquiries_throttled
             sync_zillow_inquiries_throttled()
-        qs = Inquiry.objects.all().order_by('-created_at')
+        qs = Inquiry.objects.select_related(
+            'property', 'assigned_to', 'calendar_event',
+        ).all().order_by('-created_at')
         status_filter = self.request.query_params.get('status')
         if status_filter:
             qs = qs.filter(status=status_filter)
@@ -178,6 +180,13 @@ class InquiryViewSet(viewsets.ModelViewSet):
         return Response({'updated': updated, 'count': 0})
 
     def create(self, request, *args, **kwargs):
+        from django.utils.dateparse import parse_datetime
+        from .email_service import (
+            send_contact_message_to_manager,
+            send_tour_request_ack_to_visitor,
+            send_tour_request_notify_staff,
+        )
+
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         first_name = (data.get('first_name') or data.get('firstName') or '').strip()
         last_name = (data.get('last_name') or data.get('lastName') or '').strip()
@@ -185,11 +194,61 @@ class InquiryViewSet(viewsets.ModelViewSet):
         message = (data.get('message') or '').strip()
         phone = (data.get('phone') or '').strip()
         source = (data.get('source') or 'website').strip() or 'website'
+        property_address = (data.get('property_address') or data.get('propertyAddress') or '').strip()
+        lead_category_raw = (data.get('lead_category') or data.get('leadCategory') or '').strip()
+        next_action = (data.get('next_action') or data.get('nextAction') or '').strip()
+        tour_type = (data.get('tour_type') or data.get('tourType') or '').strip()
+        preferred_times = data.get('preferred_times') or data.get('preferredTimes') or []
+        if isinstance(preferred_times, str):
+            preferred_times = [preferred_times] if preferred_times.strip() else []
+        if not isinstance(preferred_times, list):
+            preferred_times = []
+        preferred_times = [str(p).strip() for p in preferred_times if str(p).strip()][:3]
 
         if not email:
             return Response({'error': 'email is required'}, status=status.HTTP_400_BAD_REQUEST)
-        if not message:
-            return Response({'error': 'message is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Public create only allows the tour category; everything else stays rental.
+        is_tour = lead_category_raw == 'tour'
+        if is_tour:
+            lead_category = 'tour'
+            if not next_action:
+                next_action = 'Confirm tour time'
+            if tour_type not in ('in_person', 'virtual'):
+                tour_type = 'in_person'
+            if not preferred_times:
+                return Response({'error': 'preferred_times is required'}, status=status.HTTP_400_BAD_REQUEST)
+            if not message:
+                message = (
+                    f"Tour request ({'Virtual' if tour_type == 'virtual' else 'In-person'})\n"
+                    f"Preferred times:\n" + '\n'.join(f'{i+1}. {p}' for i, p in enumerate(preferred_times))
+                )
+        else:
+            lead_category = 'rental'
+            tour_type = ''
+            if not message:
+                return Response({'error': 'message is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+        follow_up_at = None
+        raw_follow = data.get('follow_up_at') or data.get('followUpAt')
+        if raw_follow:
+            parsed = parse_datetime(str(raw_follow).replace('Z', '+00:00'))
+            if parsed is not None:
+                if timezone.is_naive(parsed):
+                    parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+                follow_up_at = parsed
+
+        prop = None
+        raw_prop = data.get('property') or data.get('property_id') or data.get('propertyId')
+        if raw_prop not in (None, ''):
+            try:
+                prop = Property.objects.filter(id=int(raw_prop)).first()
+            except (TypeError, ValueError):
+                prop = None
+        if prop and not property_address:
+            property_address = ', '.join(
+                b for b in [prop.name or '', prop.address or '', prop.city or ''] if b
+            )
 
         inquiry = Inquiry.objects.create(
             first_name=first_name,
@@ -197,22 +256,240 @@ class InquiryViewSet(viewsets.ModelViewSet):
             email=email,
             phone=phone,
             message=message,
+            property_address=property_address[:255],
+            property=prop,
             source=source if source in ('website', 'portal') else 'website',
             status='new',
+            stage='new',
+            lead_category=lead_category,
+            next_action=next_action[:500],
+            follow_up_at=follow_up_at,
+            tour_type=tour_type if is_tour else '',
+            tour_status='new' if is_tour else '',
+            preferred_times=preferred_times if is_tour else [],
         )
+        if is_tour:
+            inquiry.append_tour_history('requested', 'Tour request submitted by visitor')
+            inquiry.save(update_fields=['tour_history'])
 
-        try:
-            send_contact_message_to_manager(
-                tenant_id=None,
-                sender_name=f'{first_name} {last_name}'.strip() or None,
-                sender_email=email,
-                message=message,
-            )
-        except Exception as e:
-            logger.warning(f"Inquiry saved but email failed: {e}", exc_info=True)
+        if is_tour:
+            try:
+                send_tour_request_notify_staff(inquiry.id)
+            except Exception as e:
+                logger.warning(f'Tour staff notify failed: {e}', exc_info=True)
+            try:
+                send_tour_request_ack_to_visitor(inquiry.id)
+            except Exception as e:
+                logger.warning(f'Tour visitor ack failed: {e}', exc_info=True)
+        else:
+            try:
+                send_contact_message_to_manager(
+                    tenant_id=None,
+                    sender_name=f'{first_name} {last_name}'.strip() or None,
+                    sender_email=email,
+                    message=message,
+                )
+            except Exception as e:
+                logger.warning(f"Inquiry saved but email failed: {e}", exc_info=True)
 
         serializer = self.get_serializer(inquiry)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    def _parse_tour_datetime(self, raw):
+        from django.utils.dateparse import parse_datetime
+        if not raw:
+            return None
+        parsed = parse_datetime(str(raw).replace('Z', '+00:00'))
+        if parsed is None:
+            return None
+        if timezone.is_naive(parsed):
+            parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+        return parsed
+
+    def _require_tour_inquiry(self, inquiry):
+        if inquiry.lead_category != 'tour':
+            raise PermissionDenied('Not a tour request.')
+        if not is_staff_portal_user(self.request.user):
+            raise PermissionDenied('Only staff can manage tours.')
+
+    def _assignee_conflict(self, assignee_id, starts_at, ends_at, exclude_event_id=None):
+        from datetime import timedelta
+        if not assignee_id or not starts_at:
+            return None
+        end = ends_at or (starts_at + timedelta(hours=1))
+        qs = CalendarEvent.objects.filter(assignee_id=assignee_id, event_type='showing')
+        if exclude_event_id:
+            qs = qs.exclude(id=exclude_event_id)
+        for ev in qs:
+            ev_end = ev.ends_at or (ev.starts_at + timedelta(hours=1))
+            if ev.starts_at < end and ev_end > starts_at:
+                return ev
+        return None
+
+    @action(detail=True, methods=['post'], url_path='confirm-tour')
+    def confirm_tour(self, request, pk=None):
+        from .email_service import send_tour_status_email_to_staff, send_tour_status_email_to_visitor
+
+        inquiry = self.get_object()
+        self._require_tour_inquiry(inquiry)
+        starts_at = self._parse_tour_datetime(request.data.get('starts_at') or request.data.get('startsAt'))
+        ends_at = self._parse_tour_datetime(request.data.get('ends_at') or request.data.get('endsAt'))
+        if not starts_at:
+            return Response({'error': 'starts_at is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if not ends_at:
+            from datetime import timedelta
+            ends_at = starts_at + timedelta(hours=1)
+
+        tour_type = (request.data.get('tour_type') or request.data.get('tourType') or inquiry.tour_type or 'in_person').strip()
+        if tour_type not in ('in_person', 'virtual'):
+            tour_type = 'in_person'
+        notes = (request.data.get('notes') or request.data.get('internal_notes') or '').strip()
+        assignee_id = request.data.get('assigned_to') or request.data.get('assignedTo') or request.data.get('assignee')
+        if assignee_id in ('', None):
+            assignee_id = inquiry.assigned_to_id
+        else:
+            try:
+                assignee_id = int(assignee_id)
+            except (TypeError, ValueError):
+                assignee_id = None
+
+        conflict = self._assignee_conflict(assignee_id, starts_at, ends_at, inquiry.calendar_event_id)
+        if conflict and not str(request.data.get('force') or '').lower() in ('1', 'true', 'yes'):
+            return Response(
+                {
+                    'error': 'Property manager already has a showing in this window.',
+                    'conflict_event_id': conflict.id,
+                    'conflict_title': conflict.title,
+                    'conflict_starts_at': conflict.starts_at,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        actor = getattr(request.user, 'email', '') or ''
+        address = inquiry.property_address or (inquiry.property.name if inquiry.property_id else 'Property')
+        visitor = f'{inquiry.first_name} {inquiry.last_name}'.strip() or inquiry.email
+        event_notes = notes or '\n'.join(filter(None, [
+            f'Visitor: {visitor}',
+            f'Email: {inquiry.email}',
+            f'Phone: {inquiry.phone}' if inquiry.phone else '',
+            f'Tour type: {"Virtual" if tour_type == "virtual" else "In-person"}',
+        ]))
+        title = f'Tour — {address} ({visitor})'
+
+        if inquiry.calendar_event_id:
+            ev = inquiry.calendar_event
+            ev.title = title
+            ev.event_type = 'showing'
+            ev.starts_at = starts_at
+            ev.ends_at = ends_at
+            ev.all_day = False
+            ev.property_id = inquiry.property_id
+            ev.assignee_id = assignee_id
+            ev.notes = event_notes
+            ev.save()
+        else:
+            ev = CalendarEvent.objects.create(
+                title=title,
+                event_type='showing',
+                starts_at=starts_at,
+                ends_at=ends_at,
+                all_day=False,
+                property_id=inquiry.property_id,
+                assignee_id=assignee_id,
+                notes=event_notes,
+                created_by=request.user,
+            )
+            inquiry.calendar_event = ev
+
+        was_confirmed = inquiry.tour_status in ('confirmed', 'rescheduled')
+        inquiry.tour_type = tour_type
+        inquiry.tour_status = 'rescheduled' if was_confirmed else 'confirmed'
+        inquiry.confirmed_starts_at = starts_at
+        inquiry.confirmed_ends_at = ends_at
+        inquiry.follow_up_at = starts_at
+        inquiry.assigned_to_id = assignee_id
+        inquiry.stage = 'contacted'
+        inquiry.next_action = 'Tour confirmed' if not was_confirmed else 'Tour rescheduled'
+        if notes:
+            inquiry.tour_internal_notes = notes
+        inquiry.append_tour_history(
+            'rescheduled' if was_confirmed else 'confirmed',
+            f'{starts_at.isoformat()} ({tour_type})',
+            actor=actor,
+        )
+        inquiry.save()
+
+        kind = 'rescheduled' if was_confirmed else 'confirmed'
+        try:
+            send_tour_status_email_to_visitor(inquiry.id, kind=kind)
+        except Exception as e:
+            logger.warning('Tour visitor email failed: %s', e, exc_info=True)
+        try:
+            send_tour_status_email_to_staff(inquiry.id, kind=kind)
+        except Exception as e:
+            logger.warning('Tour staff email failed: %s', e, exc_info=True)
+
+        return Response(self.get_serializer(inquiry).data)
+
+    @action(detail=True, methods=['post'], url_path='cancel-tour')
+    def cancel_tour(self, request, pk=None):
+        from .email_service import send_tour_status_email_to_staff, send_tour_status_email_to_visitor
+
+        inquiry = self.get_object()
+        self._require_tour_inquiry(inquiry)
+        reason = (request.data.get('reason') or request.data.get('cancel_reason') or '').strip()
+        actor = getattr(request.user, 'email', '') or ''
+
+        if inquiry.calendar_event_id:
+            try:
+                inquiry.calendar_event.delete()
+            except Exception:
+                pass
+            inquiry.calendar_event = None
+
+        inquiry.tour_status = 'cancelled'
+        inquiry.cancel_reason = reason
+        inquiry.next_action = 'Tour cancelled'
+        inquiry.stage = 'lost'
+        inquiry.append_tour_history('cancelled', reason or 'Cancelled', actor=actor)
+        inquiry.save()
+
+        try:
+            send_tour_status_email_to_visitor(inquiry.id, kind='cancelled')
+        except Exception as e:
+            logger.warning('Tour cancel visitor email failed: %s', e, exc_info=True)
+        try:
+            send_tour_status_email_to_staff(inquiry.id, kind='cancelled')
+        except Exception as e:
+            logger.warning('Tour cancel staff email failed: %s', e, exc_info=True)
+
+        return Response(self.get_serializer(inquiry).data)
+
+    @action(detail=True, methods=['post'], url_path='update-tour-status')
+    def update_tour_status(self, request, pk=None):
+        inquiry = self.get_object()
+        self._require_tour_inquiry(inquiry)
+        new_status = (request.data.get('tour_status') or request.data.get('tourStatus') or '').strip()
+        allowed = {c[0] for c in Inquiry.TOUR_STATUS_CHOICES}
+        if new_status not in allowed:
+            return Response({'error': 'Invalid tour_status'}, status=status.HTTP_400_BAD_REQUEST)
+        notes = (request.data.get('notes') or '').strip()
+        actor = getattr(request.user, 'email', '') or ''
+        inquiry.tour_status = new_status
+        if notes:
+            inquiry.tour_internal_notes = notes
+        if new_status == 'awaiting_response':
+            inquiry.next_action = 'Waiting on visitor'
+            inquiry.stage = 'follow_up'
+        elif new_status == 'reviewing':
+            inquiry.next_action = 'Checking availability'
+            inquiry.stage = 'assigned'
+        elif new_status == 'completed':
+            inquiry.next_action = 'Tour completed'
+            inquiry.stage = 'converted'
+        inquiry.append_tour_history('status', new_status + (f' — {notes}' if notes else ''), actor=actor)
+        inquiry.save()
+        return Response(self.get_serializer(inquiry).data)
 
 
 @api_view(['GET'])

@@ -402,7 +402,11 @@ def unified_calendar(request):
             'source': 'inquiry.follow_up_at',
         })
 
-    for ev in CalendarEvent.objects.filter(starts_at__date__gte=start, starts_at__date__lte=end):
+    for ev in CalendarEvent.objects.select_related('property', 'assignee').filter(
+        starts_at__date__gte=start, starts_at__date__lte=end,
+    ):
+        prop = ev.property
+        assignee = ev.assignee
         events.append({
             'id': f'manual-{ev.id}',
             'title': ev.title,
@@ -410,8 +414,16 @@ def unified_calendar(request):
             'starts_at': ev.starts_at.isoformat(),
             'ends_at': ev.ends_at.isoformat() if ev.ends_at else None,
             'all_day': ev.all_day,
+            'property': ev.property_id,
             'property_id': ev.property_id,
+            'property_name': (prop.name if prop else '') or '',
             'tenant_id': ev.tenant_id,
+            'assignee': ev.assignee_id,
+            'assignee_email': (assignee.email if assignee else '') or '',
+            'assignee_name': (
+                f'{(assignee.first_name or "").strip()} {(assignee.last_name or "").strip()}'.strip()
+                if assignee else ''
+            ),
             'notes': ev.notes,
             'source': 'calendar_event',
         })

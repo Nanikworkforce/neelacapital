@@ -1090,11 +1090,22 @@ export const api = {
     message: item.message || '',
     source: item.source || 'website',
     propertyAddress: item.property_address || '',
+    propertyId: item.property != null ? String(item.property) : null,
     status: (item.status as Inquiry['status']) || 'new',
     stage: item.stage || 'new',
     leadCategory: item.lead_category || 'rental',
     followUpAt: item.follow_up_at || '',
     nextAction: item.next_action || '',
+    assignedToId: item.assigned_to != null ? String(item.assigned_to) : null,
+    tourType: item.tour_type || '',
+    tourStatus: item.tour_status || '',
+    preferredTimes: Array.isArray(item.preferred_times) ? item.preferred_times : [],
+    confirmedStartsAt: item.confirmed_starts_at || '',
+    confirmedEndsAt: item.confirmed_ends_at || '',
+    calendarEventId: item.calendar_event != null ? String(item.calendar_event) : null,
+    cancelReason: item.cancel_reason || '',
+    tourInternalNotes: item.tour_internal_notes || '',
+    tourHistory: Array.isArray(item.tour_history) ? item.tour_history : [],
     createdAt: item.created_at,
     updatedAt: item.updated_at,
   }),
@@ -1142,6 +1153,13 @@ export const api = {
     message: string;
     phone?: string;
     source?: 'website' | 'portal';
+    propertyAddress?: string;
+    propertyId?: string | number;
+    leadCategory?: 'tour' | 'rental';
+    followUpAt?: string;
+    nextAction?: string;
+    tourType?: 'in_person' | 'virtual';
+    preferredTimes?: string[];
   }): Promise<Inquiry> => {
     const response = await browserFetch(`${API_URL}/inquiries/`, {
       method: 'POST',
@@ -1153,11 +1171,93 @@ export const api = {
         message: payload.message,
         phone: payload.phone || '',
         source: payload.source || 'website',
+        property_address: payload.propertyAddress || '',
+        ...(payload.propertyId != null && payload.propertyId !== ''
+          ? { property: payload.propertyId }
+          : {}),
+        ...(payload.leadCategory ? { lead_category: payload.leadCategory } : {}),
+        ...(payload.followUpAt ? { follow_up_at: payload.followUpAt } : {}),
+        ...(payload.nextAction ? { next_action: payload.nextAction } : {}),
+        ...(payload.tourType ? { tour_type: payload.tourType } : {}),
+        ...(payload.preferredTimes ? { preferred_times: payload.preferredTimes } : {}),
       }),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Failed to send inquiry' }));
       throw new Error(error.error || error.detail || 'Failed to send inquiry');
+    }
+    return api.mapInquiryFromBackend(await response.json());
+  },
+
+  confirmTour: async (
+    id: string,
+    payload: {
+      startsAt: string;
+      endsAt?: string;
+      tourType?: 'in_person' | 'virtual';
+      assignedTo?: string | number | null;
+      notes?: string;
+      force?: boolean;
+    },
+  ): Promise<Inquiry> => {
+    const response = await fetchWithAuth(`${API_URL}/inquiries/${id}/confirm-tour/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({
+        starts_at: payload.startsAt,
+        ...(payload.endsAt ? { ends_at: payload.endsAt } : {}),
+        ...(payload.tourType ? { tour_type: payload.tourType } : {}),
+        ...(payload.assignedTo != null && payload.assignedTo !== ''
+          ? { assigned_to: payload.assignedTo }
+          : {}),
+        ...(payload.notes ? { notes: payload.notes } : {}),
+        ...(payload.force ? { force: true } : {}),
+      }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Failed to confirm tour' }));
+      const err = new Error(error.error || error.detail || 'Failed to confirm tour') as Error & {
+        conflict?: boolean;
+        raw?: any;
+      };
+      if (response.status === 409) {
+        err.conflict = true;
+        err.raw = error;
+      }
+      throw err;
+    }
+    return api.mapInquiryFromBackend(await response.json());
+  },
+
+  cancelTour: async (id: string, reason?: string): Promise<Inquiry> => {
+    const response = await fetchWithAuth(`${API_URL}/inquiries/${id}/cancel-tour/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({ reason: reason || '' }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Failed to cancel tour' }));
+      throw new Error(error.error || error.detail || 'Failed to cancel tour');
+    }
+    return api.mapInquiryFromBackend(await response.json());
+  },
+
+  updateTourStatus: async (
+    id: string,
+    tourStatus: string,
+    notes?: string,
+  ): Promise<Inquiry> => {
+    const response = await fetchWithAuth(`${API_URL}/inquiries/${id}/update-tour-status/`, {
+      method: 'POST',
+      headers: getHeaders(true, true),
+      body: JSON.stringify({
+        tour_status: tourStatus,
+        ...(notes ? { notes } : {}),
+      }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Failed to update tour status' }));
+      throw new Error(error.error || error.detail || 'Failed to update tour status');
     }
     return api.mapInquiryFromBackend(await response.json());
   },

@@ -223,6 +223,23 @@ export interface MaintenanceRequest {
   scopeOfWork?: string;
 }
 
+export type TourStatus =
+  | 'new'
+  | 'reviewing'
+  | 'awaiting_response'
+  | 'confirmed'
+  | 'rescheduled'
+  | 'completed'
+  | 'cancelled'
+  | string;
+
+export interface TourHistoryEntry {
+  at: string;
+  action: string;
+  detail?: string;
+  by?: string;
+}
+
 export interface Inquiry {
   id: string;
   firstName: string;
@@ -232,11 +249,22 @@ export interface Inquiry {
   message: string;
   source: 'website' | 'portal' | 'lease_signing' | 'zillow' | 'referral' | 'other' | string;
   propertyAddress: string;
+  propertyId?: string | null;
   status: 'new' | 'read' | 'archived';
   stage?: string;
   leadCategory?: string;
   followUpAt?: string;
   nextAction?: string;
+  assignedToId?: string | null;
+  tourType?: 'in_person' | 'virtual' | string;
+  tourStatus?: TourStatus;
+  preferredTimes?: string[];
+  confirmedStartsAt?: string;
+  confirmedEndsAt?: string;
+  calendarEventId?: string | null;
+  cancelReason?: string;
+  tourInternalNotes?: string;
+  tourHistory?: TourHistoryEntry[];
   createdAt: string;
   updatedAt: string;
 }
