@@ -117,13 +117,23 @@ export const login = async (
   password: string,
   portal: AuthPortal = detectAuthPortal(),
 ): Promise<LoginResponse> => {
-  const response = await browserFetch(`${API_URL}/accounts/login/`, {
+  const LOGIN_TIMEOUT_MS = 75_000;
+  const payload: RequestInit = {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ email, password }),
-  });
+  };
+
+  let response: Response;
+  try {
+    response = await browserFetch(`${API_URL}/accounts/login/`, payload, LOGIN_TIMEOUT_MS);
+  } catch (error) {
+    // Cold API start: one retry after a short pause.
+    await new Promise((r) => setTimeout(r, 1200));
+    response = await browserFetch(`${API_URL}/accounts/login/`, payload, LOGIN_TIMEOUT_MS);
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({ error: 'Login failed' }));
