@@ -1,6 +1,6 @@
 /** Shown instead of browser/network errors such as "Failed to fetch". */
 export const SERVER_UNREACHABLE =
-  "We couldn't reach the server. Please try again in a moment.";
+  'This is taking longer than usual. Please try again in a moment.';
 
 const NETWORK_TEXT =
   /failed to fetch|networkerror|network error|load failed|err_connection|network request failed|timed out|timeout|failed to load/i;
