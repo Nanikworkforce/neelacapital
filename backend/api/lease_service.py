@@ -1185,10 +1185,15 @@ def _pdf_markup_line(text: str, fills: dict | None = None, signature=None) -> st
 
 
 def _lease_logo_path():
-    """Prefer the full NCI letterhead extracted from the branded lease PDF."""
+    """Prefer the NCI corporate stationery header for lease letterheads."""
     from pathlib import Path
     assets = Path(__file__).resolve().parent / 'lease_assets'
-    for name in ('neela_logo_from_pdf.png', 'neela-logo.png', 'neela-logo.webp'):
+    for name in (
+        'nci_corporate_stationery_header.png',
+        'neela_logo_from_pdf.png',
+        'neela-logo.png',
+        'neela-logo.webp',
+    ):
         p = assets / name
         if p.is_file():
             return str(p)
@@ -1246,8 +1251,19 @@ def render_lease_pdf_bytes(
     logo_path = _lease_logo_path()
     if logo_path:
         try:
-            # Full letterhead banner (~1623×478); fallback site mark still fits this box.
-            elements.append(RLImage(logo_path, width=2.6 * inch, height=0.76 * inch))
+            # Corporate stationery header (wide banner). Cap height so title still fits.
+            from PIL import Image as PILImage
+            with PILImage.open(logo_path) as im:
+                iw, ih = im.size
+            max_w = 6.5 * inch
+            max_h = 1.55 * inch
+            aspect = (iw / ih) if ih else 3.0
+            width = max_w
+            height = width / aspect
+            if height > max_h:
+                height = max_h
+                width = height * aspect
+            elements.append(RLImage(logo_path, width=width, height=height))
             elements.append(Spacer(1, 0.12 * inch))
         except Exception as e:
             logger.warning('Could not embed lease logo: %s', e)

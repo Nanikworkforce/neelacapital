@@ -3133,21 +3133,12 @@ def _format_dt(value) -> str:
         return str(value)
 
 
-def get_tour_staff_recipients(inquiry) -> list:
-    """Landlord/office + configured PM inbox + PMs assigned to the property."""
-    from .models import PropertyManagerProfile
+def get_tour_staff_recipients(inquiry=None) -> list:
+    """Tour staff notify: office/admin (info@) + Will (PROPERTY_MANAGER_EMAIL) only.
 
-    landlord = get_admin_emails()
-    configured_pm = get_configured_manager_emails()
-    assigned = []
-    if inquiry.property_id:
-        for profile in PropertyManagerProfile.objects.filter(
-            properties=inquiry.property_id, status='approved'
-        ).select_related('user'):
-            email = getattr(profile.user, 'email', None)
-            if email:
-                assigned.append(email)
-    return merge_email_recipients(landlord, configured_pm, assigned)
+    Do not fan out to assigned property-manager user accounts.
+    """
+    return merge_email_recipients(get_admin_emails(), get_configured_manager_emails())
 
 
 def _send_tour_request_ack_to_visitor(inquiry_id):
@@ -3299,8 +3290,6 @@ def _send_tour_status_email_to_staff(inquiry_id, *, kind: str):
     if not inquiry:
         return 0
     recipients = get_tour_staff_recipients(inquiry)
-    if inquiry.assigned_to_id and getattr(inquiry.assigned_to, 'email', None):
-        recipients = merge_email_recipients(recipients, [inquiry.assigned_to.email])
     if not recipients:
         return 0
     name = _tour_visitor_name(inquiry)
