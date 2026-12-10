@@ -15,7 +15,7 @@ interface LegalComplianceProps {
 }
 
 const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
-  const [activeTab, setActiveTab] = useState<'generate' | 'history' | 'templates' | 'lease-templates'>('generate');
+  const [activeTab, setActiveTab] = useState<'signed-leases' | 'generate' | 'history' | 'templates' | 'lease-templates'>('signed-leases');
   
   // Generate State
   const [selectedTenantId, setSelectedTenantId] = useState<string>('');
@@ -34,6 +34,62 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
 
   // History State
   const [history, setHistory] = useState<LegalDocument[]>([]);
+
+  // Signed leases library (fully executed PDFs)
+  const [signedLeases, setSignedLeases] = useState<any[]>([]);
+  const [signedLeasesLoading, setSignedLeasesLoading] = useState(false);
+  const [signedLeasesError, setSignedLeasesError] = useState<string | null>(null);
+  const [signedSearch, setSignedSearch] = useState('');
+  const [openingLeaseId, setOpeningLeaseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'signed-leases') return;
+    let cancelled = false;
+    const load = async () => {
+      setSignedLeasesLoading(true);
+      setSignedLeasesError(null);
+      try {
+        const rows = await api.getSignedLeases();
+        if (!cancelled) setSignedLeases(rows);
+      } catch (e) {
+        if (!cancelled) {
+          setSignedLeases([]);
+          setSignedLeasesError(e instanceof Error ? e.message : 'Could not load signed leases.');
+        }
+      } finally {
+        if (!cancelled) setSignedLeasesLoading(false);
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
+
+  const openSignedLeasePdf = async (docId: string, tenantLabel: string) => {
+    setOpeningLeaseId(docId);
+    try {
+      const blob = await api.getLegalDocumentPdfAsBlob(docId);
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Signed_Lease_${(tenantLabel || 'tenant').replace(/\s+/g, '_')}.pdf`;
+        a.click();
+      }
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setModalState({
+        isOpen: true,
+        title: 'Could not open lease',
+        message: e instanceof Error ? e.message : 'Failed to load the signed PDF.',
+        type: 'error',
+      });
+    } finally {
+      setOpeningLeaseId(null);
+    }
+  };
 
   // Modal State
   const [modalState, setModalState] = useState({
@@ -101,6 +157,23 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
   const delinquentTenants = eligibleTenants.filter(
     (t) => t.balance > 0 || t.status === 'Eviction Pending'
   );
+
+  const filteredSignedLeases = signedLeases.filter((doc) => {
+    const q = signedSearch.trim().toLowerCase();
+    if (!q) return true;
+    const hay = [
+      doc.tenantName,
+      doc.tenantUnit,
+      tenantsMap[doc.tenantId]?.name,
+      tenantsMap[doc.tenantId]?.propertyUnit,
+      doc.type,
+      doc.kind,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
 
   // --- Actions ---
 
@@ -452,6 +525,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
       {/* Navigation Tabs */}
       <div className="flex border-b border-slate-200 overflow-x-auto">
          {[
+           { id: 'signed-leases', label: 'Signed leases', icon: CheckCircle2 },
            { id: 'generate', label: 'Generate & Send', icon: FileSignature },
            { id: 'history', label: 'Notice History', icon: History },
            { id: 'templates', label: 'Notice Templates', icon: FileText },
@@ -474,6 +548,95 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
       </div>
 
       <div className="flex-1">
+
+        {activeTab === 'signed-leases' && (
+          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-50">
+              <div>
+                <h3 className="font-bold text-slate-800 text-lg">Signed leases</h3>
+                <p className="text-sm text-slate-500">Final lease PDFs after both parties signed.</p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                <input
+                  type="search"
+                  value={signedSearch}
+                  onChange={(e) => setSignedSearch(e.target.value)}
+                  placeholder="Search tenant or unit…"
+                  className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 bg-white"
+                />
+              </div>
+            </div>
+
+            {signedLeasesLoading ? (
+              <div className="p-12 flex items-center justify-center gap-2 text-slate-500">
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Loading signed leases…
+              </div>
+            ) : signedLeasesError ? (
+              <div className="p-8 text-center text-rose-600 text-sm">{signedLeasesError}</div>
+            ) : filteredSignedLeases.length === 0 ? (
+              <div className="p-12 text-center text-slate-400">
+                {signedSearch.trim()
+                  ? 'No signed leases match that search.'
+                  : 'No fully signed lease PDFs yet.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-sm text-left">
+                  <thead className="bg-white text-slate-500 border-b border-slate-100">
+                    <tr>
+                      <th className="px-6 py-4 font-medium">Tenant</th>
+                      <th className="px-6 py-4 font-medium">Unit</th>
+                      <th className="px-6 py-4 font-medium">Signed</th>
+                      <th className="px-6 py-4 font-medium">Type</th>
+                      <th className="px-6 py-4 font-medium text-right">Document</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredSignedLeases.map((doc) => {
+                      const tenantName =
+                        doc.tenantName || tenantsMap[doc.tenantId]?.name || 'Unknown';
+                      const unit =
+                        doc.tenantUnit || tenantsMap[doc.tenantId]?.propertyUnit || '—';
+                      const kindLabel =
+                        doc.kind === 'renewal'
+                          ? 'Renewal'
+                          : doc.kind === 'amendment'
+                            ? 'Amendment'
+                            : 'Lease';
+                      return (
+                        <tr key={doc.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-6 py-4 font-medium text-slate-800">{tenantName}</td>
+                          <td className="px-6 py-4 text-slate-600">{unit}</td>
+                          <td className="px-6 py-4 text-slate-600">
+                            {formatDateMMDDYYYY(doc.signedAt || doc.createdAt)}
+                          </td>
+                          <td className="px-6 py-4 text-slate-600">{kindLabel}</td>
+                          <td className="px-6 py-4 text-right">
+                            <button
+                              type="button"
+                              disabled={openingLeaseId === doc.id}
+                              onClick={() => openSignedLeasePdf(doc.id, tenantName)}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[40px]"
+                            >
+                              {openingLeaseId === doc.id ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Download className="w-4 h-4" />
+                              )}
+                              Open PDF
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
         
         {activeTab === 'lease-templates' && (
           <Suspense

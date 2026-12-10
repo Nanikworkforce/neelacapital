@@ -783,6 +783,9 @@ class LeaseTemplateSerializer(serializers.ModelSerializer):
 class LegalDocumentSerializer(serializers.ModelSerializer):
     pdf_url = serializers.SerializerMethodField()
     template_id = serializers.SerializerMethodField()
+    tenant_name = serializers.SerializerMethodField()
+    tenant_unit = serializers.SerializerMethodField()
+    tenant_status = serializers.SerializerMethodField()
 
     class Meta:
         model = LegalDocument
@@ -790,7 +793,7 @@ class LegalDocumentSerializer(serializers.ModelSerializer):
             'id', 'tenant', 'type', 'generated_content', 'created_at', 'status',
             'delivery_method', 'tracking_number', 'pdf_file', 'signed_pdf_url',
             'signed_at', 'signing_audit', 'template_version', 'kind', 'parent_document',
-            'pdf_url', 'template_id',
+            'pdf_url', 'template_id', 'tenant_name', 'tenant_unit', 'tenant_status',
         ]
 
     def get_pdf_url(self, obj):
@@ -804,6 +807,18 @@ class LegalDocumentSerializer(serializers.ModelSerializer):
         if tv is not None:
             return tv.lease_template_id
         return None
+
+    def get_tenant_name(self, obj):
+        tenant = getattr(obj, 'tenant', None)
+        return getattr(tenant, 'name', None) or ''
+
+    def get_tenant_unit(self, obj):
+        tenant = getattr(obj, 'tenant', None)
+        return getattr(tenant, 'property_unit', None) or ''
+
+    def get_tenant_status(self, obj):
+        tenant = getattr(obj, 'tenant', None)
+        return getattr(tenant, 'status', None) or ''
 
 class ListingSerializer(serializers.ModelSerializer):
     class Meta:

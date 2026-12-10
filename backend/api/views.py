@@ -3351,12 +3351,21 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         return context
     
     def get_queryset(self):
-        queryset = LegalDocument.objects.all()
+        queryset = LegalDocument.objects.select_related('tenant').all()
         queryset = filter_legal_documents_for_user(queryset, self.request.user)
         tenant_id = self.request.query_params.get('tenant')
         if tenant_id:
             queryset = queryset.filter(tenant_id=tenant_id)
-        return queryset
+        status_param = (self.request.query_params.get('status') or '').strip()
+        if status_param:
+            queryset = queryset.filter(status__iexact=status_param)
+        type_param = (self.request.query_params.get('type') or '').strip()
+        if type_param:
+            queryset = queryset.filter(type__icontains=type_param)
+        # Fully executed leases library: only docs that still have a PDF on file
+        if (self.request.query_params.get('has_pdf') or '').lower() in ('1', 'true', 'yes'):
+            queryset = queryset.exclude(pdf_file='').exclude(pdf_file__isnull=True)
+        return queryset.order_by('-signed_at', '-created_at')
 
     @action(detail=True, methods=['get'], url_path='signing_metadata', permission_classes=[AllowAny])
     def signing_metadata(self, request, pk=None):
