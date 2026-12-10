@@ -7,7 +7,8 @@
 
 import { stripBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
-import { browserFetch } from '../utils/userFacingError';
+import { browserFetch, isNetworkFailure } from '../utils/userFacingError';
+import { wakeApi } from '../utils/wakeApi';
 
 export type AuthPortal = 'admin' | 'manager' | 'tenant';
 
@@ -126,12 +127,20 @@ export const login = async (
     body: JSON.stringify({ email, password }),
   };
 
+  // Give a sleeping API a short head start before the real login attempt.
+  await Promise.race([
+    wakeApi(),
+    new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+  ]);
+
   let response: Response;
   try {
     response = await browserFetch(`${API_URL}/accounts/login/`, payload, LOGIN_TIMEOUT_MS);
   } catch (error) {
-    // Cold API start: one retry after a short pause.
-    await new Promise((r) => setTimeout(r, 1200));
+    if (!isNetworkFailure(error)) throw error;
+    // Cold API start: finish wake, then retry once.
+    await wakeApi();
+    await new Promise((r) => setTimeout(r, 800));
     response = await browserFetch(`${API_URL}/accounts/login/`, payload, LOGIN_TIMEOUT_MS);
   }
 

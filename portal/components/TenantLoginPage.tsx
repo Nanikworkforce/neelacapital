@@ -4,6 +4,8 @@ import { login, isAuthenticated, getCurrentUser, logout } from '../services/auth
 import { Mail, Lock, Loader2, AlertCircle, Eye, EyeOff, ArrowLeft } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
 import { SEO_PAGES, usePageMeta } from '../utils/seo';
+import { isNetworkFailure } from '../utils/userFacingError';
+import { wakeApi } from '../utils/wakeApi';
 
 const TenantLoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -11,11 +13,13 @@ const TenantLoginPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [loadingPhase, setLoadingPhase] = useState<0 | 1>(0);
   const navigate = useNavigate();
 
   usePageMeta(SEO_PAGES.tenantLogin);
 
   useEffect(() => {
+    void wakeApi();
     if (!isAuthenticated('tenant')) return;
     const user = getCurrentUser('tenant');
     if (user && !user.is_staff && !user.is_superuser && user.role !== 'property_manager') {
@@ -23,10 +27,20 @@ const TenantLoginPage: React.FC = () => {
     }
   }, [navigate]);
 
+  useEffect(() => {
+    if (!isLoading) {
+      setLoadingPhase(0);
+      return;
+    }
+    const t = window.setTimeout(() => setLoadingPhase(1), 10_000);
+    return () => window.clearTimeout(t);
+  }, [isLoading]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError(null);
+    void wakeApi();
     try {
       const response = await login(email, password, 'tenant');
       if (response.user?.is_staff || response.user?.is_superuser || response.user?.role === 'property_manager') {
@@ -36,7 +50,13 @@ const TenantLoginPage: React.FC = () => {
       }
       navigate('/portal', { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
+      setError(
+        isNetworkFailure(err)
+          ? 'Please try again in a moment.'
+          : err instanceof Error
+            ? err.message
+            : 'Something went wrong. Try again.',
+      );
     } finally {
       setIsLoading(false);
     }
@@ -138,7 +158,7 @@ const TenantLoginPage: React.FC = () => {
                 {isLoading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
-                    Signing In...
+                    {loadingPhase === 0 ? 'Signing you in…' : 'Almost there…'}
                   </>
                 ) : (
                   'Sign In to Dashboard'
