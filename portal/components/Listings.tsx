@@ -139,6 +139,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handleApply, propertyToListing, onExploreShortStay }) => {
   const [properties, setProperties] = useState<Property[]>([]);
   const [loadingProperties, setLoadingProperties] = useState(true);
+  const [loadingMessagePhase, setLoadingMessagePhase] = useState<0 | 1>(0);
   const [detailsListing, setDetailsListing] = useState<Listing | null>(null);
 
   const [filterBeds, setFilterBeds] = useState(0);
@@ -159,6 +160,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
     const fetchProperties = async () => {
       try {
         setLoadingProperties(true);
+        setLoadingMessagePhase(0);
         const propertiesData = await api.getProperties();
         setProperties(propertiesData);
       } catch (error) {
@@ -171,6 +173,15 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
 
     fetchProperties();
   }, []);
+
+  useEffect(() => {
+    if (!loadingProperties) {
+      setLoadingMessagePhase(0);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadingMessagePhase(1), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [loadingProperties]);
 
   const applyFilters = async () => {
     setAppliedBeds(filterBeds > 0 ? filterBeds : null);
@@ -449,8 +460,11 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               <div className="relative mx-auto mb-6">
                 <Loader2 className="w-12 h-12 mx-auto animate-spin text-indigo-600" />
               </div>
-              <p className="text-slate-600 font-semibold text-lg">Loading properties...</p>
-              <p className="text-slate-500 text-sm mt-2">Please wait while we fetch the latest listings</p>
+              <p className="text-slate-600 font-semibold text-lg max-w-md mx-auto px-4">
+                {loadingMessagePhase === 0
+                  ? 'Please wait while we load the available listings.'
+                  : "Almost there! We're getting the property listings ready for you."}
+              </p>
             </div>
           ) : properties.length === 0 ? (
             <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-slate-200">

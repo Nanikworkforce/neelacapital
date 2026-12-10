@@ -1482,10 +1482,31 @@ export const api = {
 
   // Property CRUD operations
   getProperties: async (): Promise<Property[]> => {
-    const hasAuth = !!getAuthHeader();
-    const response = hasAuth
-      ? await fetchWithAuth(`${API_URL}/properties/`, { headers: getHeaders(false, true) })
-      : await browserFetch(`${API_URL}/properties/`, { headers: getHeaders(false, false) });
+    // Listings are public-facing; allow a longer wait so a cold API start can finish.
+    const PROPERTIES_TIMEOUT_MS = 75_000;
+    const url = `${API_URL}/properties/`;
+    const loadOnce = async () => {
+      if (getAuthHeader()) await refreshTokenIfNeeded();
+      return browserFetch(url, { headers: getHeaders(false, !!getAuthHeader()) }, PROPERTIES_TIMEOUT_MS);
+    };
+
+    let response: Response;
+    try {
+      response = await loadOnce();
+    } catch (error) {
+      if (!isNetworkFailure(error)) throw error;
+      await new Promise((r) => setTimeout(r, 1200));
+      response = await loadOnce();
+    }
+
+    if (response.status === 401 && getAuthHeader()) {
+      try {
+        await refreshAccessToken();
+        response = await browserFetch(url, { headers: getHeaders(false, true) }, PROPERTIES_TIMEOUT_MS);
+      } catch {
+        /* fall through to error below */
+      }
+    }
 
     if (!response.ok) throw new Error('Failed to fetch properties');
     const data = await response.json();
