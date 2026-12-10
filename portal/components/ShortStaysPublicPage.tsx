@@ -17,8 +17,7 @@ const ShortStaysPublicPage: React.FC = () => {
             className="inline-flex items-center gap-2 min-w-0"
             aria-label="Neela Capital home"
           >
-            <NeelaLogo variant="full" size="sm" showGlow className="hidden sm:block" />
-            <NeelaLogo variant="mark" size="sm" className="sm:hidden" />
+            <NeelaLogo variant="full" size="sm" showGlow />
           </button>
         </div>
       </header>
