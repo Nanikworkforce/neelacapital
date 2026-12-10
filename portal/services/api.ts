@@ -2365,26 +2365,47 @@ export const api = {
   },
 
   // Get legal documents for a tenant (uses auth and same API base URL)
-  getLegalDocuments: async (tenantId?: string): Promise<any[]> => {
-    let url = `${API_URL}/legal-documents/`;
-    if (tenantId) {
-      url += `?tenant=${tenantId}`;
-    }
+  getLegalDocuments: async (
+    tenantId?: string,
+    opts?: { status?: string; type?: string; hasPdf?: boolean },
+  ): Promise<any[]> => {
+    const params = new URLSearchParams();
+    if (tenantId) params.set('tenant', tenantId);
+    if (opts?.status) params.set('status', opts.status);
+    if (opts?.type) params.set('type', opts.type);
+    if (opts?.hasPdf) params.set('has_pdf', '1');
+    const qs = params.toString();
+    const url = `${API_URL}/legal-documents/${qs ? `?${qs}` : ''}`;
     const response = await fetchWithAuth(url, {
       headers: getHeaders(false),
     });
     if (!response.ok) throw new Error('Failed to fetch legal documents');
     const data = await response.json();
-    return data.map((item: any) => ({
+    const rows = Array.isArray(data) ? data : data?.results || [];
+    return rows.map((item: any) => ({
       ...item,
       id: String(item.id),
       tenantId: String(item.tenant),
+      tenantName: item.tenant_name ?? item.tenantName ?? '',
+      tenantUnit: item.tenant_unit ?? item.tenantUnit ?? '',
+      tenantStatus: item.tenant_status ?? item.tenantStatus ?? '',
       pdfUrl: item.pdf_url,
       signedPdfUrl: item.signed_pdf_url,
       signedAt: item.signed_at,
+      createdAt: item.created_at ?? item.createdAt,
       deliveryMethod: item.delivery_method ?? item.deliveryMethod ?? null,
       generatedContent: item.generated_content ?? item.generatedContent ?? '',
+      kind: item.kind || 'original',
     }));
+  },
+
+  /** Fully signed lease PDFs (both parties) for Legal & Compliance library. */
+  getSignedLeases: async (): Promise<any[]> => {
+    return api.getLegalDocuments(undefined, {
+      status: 'Signed',
+      type: 'Lease',
+      hasPdf: true,
+    });
   },
 
   // Fetch lease/legal document PDF with auth (for viewing in portal without 401)
