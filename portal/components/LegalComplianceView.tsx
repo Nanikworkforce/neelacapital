@@ -595,7 +595,6 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
             <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-50">
               <div>
                 <h3 className="font-bold text-slate-800 text-lg">Signed leases</h3>
-                <p className="text-sm text-slate-500">Final lease PDFs after both parties signed.</p>
               </div>
               <div className="relative w-full sm:w-72">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
