@@ -405,18 +405,13 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
       }}
     >
       <div
-        className="w-full sm:max-w-lg lg:max-w-xl max-h-[min(94dvh,820px)] sm:max-h-[min(90dvh,760px)] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
+        className="w-full sm:max-w-lg lg:max-w-xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(90dvh,760px)] flex flex-col rounded-none sm:rounded-3xl bg-white shadow-2xl border border-slate-200/80 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-expense-title"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile drag affordance */}
-        <div className="sm:hidden flex justify-center pt-2 pb-0 flex-shrink-0" aria-hidden>
-          <span className="h-1 w-10 rounded-full bg-slate-200" />
-        </div>
-
-        <div className="flex-shrink-0 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 text-white px-4 sm:px-5 pt-3 pb-4 sm:py-4">
+        <div className="flex-shrink-0 bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 text-white px-4 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-4 sm:py-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-1.5 sm:mb-2">
@@ -434,7 +429,7 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
             <button
               type="button"
               onClick={onClose}
-              className="p-2.5 -mr-1 rounded-xl hover:bg-white/15 transition-colors flex-shrink-0 touch-manipulation"
+              className="p-2.5 -mr-1 min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-white/15 transition-colors flex-shrink-0 touch-manipulation"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
@@ -505,7 +500,7 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
                       </button>
                       {open && (
                         <div className="px-3 pb-3 pt-1 border-t border-emerald-50 space-y-2.5">
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                             <div className="space-y-1">
                               <label className="text-[10px] font-bold uppercase text-slate-500">Amount</label>
                               <div className="relative">
@@ -745,7 +740,7 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
 
         <div className="flex-shrink-0 border-t border-slate-100 bg-white px-3 sm:px-5 py-3 sm:py-4 space-y-2">
           {step === 'details' ? (
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-row gap-2">
               <button
                 type="button"
                 onClick={goBack}
@@ -757,7 +752,7 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
                 type="button"
                 disabled={!canSave}
                 onClick={() => saveExpense(true)}
-                className="sm:flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3.5 sm:py-3 rounded-xl text-sm font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 touch-manipulation min-h-[44px]"
+                className="sm:flex-1 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-3.5 sm:py-3 rounded-xl text-sm font-semibold whitespace-nowrap border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 touch-manipulation min-h-[44px]"
               >
                 <Plus className="w-4 h-4" /> Add another
               </button>
@@ -765,7 +760,7 @@ const AddExpenseModal: React.FC<Props> = ({ open, onClose, properties, role, onC
                 type="button"
                 disabled={!canSave}
                 onClick={() => saveExpense(false)}
-                className="sm:flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3.5 sm:py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/20 disabled:opacity-50 touch-manipulation min-h-[44px]"
+                className="col-span-2 sm:flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-3.5 sm:py-3 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/20 disabled:opacity-50 touch-manipulation min-h-[44px]"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Receipt className="w-4 h-4" />}
                 {saving ? 'Saving…' : 'Save'}

@@ -125,8 +125,8 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
 
   if (isVerifying) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md w-full text-center">
+      <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-3 sm:p-4">
+        <div className="bg-white rounded-xl shadow-lg p-5 min-[360px]:p-6 sm:p-8 max-w-md w-full text-center">
           <Loader2 className="w-12 h-12 text-indigo-600 animate-spin mx-auto mb-4" />
           <p className="text-slate-600">Verifying reset token...</p>
         </div>
@@ -136,11 +136,11 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
 
   if (!isValid) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md w-full">
+      <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-3 sm:p-4">
+        <div className="bg-white rounded-xl shadow-lg p-5 min-[360px]:p-6 sm:p-8 max-w-md w-full">
           <div className="text-center mb-6">
             <AlertCircle className="w-16 h-16 text-rose-500 mx-auto mb-4" />
-            <h1 className="text-2xl font-bold text-slate-800 mb-2">Invalid or Expired Link</h1>
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-800 mb-2">Invalid or Expired Link</h1>
             <p className="text-slate-600">{error || 'This password reset link is invalid or has expired.'}</p>
           </div>
           <a
@@ -156,10 +156,10 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
 
   if (success) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-xl shadow-lg p-8 max-w-md w-full text-center">
+      <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-3 sm:p-4">
+        <div className="bg-white rounded-xl shadow-lg p-5 min-[360px]:p-6 sm:p-8 max-w-md w-full text-center">
           <CheckCircle className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
-          <h1 className="text-2xl font-bold text-slate-800 mb-2">Password Set Successfully!</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 mb-2">Password Set Successfully!</h1>
           <p className="text-slate-600 mb-6">Taking you to your tenant dashboard…</p>
           <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" aria-label="Loading" />
         </div>
@@ -168,14 +168,14 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-lg p-8 max-w-md w-full">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-xl shadow-lg p-5 min-[360px]:p-6 sm:p-8 max-w-md w-full">
         <div className="text-center mb-6">
           <div className="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <Lock className="w-8 h-8 text-indigo-600" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-800 mb-2">Set Your Password</h1>
-          <p className="text-slate-600">Enter a new password for {userEmail}</p>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800 mb-2">Set Your Password</h1>
+          <p className="text-slate-600 break-words">Enter a new password for {userEmail}</p>
         </div>
 
         {error && (

@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { Tenant, TenantStatus } from '../types';
-import { api } from '../services/api';
+import { api, leasePdfVersion } from '../services/api';
 import { getAuthHeader } from '../services/auth';
 import { 
   Search, UserPlus, MoreVertical, CheckCircle, AlertCircle,
@@ -27,6 +27,7 @@ import {
 } from '../utils/incomeGuideline';
 import { pickPrimaryLeaseDocument } from '../utils/leaseDocument';
 import LoadingProgressPanel from './LoadingProgressPanel';
+import PdfCanvasViewer from './PdfCanvasViewer';
 
 function twelveMonthTermHint(leaseStart?: string | null): string {
   const start = leaseStart ? new Date(`${String(leaseStart).slice(0, 10)}T00:00:00`) : null;
@@ -326,7 +327,7 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
       return;
     }
     try {
-      const blob = await api.getLegalDocumentPdfAsBlob(String(docId));
+      const blob = await api.getLegalDocumentPdfAsBlob(String(docId), leasePdfVersion(generatedLeaseDoc));
       const objectUrl = URL.createObjectURL(blob);
       if (mode === 'download') {
         const anchor = document.createElement('a');
@@ -784,6 +785,20 @@ Landlord                            Tenant
     }
   };
 
+  // Signing happens in another tab: when the admin comes back, re-check so the badge and the
+  // preview pick up the new signatures without a manual Refresh.
+  const leaseDocIdForFocus = generatedLeaseDoc?.id ? String(generatedLeaseDoc.id) : '';
+  const leaseOpenStage = leaseDocIdForFocus && leaseStatus !== 'Signed' && leaseStatus !== 'Draft';
+  useEffect(() => {
+    if (!selectedApplicant?.id || !leaseOpenStage) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void handleCheckStatus(leaseDocIdForFocus);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedApplicant?.id, leaseDocIdForFocus, leaseOpenStage]);
+
   // Fetch PDF as blob for iframe preview (avoids "refused to connect" when backend blocks embedding).
   // Re-fetch when status changes so tenant-signed / fully-signed PDFs replace the draft blob.
   useEffect(() => {
@@ -798,7 +813,7 @@ Landlord                            Tenant
     }
     let cancelled = false;
     setLeasePdfBlobLoading(true);
-    api.getLegalDocumentPdfAsBlob(String(docId))
+    api.getLegalDocumentPdfAsBlob(String(docId), leasePdfVersion(generatedLeaseDoc))
       .then((blob) => {
         if (cancelled) return;
         if (leasePdfBlobUrlRef.current) URL.revokeObjectURL(leasePdfBlobUrlRef.current);
@@ -1496,11 +1511,11 @@ Landlord                            Tenant
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-fade-in px-2 sm:px-0">
+    <div className="space-y-4 sm:space-y-6 animate-fade-in px-0.5 sm:px-0 min-w-0">
       {/* Header & Controls */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
-        <div className="w-full sm:w-auto">
-          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-slate-800">
+        <div className="w-full sm:w-auto min-w-0">
+          <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-slate-800 break-words">
             {activeTab === 'residents' ? 'Current Residents' : 'Application Management'}
           </h2>
           <p className="text-slate-500 text-xs sm:text-sm mt-1">
@@ -1509,26 +1524,26 @@ Landlord                            Tenant
               : 'Review, screen, and approve incoming applications.'}
           </p>
         </div>
-        <div className="flex gap-2 sm:gap-3 w-full sm:w-auto">
-           <div className="flex bg-white p-0.5 sm:p-1 rounded-lg border border-slate-200 shadow-sm w-full sm:w-auto">
+        <div className="flex flex-wrap gap-2 sm:gap-3 w-full sm:w-auto">
+           <div className="flex bg-white p-0.5 sm:p-1 rounded-lg border border-slate-200 shadow-sm basis-full min-[400px]:basis-auto flex-1 sm:flex-none">
              <button 
                 onClick={() => { setActiveTab('residents'); setListSearch(''); }}
-                className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors ${activeTab === 'residents' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'residents' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
                 Residents
              </button>
              <button 
                 onClick={() => { setActiveTab('applicants'); setListSearch(''); }}
-                className={`flex-1 sm:flex-none px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors ${activeTab === 'applicants' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
+                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'applicants' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
-                <span className="hidden sm:inline">Applications </span>({applicantsAll.length})
+                <span className="hidden sm:inline">Applications </span><span className="sm:hidden">Applicants </span>({applicantsAll.length})
              </button>
            </div>
            <button
              type="button"
              onClick={() => void handleExportAllTenants()}
              disabled={isExportingTenants}
-             className="px-3 sm:px-4 py-1.5 sm:py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors text-xs sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap disabled:opacity-50"
+             className="flex-1 min-[400px]:flex-none justify-center min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-1.5 sm:py-2 bg-white border border-slate-200 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors text-xs sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap disabled:opacity-50"
              title={activeTab === 'residents' ? 'Download Active residents as CSV' : 'Download all tenants as CSV'}
            >
              {isExportingTenants ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin" /> : <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
@@ -1538,7 +1553,7 @@ Landlord                            Tenant
            {activeTab === 'residents' && (
              <button
                onClick={() => setIsAddExistingOpen(true)}
-               className="px-3 sm:px-4 py-1.5 sm:py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
+               className="flex-1 min-[400px]:flex-none justify-center min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-1.5 sm:py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-xs sm:text-sm font-medium flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
              >
                <UserPlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                <span className="hidden sm:inline">Add Resident</span>
@@ -1549,23 +1564,23 @@ Landlord                            Tenant
       </div>
 
       {activeTab === 'residents' && expiringLeases.length > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 sm:px-4 py-3 min-w-0">
           <p className="text-sm font-semibold text-amber-900">
             {expiringLeases.length} lease{expiringLeases.length === 1 ? '' : 's'} ending within 90 days
           </p>
-          <ul className="mt-2 space-y-2 max-h-40 overflow-y-auto">
+          <ul className="mt-2 space-y-2 max-h-64 sm:max-h-40 overflow-y-auto overscroll-contain divide-y divide-amber-200/60 sm:divide-y-0">
             {expiringLeases.slice(0, 8).map((t: any) => {
               const decision = t.application_data?.renewalDecision?.decision || t.applicationData?.renewalDecision?.decision || '';
               return (
-              <li key={t.id} className="text-xs text-amber-900 flex flex-wrap items-center gap-2">
-                <span className="font-medium">{t.name}</span>
+              <li key={t.id} className="text-xs text-amber-900 flex flex-wrap items-center gap-2 pt-2 sm:pt-0 first:pt-0 min-w-0">
+                <span className="font-medium break-words min-w-0">{t.name}</span>
                 <span>· ends {t.lease_end || t.leaseEnd}</span>
                 <span className="text-amber-700/80">{t.property_unit || t.propertyUnit || ''}</span>
                 {decision ? (
                   <span className="px-1.5 py-0.5 rounded bg-white/70 border border-amber-200 capitalize">{String(decision).replace('_', ' ')}</span>
                 ) : null}
                 <select
-                  className="border border-amber-300 rounded px-1.5 py-0.5 bg-white text-[11px]"
+                  className="flex-1 sm:flex-none min-w-0 min-h-[40px] sm:min-h-0 border border-amber-300 rounded px-1.5 py-0.5 bg-white text-[11px]"
                   defaultValue={decision || ''}
                   onChange={async (e) => {
                     const val = e.target.value as 'renew' | 'not_renew' | 'undecided';
@@ -1591,7 +1606,7 @@ Landlord                            Tenant
                 <button
                   type="button"
                   onClick={() => handleOfferRenewalFromList(t)}
-                  className="px-2 py-0.5 rounded border border-amber-400 bg-white text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                  className="min-h-[40px] sm:min-h-0 px-2 py-0.5 rounded border border-amber-400 bg-white text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                 >
                   Offer renewal
                 </button>
@@ -1606,27 +1621,27 @@ Landlord                            Tenant
       {selectedApplicant && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
           style={{ position: 'fixed', inset: 0 }}
         >
-          <div className="bg-white rounded-xl sm:rounded-2xl shadow-2xl w-full max-w-5xl max-h-[min(92dvh,90vh)] h-[min(96dvh,96vh)] sm:h-[min(92dvh,92vh)] lg:h-[min(88dvh,88vh)] flex flex-col animate-in zoom-in-95 duration-200 overflow-hidden">
+          <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full max-w-5xl h-[100dvh] sm:h-[min(92dvh,92vh)] lg:h-[min(88dvh,88vh)] flex flex-col animate-in zoom-in-95 duration-200 overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-0 bg-slate-50">
+            <div className="px-3 py-2.5 sm:p-6 border-b border-slate-100 flex flex-row justify-between items-center gap-2 sm:gap-3 bg-slate-50 shrink-0">
               <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
-                <div className="h-10 w-10 sm:h-12 sm:w-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 font-bold text-lg sm:text-xl flex-shrink-0">
+                <div className="h-9 w-9 sm:h-12 sm:w-12 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 font-bold text-base sm:text-xl flex-shrink-0">
                    {selectedApplicant.name.charAt(0)}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="text-lg sm:text-xl font-bold text-slate-800 truncate">
+                  <h3 className="text-base sm:text-xl font-bold text-slate-800 truncate leading-tight">
                     {(selectedApplicant.name || '').trim().split(/\s+/)[0] || selectedApplicant.name}
                   </h3>
-                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-2 text-xs sm:text-sm text-slate-500">
-                     <span className="truncate">Applying for: {formatTenantPropertyLabel(selectedApplicant)}</span>
+                  <div className="flex min-w-0 text-xs sm:text-sm text-slate-500">
+                     <span className="block truncate min-w-0" title={formatTenantPropertyLabel(selectedApplicant)}>Applying for: {formatTenantPropertyLabel(selectedApplicant)}</span>
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
-                 <div className={`px-2.5 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-bold ${getStatusColor(selectedApplicant.status)}`}>
+              <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+                 <div className={`px-2 sm:px-3 py-0.5 sm:py-1 rounded-full text-[11px] sm:text-sm font-bold whitespace-nowrap ${getStatusColor(selectedApplicant.status)}`}>
                     {selectedApplicant.status === TenantStatus.APPROVED && leaseStatus === 'Signed'
                       ? 'Ready for Move-In'
                       : selectedApplicant.status}
@@ -1646,7 +1661,7 @@ Landlord                            Tenant
             {/* Modal Body */}
             <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
               {/* Sidebar Tabs */}
-              <div className="w-full sm:w-44 md:w-48 lg:w-64 bg-slate-50 border-b sm:border-b-0 sm:border-r border-slate-200 p-2.5 sm:p-4 flex flex-row sm:flex-col gap-2 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto">
+              <div className="w-full sm:w-44 md:w-48 lg:w-64 shrink-0 bg-slate-50 border-b sm:border-b-0 sm:border-r border-slate-200 px-2 py-1.5 sm:p-4 flex flex-row sm:flex-col gap-1 sm:gap-2 overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                  {[
                    { id: 'overview', label: 'Application Details', shortLabel: 'Details', icon: FileText },
                    { id: 'screening', label: 'Screening & ID', shortLabel: 'Screening', icon: Shield },
@@ -1657,17 +1672,17 @@ Landlord                            Tenant
                       key={tab.id}
                       onClick={() => setApplicantModalTab(tab.id as any)}
                       className={`
-                        flex items-center sm:w-full px-2.5 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex-shrink-0 sm:flex-shrink
+                        flex items-center sm:w-full px-2.5 sm:px-4 py-1.5 sm:py-3 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap flex-shrink-0 sm:flex-shrink
                         ${applicantModalTab === tab.id 
                           ? 'bg-white text-indigo-600 shadow-sm border border-slate-200' 
                           : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700'}
                       `}
                     >
-                       <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-2 sm:mr-3 flex-shrink-0" />
+                       <tab.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-3 flex-shrink-0" />
                        <span className="hidden sm:inline">{tab.label}</span>
                        <span className="sm:hidden">{tab.shortLabel}</span>
                        {tab.id === 'lease' && leaseStatus === 'Signed' && (
-                         <CheckCircle className="w-3 h-3 ml-auto text-emerald-500 flex-shrink-0" />
+                         <CheckCircle className="w-3 h-3 ml-1.5 sm:ml-auto text-emerald-500 flex-shrink-0" />
                        )}
                     </button>
                  ))}
@@ -1741,7 +1756,7 @@ Landlord                            Tenant
               </div>
 
               {/* Content Area */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-6 lg:p-8">
                  {/* Success/Error Messages */}
                  {successMessage && (
                    <div className="mb-4 bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-sm">
@@ -1759,18 +1774,18 @@ Landlord                            Tenant
                        <div>
                           <h4 className="font-bold text-slate-800 mb-3">Basic Information</h4>
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-                             <div className="grid grid-cols-2 gap-4">
+                             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4 [&>*]:min-w-0">
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Email</p>
-                                   <p className="text-slate-800">{selectedApplicant.email}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.email}</p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Phone</p>
-                                   <p className="text-slate-800">{selectedApplicant.phone || 'N/A'}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.phone || 'N/A'}</p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Property Unit</p>
-                                   <p className="text-slate-800">{formatTenantPropertyLabel(selectedApplicant)}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{formatTenantPropertyLabel(selectedApplicant)}</p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Status</p>
@@ -1788,16 +1803,16 @@ Landlord                            Tenant
                             const flag = applicantIncomeFlag(selectedApplicant);
                             return (
                           <div className={`p-4 rounded-lg border ${flag.below ? 'bg-amber-50 border-amber-200' : 'bg-indigo-50 border-indigo-100'}`}>
-                             <div className="flex justify-between items-center gap-4">
-                             <div>
+                             <div className="flex flex-wrap justify-between items-center gap-3 sm:gap-4">
+                             <div className="min-w-0">
                                 <p className={`text-xs font-bold uppercase ${flag.below ? 'text-amber-700' : 'text-indigo-600'}`}>Monthly Income</p>
-                                <p className={`text-2xl font-bold ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
+                                <p className={`text-xl sm:text-2xl font-bold tabular-nums break-words ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
                                    ${flag.income.toLocaleString()}
                                 </p>
                              </div>
                              <div className="text-right min-w-0">
                                 <p className={`text-xs font-bold uppercase ${flag.below ? 'text-amber-700' : 'text-indigo-600'}`}>Rent-to-Income</p>
-                                <p className={`text-2xl font-bold tabular-nums ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
+                                <p className={`text-xl sm:text-2xl font-bold tabular-nums ${flag.below ? 'text-amber-950' : 'text-indigo-900'}`}>
                                    {flag.colonRatio}
                                 </p>
                                 {flag.multipleLabel !== '—' && (
@@ -1832,7 +1847,7 @@ Landlord                            Tenant
                                    type="button"
                                    onClick={handleRequestResubmit}
                                    disabled={isRequestingResubmit}
-                                   className="inline-flex items-center gap-2 px-3 py-2 text-sm font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
+                                   className="inline-flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 text-sm font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
                                  >
                                    {isRequestingResubmit ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
                                    {selectedApplicant.applicationData?.resubmitAllowed ? 'Resend request' : 'Request more info'}
@@ -1864,15 +1879,15 @@ Landlord                            Tenant
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Interested Property</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.propertyAddress || 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.propertyAddress || 'N/A'}</p>
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Bedrooms Desired</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.bedroomsDesired && selectedApplicant.applicationData.bedroomsDesired.length > 0 ? selectedApplicant.applicationData.bedroomsDesired.join(', ') : 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.bedroomsDesired && selectedApplicant.applicationData.bedroomsDesired.length > 0 ? selectedApplicant.applicationData.bedroomsDesired.join(', ') : 'N/A'}</p>
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Bathrooms Desired</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.bathroomsDesired && selectedApplicant.applicationData.bathroomsDesired.length > 0 ? selectedApplicant.applicationData.bathroomsDesired.join(', ') : 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.bathroomsDesired && selectedApplicant.applicationData.bathroomsDesired.length > 0 ? selectedApplicant.applicationData.bathroomsDesired.join(', ') : 'N/A'}</p>
                              </div>
                           </div>
                        </div>
@@ -1886,7 +1901,7 @@ Landlord                            Tenant
                             <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 max-h-40 overflow-auto space-y-1">
                               <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Recent activity</p>
                               {activityFeed.slice(0, 8).map((row) => (
-                                <p key={row.id} className="text-xs text-slate-600">
+                                <p key={row.id} className="text-xs text-slate-600 break-words">
                                   {row.created_at ? formatDateTimeUTC(row.created_at) : ''} — {row.summary || row.action}
                                 </p>
                               ))}
@@ -1897,13 +1912,13 @@ Landlord                            Tenant
                             || selectedApplicant.status === TenantStatus.EVICTION_PENDING) && (
                             <div className="mt-3 flex flex-wrap gap-2">
                               {selectedApplicant.status === TenantStatus.ACTIVE && (
-                                <button type="button" onClick={openMoveOutModal} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100">
+                                <button type="button" onClick={openMoveOutModal} className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100">
                                   Start move-out
                                 </button>
                               )}
                               {(selectedApplicant.status === TenantStatus.MOVING_OUT
                                 || selectedApplicant.status === TenantStatus.EVICTION_PENDING) && (
-                                <button type="button" onClick={handleCompleteMoveOut} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100">
+                                <button type="button" onClick={handleCompleteMoveOut} className="min-h-[40px] px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 text-emerald-800 bg-emerald-50 hover:bg-emerald-100">
                                   Complete move-out
                                 </button>
                               )}
@@ -1916,20 +1931,20 @@ Landlord                            Tenant
                        <div>
                           <h4 className="font-bold text-slate-800 mb-3">Personal Information</h4>
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-                             <div className="grid grid-cols-2 gap-4">
+                             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4 [&>*]:min-w-0">
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Date of Birth</p>
-                                   <p className="text-slate-800">{selectedApplicant.applicationData?.dateOfBirth || selectedApplicant.applicationData?.dob || 'N/A'}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.dateOfBirth || selectedApplicant.applicationData?.dob || 'N/A'}</p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Phone</p>
-                                   <p className="text-slate-800">{selectedApplicant.phone}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.phone}</p>
                                 </div>
                              </div>
                              {selectedApplicant.applicationData?.currentAddress && (
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Current Address</p>
-                                   <p className="text-slate-800">{selectedApplicant.applicationData.currentAddress}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData.currentAddress}</p>
                                 </div>
                              )}
                           </div>
@@ -1941,11 +1956,11 @@ Landlord                            Tenant
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Other Occupants</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.otherOccupants || 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.otherOccupants || 'N/A'}</p>
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Other Adults (18+)</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.hasOtherAdults !== undefined ? (selectedApplicant.applicationData.hasOtherAdults ? 'Yes' : 'No') : 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.hasOtherAdults !== undefined ? (selectedApplicant.applicationData.hasOtherAdults ? 'Yes' : 'No') : 'N/A'}</p>
                              </div>
                           </div>
                        </div>
@@ -1954,11 +1969,11 @@ Landlord                            Tenant
                        <div>
                           <h4 className="font-bold text-slate-800 mb-3 flex items-center gap-2"><Briefcase className="w-4 h-4" /> Employment</h4>
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-                             <p className="text-slate-800 font-medium">{selectedApplicant.applicationData?.currentEmployer || selectedApplicant.applicationData?.employment?.employer || 'N/A'}</p>
+                             <p className="text-slate-800 font-medium [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.currentEmployer || selectedApplicant.applicationData?.employment?.employer || 'N/A'}</p>
                              {selectedApplicant.applicationData?.employment?.jobTitle && (
                                 <p className="text-slate-600">{selectedApplicant.applicationData.employment.jobTitle}</p>
                              )}
-                             <p className="text-sm text-slate-500">Employed for: {selectedApplicant.applicationData?.employment?.duration || 'N/A'}</p>
+                             <p className="text-sm text-slate-500 break-words">Employed for: {selectedApplicant.applicationData?.employment?.duration || 'N/A'}</p>
                           </div>
                        </div>
 
@@ -1968,22 +1983,22 @@ Landlord                            Tenant
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Rented in Past 2 Years</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.hasRentedRecently !== undefined ? (selectedApplicant.applicationData.hasRentedRecently ? 'Yes' : 'No') : 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.hasRentedRecently !== undefined ? (selectedApplicant.applicationData.hasRentedRecently ? 'Yes' : 'No') : 'N/A'}</p>
                              </div>
                              {selectedApplicant.applicationData?.previousLandlordInfo && (
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Previous Landlord</p>
-                                   <p className="text-slate-800">{selectedApplicant.applicationData.previousLandlordInfo}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData.previousLandlordInfo}</p>
                                 </div>
                              )}
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Eviction/Felony History</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.hasEvictionOrFelony !== undefined ? (selectedApplicant.applicationData.hasEvictionOrFelony ? 'Yes' : 'No') : 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.hasEvictionOrFelony !== undefined ? (selectedApplicant.applicationData.hasEvictionOrFelony ? 'Yes' : 'No') : 'N/A'}</p>
                              </div>
                              {selectedApplicant.applicationData?.evictionFelonyExplanation && (
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Explanation</p>
-                                   <p className="text-slate-800">{selectedApplicant.applicationData.evictionFelonyExplanation}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData.evictionFelonyExplanation}</p>
                                 </div>
                              )}
                           </div>
@@ -1995,7 +2010,7 @@ Landlord                            Tenant
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Moving in with pets</p>
-                                <p className="text-slate-800">
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">
                                   {selectedApplicant.applicationData?.hasPets != null
                                     ? selectedApplicant.applicationData.hasPets
                                       ? `Yes — ${selectedApplicant.applicationData.petCount || '?'} pet(s): ${selectedApplicant.applicationData.petsWhich || 'Not specified'}`
@@ -2007,7 +2022,7 @@ Landlord                            Tenant
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Agrees to no-smoking policy</p>
-                                <p className="text-slate-800">
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">
                                   {selectedApplicant.applicationData?.agreesNoSmoking != null
                                     ? (selectedApplicant.applicationData.agreesNoSmoking ? 'Yes' : 'No')
                                     : selectedApplicant.applicationData?.agreesToPolicy != null
@@ -2017,11 +2032,11 @@ Landlord                            Tenant
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Desired Move-In Date</p>
-                                <p className="text-slate-800">{selectedApplicant.applicationData?.desiredMoveInDate || 'N/A'}</p>
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.desiredMoveInDate || 'N/A'}</p>
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Early Move-In Requested</p>
-                                <p className="text-slate-800">
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">
                                   {selectedApplicant.applicationData?.earlyMoveInRequested === true
                                     ? `Yes${selectedApplicant.applicationData?.earlyMoveInDate ? ` — ${selectedApplicant.applicationData.earlyMoveInDate}` : ''}`
                                     : selectedApplicant.applicationData?.earlyMoveInRequested === false
@@ -2031,7 +2046,7 @@ Landlord                            Tenant
                              </div>
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Preferred Lease Length</p>
-                                <p className="text-slate-800">
+                                <p className="text-slate-800 [overflow-wrap:anywhere]">
                                   {selectedApplicant.applicationData?.desiredLeaseMonths
                                     ? `${selectedApplicant.applicationData.desiredLeaseMonths} month${Number(selectedApplicant.applicationData.desiredLeaseMonths) === 1 ? '' : 's'}`
                                     : 'N/A'}
@@ -2042,7 +2057,7 @@ Landlord                            Tenant
                                 {(() => {
                                   const ec = parseEmergencyContact(selectedApplicant.applicationData?.emergencyContact);
                                   if (!ec.hasAll) {
-                                    return <p className="text-slate-800">{selectedApplicant.applicationData?.emergencyContact || 'N/A'}</p>;
+                                    return <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.emergencyContact || 'N/A'}</p>;
                                   }
 
                                   return (
@@ -2066,7 +2081,7 @@ Landlord                            Tenant
                              {selectedApplicant.applicationData?.additionalNotes && (
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Additional Notes</p>
-                                   <p className="text-slate-800">{selectedApplicant.applicationData.additionalNotes}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData.additionalNotes}</p>
                                 </div>
                              )}
                           </div>
@@ -2099,7 +2114,7 @@ Landlord                            Tenant
                                               <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2134,7 +2149,7 @@ Landlord                            Tenant
                                               <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shrink-0"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2181,26 +2196,26 @@ Landlord                            Tenant
                        <div>
                           <h4 className="font-bold text-slate-800 mb-3">Lease Information</h4>
                           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-                             <div className="grid grid-cols-2 gap-4">
+                             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4 [&>*]:min-w-0">
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Lease Start</p>
-                                  <p className="text-slate-800">
+                                  <p className="text-slate-800 [overflow-wrap:anywhere]">
                                     {selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate || 'Not set'}
                                   </p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Lease End</p>
-                                   <p className="text-slate-800">
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">
                                      {selectedApplicant.leaseEnd || addOneYearToDateString(selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate) || 'Not set'}
                                    </p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Rent Amount</p>
-                                   <p className="text-slate-800">${selectedApplicant.rentAmount?.toLocaleString() || '0'}/month</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">${selectedApplicant.rentAmount?.toLocaleString() || '0'}/month</p>
                                 </div>
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium mb-1">Deposit</p>
-                                   <p className="text-slate-800">${selectedApplicant.deposit?.toLocaleString() || '0'}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">${selectedApplicant.deposit?.toLocaleString() || '0'}</p>
                                 </div>
                              </div>
                           </div>
@@ -2247,7 +2262,7 @@ Landlord                            Tenant
                                                     setPreviewLoadFailed(false);
                                                     setDocumentPreview(buildDocumentPreview(file, 'Photo ID', selectedApplicant.id));
                                                   }}
-                                                   className="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
                                                    title="Preview document"
                                                  >
                                                    <Eye className="w-4 h-4" /> Preview
@@ -2255,7 +2270,7 @@ Landlord                            Tenant
                                                 <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2306,7 +2321,7 @@ Landlord                            Tenant
                                                     setPreviewLoadFailed(false);
                                                     setDocumentPreview(buildDocumentPreview(file, 'Income Document', selectedApplicant.id));
                                                   }}
-                                                   className="flex items-center gap-1.5 px-3 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors shadow-sm"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700 transition-colors shadow-sm"
                                                    title="Preview document"
                                                  >
                                                    <Eye className="w-4 h-4" /> Preview
@@ -2314,7 +2329,7 @@ Landlord                            Tenant
                                                 <button
                                                    type="button"
                                                    onClick={() => void downloadFileAuthenticated(file, selectedApplicant.id, file.filename || 'document')}
-                                                   className="flex items-center gap-1.5 px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
+                                                   className="flex items-center justify-center gap-1.5 min-h-[40px] px-3 py-2 border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors"
                                                    title="Download"
                                                  >
                                                    <Download className="w-4 h-4" /> Download
@@ -2342,20 +2357,20 @@ Landlord                            Tenant
                     <div className="h-full flex flex-col animate-fade-in">
                        <h3 className="font-bold text-slate-800 mb-4">Internal Notes</h3>
                        <textarea
-                          className="flex-1 p-4 border border-slate-300 rounded-xl resize-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition-colors"
+                          className="flex-1 min-h-[40dvh] lg:min-h-0 p-3 sm:p-4 border border-slate-300 rounded-xl resize-none focus:ring-2 focus:ring-indigo-500 bg-slate-50 focus:bg-white transition-colors"
                           placeholder="Add notes about interactions, showing feedback, or exceptions..."
                           value={internalNotes}
                           onChange={(e) => setInternalNotes(e.target.value)}
                        ></textarea>
                        <div className="mt-4 flex justify-end">
-                          <button className="px-6 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700">Save Notes</button>
+                          <button className="w-full sm:w-auto min-h-[44px] px-6 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700">Save Notes</button>
                        </div>
                     </div>
                  )}
 
                  {applicantModalTab === 'lease' && (
-                    <div className="animate-fade-in h-full flex flex-col">
-                       <div className="flex items-center justify-between mb-6">
+                    <div className="animate-fade-in sm:h-full flex flex-col">
+                       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-6">
                           <h3 className="font-bold text-slate-800">Lease Generation & Signing</h3>
                           <div className="flex items-center gap-2 flex-wrap">
                              {generatedLeaseDoc && (leaseStatus === 'Sent' || leaseStatus === 'AwaitingOccupant' || leaseStatus === 'AwaitingLandlord' || leaseStatus === 'Signed') && (
@@ -2378,7 +2393,7 @@ Landlord                            Tenant
 
                        {/* Control Bar */}
                        {!generatedLease ? (
-                          <div className="bg-white border border-slate-200 rounded-xl p-6 mb-6 shadow-sm space-y-5">
+                          <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-6 mb-4 sm:mb-6 shadow-sm space-y-4 sm:space-y-5">
                              {replacingLeaseDoc && (
                                <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:flex-row sm:items-center sm:justify-between">
                                  <div className="flex items-start gap-2">
@@ -2397,7 +2412,7 @@ Landlord                            Tenant
                                  </button>
                                </div>
                              )}
-                             <div className="grid grid-cols-2 gap-4">
+                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                    <label className="block text-sm font-medium text-slate-700 mb-1">Lease Template</label>
                                    <select 
@@ -2445,7 +2460,7 @@ Landlord                            Tenant
                                 </div>
                              </div>
 
-                             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/60 space-y-4">
+                             <div className="border border-slate-200 rounded-xl p-3 sm:p-4 bg-slate-50/60 space-y-4">
                                <div>
                                  <h4 className="font-bold text-slate-800 text-sm">Lease details (property / policy ticks)</h4>
                                  <p className="text-xs text-slate-500 mt-0.5">
@@ -2665,7 +2680,7 @@ Landlord                            Tenant
                              </div>
                           </div>
                        ) : (
-                          <div className="flex items-center gap-2 mb-4">
+                          <div className="flex flex-wrap items-center gap-2 mb-4">
                              {leaseStatus === 'Draft' && (
                                <>
                                  <button 
@@ -2702,7 +2717,7 @@ Landlord                            Tenant
                                  )}
                                </>
                              )}
-                             <div className="flex-1"></div>
+                             <div className="hidden sm:block flex-1"></div>
                              {leaseStatus === 'Draft' && !isEditingLease && (
                                <>
                                  {(() => {
@@ -2746,17 +2761,17 @@ Landlord                            Tenant
                                </div>
                              )}
                              {leaseStatus === 'Sent' && (
-                                <p className="text-xs text-slate-500 px-2">
+                                <p className="text-xs text-slate-500 sm:px-2 basis-full sm:basis-auto sm:flex-1 min-w-0">
                                   Waiting for the tenant to sign. After they sign, any adult occupant with email signs next, then you counter-sign as landlord.
                                 </p>
                              )}
                              {leaseStatus === 'AwaitingOccupant' && (
-                                <p className="text-xs text-violet-700 px-2 font-medium">
+                                <p className="text-xs text-violet-700 sm:px-2 font-medium basis-full sm:basis-auto sm:flex-1 min-w-0">
                                   Tenant signed. Waiting for the adult occupant to sign (they were emailed a link).
                                 </p>
                              )}
                              {leaseStatus === 'AwaitingLandlord' && (
-                                <p className="text-xs text-indigo-600 px-2 font-medium">
+                                <p className="text-xs text-indigo-600 sm:px-2 font-medium basis-full sm:basis-auto sm:flex-1 min-w-0">
                                   Prior signatures done. Open the landlord signing link from your email to complete execution.
                                 </p>
                              )}
@@ -2945,8 +2960,8 @@ Landlord                            Tenant
 
                        {/* Editor / Preview */}
                        {generatedLease && (
-                          <div className="flex-1 relative border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-col">
-                             <div className="bg-slate-50 px-4 py-2 border-b border-slate-200 flex justify-between items-center">
+                          <div className="sm:flex-1 sm:min-h-[420px] relative border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-col">
+                             <div className="bg-slate-50 px-3 sm:px-4 py-2 border-b border-slate-200 flex justify-between items-center">
                                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">
                                   {generatedLeaseDoc?.pdfUrl ? 'PDF Preview' : 'Document Editor'}
                                 </span>
@@ -2975,7 +2990,7 @@ Landlord                            Tenant
                                <textarea 
                                  value={editedLeaseContent}
                                  onChange={(e) => setEditedLeaseContent(e.target.value)}
-                                 className="flex-1 p-8 font-serif text-sm text-slate-800 leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full border-2 border-indigo-200"
+                                 className="flex-1 min-h-[60dvh] sm:min-h-0 p-4 sm:p-8 font-serif text-sm text-slate-800 leading-relaxed resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full border-2 border-indigo-200"
                                  placeholder="Edit lease content here..."
                                />
                              ) : generatedLeaseDoc?.pdfUrl ? (
@@ -2988,16 +3003,16 @@ Landlord                            Tenant
                                    />
                                  )}
                                  {!leasePdfBlobLoading && leasePdfBlobUrl && (
-                                   <iframe 
+                                   <PdfCanvasViewer
                                      src={leasePdfBlobUrl}
-                                     className="flex-1 w-full"
-                                     title="Lease PDF Preview"
+                                     className="sm:flex-1 sm:min-h-0 sm:overflow-auto sm:overscroll-contain"
+                                     onError={() => setLeasePdfBlobUrl(null)}
                                    />
                                  )}
                                  {!leasePdfBlobLoading && !leasePdfBlobUrl && (
-                                   <div className="flex-1 flex flex-col items-center justify-center gap-2 bg-slate-50 p-6">
+                                   <div className="flex-1 min-h-[220px] flex flex-col items-center justify-center gap-2 bg-slate-50 p-4 sm:p-6 text-center">
                                      <p className="text-slate-600 text-sm">Preview could not load. Try opening or downloading with your admin session.</p>
-                                     <div className="flex gap-3">
+                                     <div className="flex flex-wrap justify-center gap-x-4 gap-y-1">
                                        <button
                                          type="button"
                                          onClick={() => openLeasePdfAuthenticated('view')}
@@ -3021,15 +3036,15 @@ Landlord                            Tenant
                                  value={generatedLease}
                                  onChange={(e) => setGeneratedLease(e.target.value)}
                                  readOnly={leaseStatus !== 'Draft'}
-                                 className="flex-1 p-8 font-serif text-sm text-slate-800 leading-relaxed resize-none focus:outline-none w-full"
+                                 className="flex-1 min-h-[60dvh] sm:min-h-0 p-4 sm:p-8 font-serif text-sm text-slate-800 leading-relaxed resize-none focus:outline-none w-full"
                                />
                              )}
                           </div>
                        )}
                        
                        {!generatedLease && (
-                          <div className="flex-1 flex flex-col items-center justify-center text-center p-12 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
-                             <FileText className="w-16 h-16 text-slate-200 mb-4" />
+                          <div className="flex-1 flex flex-col items-center justify-center text-center p-6 sm:p-12 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                             <FileText className="w-12 h-12 sm:w-16 sm:h-16 text-slate-200 mb-4" />
                              <p className="text-slate-400">Select a template and click Generate to draft the lease.</p>
                           </div>
                        )}
@@ -3053,25 +3068,26 @@ Landlord                            Tenant
       {isResidentModalOpen && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4"
           style={{ position: 'fixed', inset: 0 }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
+          <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-3xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col animate-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="p-6 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-              <h3 className="text-xl font-bold text-slate-800">
+            <div className="px-4 py-3 sm:p-6 border-b border-slate-200 flex justify-between items-center gap-2 bg-slate-50 flex-shrink-0">
+              <h3 className="text-lg sm:text-xl font-bold text-slate-800 min-w-0">
                 {editingTenant ? 'Edit Resident' : 'Add New Resident'}
               </h3>
               <button 
                 onClick={() => setIsResidentModalOpen(false)}
-                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full"
+                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] flex-shrink-0"
+                aria-label="Close"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
               {/* Success/Error Messages */}
               {successMessage && (
                 <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 text-sm">
@@ -3269,12 +3285,12 @@ Landlord                            Tenant
             </div>
 
             {/* Modal Footer */}
-            <div className="p-6 border-t border-slate-200 bg-slate-50 flex flex-col gap-3">
+            <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 border-t border-slate-200 bg-slate-50 flex flex-col gap-3 flex-shrink-0">
               {editingTenant && (
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 mr-auto w-full sm:w-auto rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-emerald-950">Ask resident to finish their profile</p>
-                    <p className="text-xs text-emerald-800 truncate">
+                    <p className="text-xs text-emerald-800 sm:truncate break-words">
                       Emails {editingTenant.email || 'their inbox'} a secure link to review and fill missing details.
                     </p>
                   </div>
@@ -3293,14 +3309,14 @@ Landlord                            Tenant
                       }
                     }}
                     disabled={isSendingProfileLink || isSaving || !editingTenant.email}
-                    className="shrink-0 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+                    className="shrink-0 min-h-[44px] px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-semibold flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
                   >
                     {isSendingProfileLink ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                     {isSendingProfileLink ? 'Sending…' : 'Send profile link'}
                   </button>
                 </div>
               )}
-              <div className="flex flex-wrap justify-end gap-3">
+              <div className="flex flex-wrap justify-end gap-2 sm:gap-3 [&>button]:flex-1 sm:[&>button]:flex-none">
               {editingTenant?.id && (
                 <button
                   type="button"
@@ -3317,7 +3333,7 @@ Landlord                            Tenant
                     }
                   }}
                   disabled={isExportingTenant || isSaving}
-                  className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium flex items-center gap-2 disabled:opacity-50"
+                  className="min-h-[44px] px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50"
                   title="Download ZIP with profile, payments, and documents"
                 >
                   {isExportingTenant ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
@@ -3326,7 +3342,7 @@ Landlord                            Tenant
               )}
               <button
                 onClick={() => setIsResidentModalOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+                className="min-h-[44px] px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
                 disabled={isSaving}
               >
                 Cancel
@@ -3334,7 +3350,7 @@ Landlord                            Tenant
               <button
                 onClick={handleSaveResident}
                 disabled={isSaving}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="basis-full min-[360px]:basis-auto min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSaving ? (
                   <>
@@ -3376,7 +3392,7 @@ Landlord                            Tenant
               <button
                 type="button"
                 onClick={() => openApplicationReview(awaitingMoveIn[0])}
-                className="shrink-0 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 px-3 py-1.5 rounded"
+                className="shrink-0 min-h-[40px] text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 px-3 py-1.5 rounded"
               >
                 Open application
               </button>
@@ -3391,7 +3407,7 @@ Landlord                            Tenant
               value={listSearch}
               onChange={(e) => setListSearch(e.target.value)}
               placeholder={activeTab === 'residents' ? 'Search name, email, unit…' : 'Search applicant, email, unit…'}
-              className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 placeholder-slate-500 text-sm sm:text-base"
+              className="w-full pl-10 pr-4 py-2 min-h-[44px] sm:min-h-0 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-slate-900 placeholder-slate-500 text-sm sm:text-base"
               aria-label={activeTab === 'residents' ? 'Search residents' : 'Search applicants'}
             />
           </div>
@@ -3403,9 +3419,97 @@ Landlord                            Tenant
           ) : null}
         </div>
 
-        <div className="overflow-x-auto -mx-2 sm:mx-0 pb-1">
-          <div className="inline-block min-w-full align-middle px-2 sm:px-0">
-            <table className="w-full min-w-[880px] text-xs sm:text-sm text-left">
+        {/* Phones: compact cards (table from md up) */}
+        <ul className="md:hidden divide-y divide-slate-100">
+          {(activeTab === 'residents' ? residents : applicants).map((t) => {
+            const readyForMoveIn = t.status === TenantStatus.APPROVED && t.leaseStatus === 'Signed';
+            const flag = activeTab === 'applicants' ? applicantIncomeFlag(t) : null;
+            return (
+              <li key={t.id} className="p-3 min-[360px]:p-4 space-y-2 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-800 truncate">{t.name}</p>
+                    <p className="text-xs text-slate-500 truncate">{t.email}</p>
+                  </div>
+                  <span className={`inline-flex flex-shrink-0 items-center px-2 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap ${
+                    readyForMoveIn ? 'bg-amber-100 text-amber-800' : getStatusColor(t.status)
+                  }`}>
+                    {readyForMoveIn ? 'Ready for Move-In' : t.status}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 break-words">{formatTenantPropertyLabel(t)}</p>
+                {activeTab === 'residents' ? (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <span>
+                      Balance:{' '}
+                      <span className={`font-semibold tabular-nums ${t.balance > 0 ? 'text-rose-600' : 'text-slate-700'}`}>
+                        ${t.balance.toLocaleString()}
+                      </span>
+                    </span>
+                    <span>Lease End: {t.leaseEnd ? formatDateMMDDYYYY(t.leaseEnd) : '—'}</span>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                    <span>Submitted: {formatDateTimeUTC(t.applicationData?.submissionDate) || 'N/A'}</span>
+                    {flag?.income ? <span className="tabular-nums">${flag.income.toLocaleString()}/mo</span> : null}
+                    {flag?.below && (
+                      <span className="inline-flex text-[10px] font-bold uppercase tracking-wide text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                        Below 3× rent
+                      </span>
+                    )}
+                    {t.applicationData?.resubmitAllowed && (
+                      <span className="inline-flex text-[10px] font-bold uppercase tracking-wide text-indigo-800 bg-indigo-100 px-1.5 py-0.5 rounded">
+                        Awaiting update
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="flex items-center gap-2 pt-0.5">
+                  {activeTab === 'applicants' && (
+                    <button
+                      onClick={() => openApplicationReview(t)}
+                      className="flex-1 min-h-[44px] px-3 bg-white border border-indigo-200 text-indigo-600 rounded-lg hover:bg-indigo-50 text-sm font-bold"
+                    >
+                      Review
+                    </button>
+                  )}
+                  {(activeTab === 'residents' || !isManagerMode) && (
+                    <>
+                      <button
+                        onClick={() => openEditResidentModal(t)}
+                        className={`${activeTab === 'residents' ? 'flex-1 gap-1.5 px-3' : 'w-11'} min-h-[44px] inline-flex items-center justify-center text-indigo-600 border border-slate-200 hover:bg-indigo-50 rounded-lg text-sm font-medium`}
+                        title="Edit"
+                        aria-label={activeTab === 'residents' ? 'Edit resident' : 'Edit applicant'}
+                      >
+                        <Edit className="w-4 h-4" />
+                        {activeTab === 'residents' && <span>Edit</span>}
+                      </button>
+                      <button
+                        onClick={() => handleDeleteResident(t)}
+                        className="w-11 min-h-[44px] inline-flex items-center justify-center text-rose-600 border border-slate-200 hover:bg-rose-50 rounded-lg"
+                        title="Delete"
+                        aria-label={activeTab === 'residents' ? 'Delete resident' : 'Delete applicant'}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+          {(activeTab === 'residents' ? residents : applicants).length === 0 && (
+            <li className="px-4 py-12 text-center text-slate-400 text-sm">
+              {listQuery
+                ? `No ${activeTab} match “${listSearch.trim()}”.`
+                : `No ${activeTab} found.`}
+            </li>
+          )}
+        </ul>
+
+        <div className="hidden md:block overflow-x-auto pb-1">
+          <div className="inline-block min-w-full align-middle">
+            <table className="w-full min-w-[720px] lg:min-w-[880px] text-xs sm:text-sm text-left">
               <thead className="bg-slate-50 text-slate-700 font-semibold border-b border-slate-200">
                 <tr>
                   <th className="px-3 sm:px-4 lg:px-6 py-3 sm:py-4">{activeTab === 'residents' ? 'Tenant' : 'Applicant'}</th>
@@ -3565,8 +3669,8 @@ Landlord                            Tenant
 
       {moveOutModal.open && selectedApplicant && (
         <ViewportPortal>
-          <div className="fixed inset-0 z-[210] flex items-center justify-center bg-black/50 p-4" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-3 max-h-[min(92dvh,90vh)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+          <div className="fixed inset-0 z-[210] flex items-stretch sm:items-center justify-center bg-black/50 p-0 sm:p-4" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>
+            <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-md p-4 sm:p-5 space-y-3 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain" onClick={(e) => e.stopPropagation()}>
               <h3 className="text-lg font-bold text-slate-900">Start move-out</h3>
               <p className="text-sm text-slate-600">
                 {selectedApplicant.name}. Completing move-out later does <span className="font-semibold">not</span> refund the deposit — reconcile under Operations → Deposits.
@@ -3574,7 +3678,7 @@ Landlord                            Tenant
               <label className="block text-xs font-semibold text-slate-500">
                 Type
                 <select
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  className="mt-1 w-full min-w-0 min-h-[44px] sm:min-h-[38px] border rounded-lg px-2 py-1.5 text-sm"
                   value={moveOutModal.terminationKind}
                   onChange={(e) => setMoveOutModal((m) => ({ ...m, terminationKind: e.target.value as 'voluntary' | 'expiry' | 'eviction' }))}
                 >
@@ -3585,16 +3689,16 @@ Landlord                            Tenant
               </label>
               <label className="block text-xs font-semibold text-slate-500">
                 Move-out date
-                <input type="date" className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.date} onChange={(e) => setMoveOutModal((m) => ({ ...m, date: e.target.value }))} />
+                <input type="date" className="mt-1 w-full min-w-0 min-h-[44px] sm:min-h-[38px] border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.date} onChange={(e) => setMoveOutModal((m) => ({ ...m, date: e.target.value }))} />
               </label>
               <label className="block text-xs font-semibold text-slate-500">
                 Reason
-                <input className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.reason} onChange={(e) => setMoveOutModal((m) => ({ ...m, reason: e.target.value }))} />
+                <input className="mt-1 w-full min-w-0 min-h-[44px] sm:min-h-[38px] border rounded-lg px-2 py-1.5 text-sm" value={moveOutModal.reason} onChange={(e) => setMoveOutModal((m) => ({ ...m, reason: e.target.value }))} />
               </label>
               <div className="rounded-lg border border-slate-200 p-3 space-y-2">
                 <p className="text-xs font-bold text-slate-600 uppercase tracking-wide">Inspection checklist</p>
                 {Object.entries(moveOutModal.checklist).map(([key, checked]) => (
-                  <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+                  <label key={key} className="flex items-center gap-2 text-sm text-slate-700 min-h-[36px]">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -3609,15 +3713,15 @@ Landlord                            Tenant
               </div>
               <label className="block text-xs font-semibold text-slate-500">
                 Inspection notes
-                <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.inspectionNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, inspectionNotes: e.target.value }))} />
+                <textarea className="mt-1 w-full min-w-0 min-h-[44px] sm:min-h-[38px] border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.inspectionNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, inspectionNotes: e.target.value }))} />
               </label>
               <label className="block text-xs font-semibold text-slate-500">
                 Deposit notes (for later reconcile — not a refund)
-                <textarea className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.depositNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, depositNotes: e.target.value }))} />
+                <textarea className="mt-1 w-full min-w-0 min-h-[44px] sm:min-h-[38px] border rounded-lg px-2 py-1.5 text-sm min-h-[56px]" value={moveOutModal.depositNotes} onChange={(e) => setMoveOutModal((m) => ({ ...m, depositNotes: e.target.value }))} />
               </label>
-              <div className="flex gap-2 justify-end pt-1">
-                <button type="button" className="px-3 py-2 text-sm font-semibold text-slate-600" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>Cancel</button>
-                <button type="button" className="px-3 py-2 text-sm font-bold rounded-lg bg-amber-600 text-white" onClick={handleStartMoveOut}>Start move-out</button>
+              <div className="sticky bottom-0 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 px-4 sm:px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 bg-white border-t border-slate-100 flex flex-wrap gap-2 justify-end">
+                <button type="button" className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 text-sm font-semibold text-slate-600 rounded-lg border border-slate-200 sm:border-0" onClick={() => setMoveOutModal((m) => ({ ...m, open: false }))}>Cancel</button>
+                <button type="button" className="flex-1 sm:flex-none min-h-[44px] px-3 py-2 text-sm font-bold rounded-lg bg-amber-600 text-white" onClick={handleStartMoveOut}>Start move-out</button>
               </div>
             </div>
           </div>
@@ -3640,7 +3744,7 @@ Landlord                            Tenant
       {documentPreview && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/70 backdrop-blur-sm"
           style={{ position: 'fixed', inset: 0 }}
           onClick={() => setDocumentPreview(null)}
           role="dialog"
@@ -3648,10 +3752,10 @@ Landlord                            Tenant
           aria-label="Document preview"
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[min(92dvh,95vh)] overflow-hidden flex flex-col border border-slate-200"
+            className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-5xl h-[100dvh] sm:h-[min(92dvh,95vh)] max-h-[100dvh] sm:max-h-[min(92dvh,95vh)] overflow-hidden flex flex-col border-0 sm:border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-3 p-4 border-b border-slate-200 shrink-0 bg-slate-50">
+            <div className="flex items-center justify-between gap-2 sm:gap-3 px-3 py-2 sm:p-4 border-b border-slate-200 shrink-0 bg-slate-50">
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-medium text-slate-500 uppercase tracking-wide">Document preview</p>
                 <h3 className="font-semibold text-slate-800 truncate pr-2">{documentPreview.filename}</h3>
@@ -3670,21 +3774,21 @@ Landlord                            Tenant
                       documentPreview.filename,
                     );
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
+                  className="flex items-center gap-1.5 min-h-[44px] px-2 sm:px-3 py-2 text-xs sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors"
                 >
                   Open / Download
                 </button>
                 <button
                   type="button"
                   onClick={() => setDocumentPreview(null)}
-                  className="p-2.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="inline-flex items-center justify-center min-h-[44px] min-w-[44px] p-2.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200 rounded-lg transition-colors"
                   aria-label="Close preview"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-auto p-6 min-h-[480px] flex items-center justify-center bg-slate-200">
+            <div className="flex-1 min-h-0 overflow-auto overscroll-contain p-2 sm:p-6 flex items-center justify-center bg-slate-200">
               {documentPreviewBlobLoading && (documentPreview.isImage || documentPreview.isPdf) ? (
                 <LoadingProgressPanel
                   compact
@@ -3696,17 +3800,16 @@ Landlord                            Tenant
                 <img
                   src={documentPreviewBlobUrl}
                   alt={documentPreview.filename}
-                  className="max-w-full max-h-[80vh] object-contain rounded-lg shadow-md"
+                  className="max-w-full max-h-full object-contain rounded-lg shadow-md"
                 />
               ) : documentPreview.isPdf && !previewLoadFailed && documentPreviewBlobUrl ? (
-                <iframe
+                <PdfCanvasViewer
                   src={documentPreviewBlobUrl}
-                  title={documentPreview.filename}
-                  className="w-full min-h-[75vh] border-0 rounded-lg shadow-md bg-white"
+                  className="w-full h-full overflow-auto rounded-lg bg-slate-100"
                   onError={() => setPreviewLoadFailed(true)}
                 />
               ) : (
-                <div className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-6 text-center shadow-sm">
+                <div className="w-full max-w-xl bg-white border border-slate-200 rounded-xl p-4 sm:p-6 text-center shadow-sm">
                   <p className="text-slate-800 font-semibold mb-1">Preview not available in-app</p>
                   <p className="text-sm text-slate-500 mb-4">
                     This file type is best viewed in a new tab or downloaded.
@@ -3725,7 +3828,7 @@ Landlord                            Tenant
                           documentPreview.filename,
                         );
                       }}
-                      className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
+                      className="min-h-[44px] px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
                     >
                       Open / Download
                     </button>

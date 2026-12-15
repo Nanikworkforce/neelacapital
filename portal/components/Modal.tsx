@@ -111,26 +111,26 @@ const Modal: React.FC<ModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
       style={{ position: 'fixed', inset: 0 }}
       onClick={handleBackdropClick}
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="bg-white rounded-xl shadow-2xl max-w-md sm:max-w-lg w-full max-h-[min(92dvh,720px)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
+        className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl w-full sm:max-w-lg max-h-[100dvh] sm:max-h-[min(92dvh,720px)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-200 flex-shrink-0">
+        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:p-6 border-b border-slate-200 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className={`${styles.iconBg} ${styles.iconColor} p-2 rounded-lg flex-shrink-0`}>
               {getIcon()}
             </div>
-            <h3 className="text-lg sm:text-xl font-bold text-slate-800 truncate">{title}</h3>
+            <h3 className="text-base sm:text-xl font-bold text-slate-800 break-words min-w-0">{title}</h3>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors flex-shrink-0"
+            className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors flex-shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px]"
             aria-label="Close modal"
           >
             <X className="w-5 h-5" />
@@ -143,7 +143,7 @@ const Modal: React.FC<ModalProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 p-4 sm:p-6 border-t border-slate-200 bg-slate-50 flex-shrink-0">
+        <div className="flex flex-col-reverse sm:flex-row gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 border-t border-slate-200 bg-slate-50 flex-shrink-0">
           {type === 'confirm' && onConfirm ? (
             <>
               <button

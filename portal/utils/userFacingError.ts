@@ -30,32 +30,53 @@ function networkError(): Error {
   return err;
 }
 
-const REQUEST_TIMEOUT_MS = 20_000;
+/**
+ * How long to wait for the server to start answering. The backend can need most of a minute to
+ * wake from idle, so anything shorter turns a slow first load into an error.
+ */
+const REQUEST_TIMEOUT_MS = 60_000;
 
-/** fetch() that gives up after 20s (or timeoutMs) and throws a plain message instead of "Failed to fetch". */
+/**
+ * fetch() that gives up if the server has not started answering after 60s (or timeoutMs) and throws a
+ * plain message instead of "Failed to fetch". The limit covers waiting for the response to start, not
+ * downloading its body, so a large PDF on a slow phone connection is not cut off half way.
+ */
 export async function browserFetch(
   input: RequestInfo | URL,
   init?: RequestInit,
   timeoutMs: number = REQUEST_TIMEOUT_MS,
 ): Promise<Response> {
   const callerSignal = init?.signal;
-  const timeoutSignal =
-    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-      ? AbortSignal.timeout(timeoutMs)
-      : undefined;
-  const signal =
-    callerSignal && timeoutSignal && typeof AbortSignal.any === 'function'
-      ? AbortSignal.any([callerSignal, timeoutSignal])
-      : timeoutSignal ?? callerSignal;
+  // Our own controller, so the wait-for-headers timer can be stopped once the response starts.
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
 
   try {
-    return await fetch(input, { ...init, signal });
+    return await fetch(input, { ...init, signal: controller.signal });
   } catch (error) {
     if (callerSignal?.aborted) throw error;
     const name = error instanceof Error ? error.name : '';
-    if (isNetworkFailure(error) || name === 'TimeoutError' || name === 'AbortError') {
-      throw networkError();
+    if (timedOut || isNetworkFailure(error) || name === 'TimeoutError' || name === 'AbortError') {
+      const err = networkError();
+      if (timedOut) (err as Error & { timedOut?: boolean }).timedOut = true;
+      throw err;
     }
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** True when browserFetch gave up waiting (as opposed to the connection failing outright). */
+export function isRequestTimeout(error: unknown): boolean {
+  return Boolean(error && (error as { timedOut?: boolean }).timedOut);
 }

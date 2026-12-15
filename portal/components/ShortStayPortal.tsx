@@ -151,7 +151,7 @@ const AvailabilityCalendar: React.FC<{
         type="button"
         disabled={disabled}
         onClick={() => onDateClick?.(dateStr)}
-        className={`aspect-square flex items-center justify-center text-xs rounded-lg border transition-colors ${
+        className={`aspect-square min-w-0 flex items-center justify-center text-xs rounded-md min-[360px]:rounded-lg border transition-colors ${
           booked
             ? 'bg-rose-100 border-rose-200 text-rose-700 line-through cursor-not-allowed'
             : isPast
@@ -170,21 +170,21 @@ const AvailabilityCalendar: React.FC<{
   }
 
   return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 min-[360px]:p-4">
       <div className="flex items-center justify-between mb-3">
-        <button type="button" onClick={() => onMonthChange(new Date(year, m - 1, 1))} className="p-1 hover:bg-slate-200 rounded">
+        <button type="button" aria-label="Previous month" onClick={() => onMonthChange(new Date(year, m - 1, 1))} className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-slate-200 rounded">
           <ChevronLeft className="w-4 h-4" />
         </button>
         <p className="font-semibold text-slate-800">{month.toLocaleString('default', { month: 'long', year: 'numeric' })}</p>
-        <button type="button" onClick={() => onMonthChange(new Date(year, m + 1, 1))} className="p-1 hover:bg-slate-200 rounded">
+        <button type="button" aria-label="Next month" onClick={() => onMonthChange(new Date(year, m + 1, 1))} className="w-11 h-11 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-slate-200 rounded">
           <ChevronRight className="w-4 h-4" />
         </button>
       </div>
       <p className="text-xs text-slate-500 mb-2">Click a date for check-in, then another for check-out.</p>
-      <div className="grid grid-cols-7 gap-1 text-[10px] text-slate-500 mb-1 text-center font-medium">
+      <div className="grid grid-cols-7 gap-0.5 min-[360px]:gap-1 text-[10px] text-slate-500 mb-1 text-center font-medium">
         {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => <div key={d}>{d}</div>)}
       </div>
-      <div className="grid grid-cols-7 gap-1">{cells}</div>
+      <div className="grid grid-cols-7 gap-0.5 min-[360px]:gap-1">{cells}</div>
       <div className="flex flex-wrap gap-3 mt-3 text-[11px] text-slate-600">
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-100 border border-rose-200" /> Booked</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-300" /> Your dates</span>
@@ -197,7 +197,7 @@ const AvailabilityCalendar: React.FC<{
 const PriceBreakdown: React.FC<{ quote: any }> = ({ quote }) => (
   <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm space-y-2">
     <p className="font-semibold text-slate-900">Price breakdown</p>
-    <div className="flex justify-between">
+    <div className="flex justify-between gap-3">
       <span>{quote.nights} night(s) prorated from monthly rate</span>
       <span>${quote.lodging_subtotal?.toFixed(2) ?? (quote.nights * quote.nightly_rate).toFixed(2)}</span>
     </div>
@@ -215,7 +215,7 @@ const PriceBreakdown: React.FC<{ quote: any }> = ({ quote }) => (
         <span>${quote.extra_guest_fee?.toFixed(2)}</span>
       </div>
     )}
-    <div className="flex justify-between"><span>Cleaning fee</span><span>${quote.cleaning_fee?.toFixed(2)}</span></div>
+    <div className="flex justify-between gap-3"><span>Cleaning fee</span><span>${quote.cleaning_fee?.toFixed(2)}</span></div>
     <p className="text-xs text-slate-500">Base rate includes {quote.included_guests ?? 2} guests.</p>
     <div className="flex justify-between font-bold text-slate-900 pt-2 border-t border-amber-200 text-base">
       <span>Total</span><span>${quote.total_amount?.toFixed(2)}</span>
@@ -305,25 +305,25 @@ const FloatingHomeButton: React.FC<{ onClick: () => void }> = ({ onClick }) => {
 export const ShortStayPromoPopup: React.FC<{ onExplore: () => void; onDismiss: () => void }> = ({ onExplore, onDismiss }) => (
   <ViewportPortal>
   <div
-    className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+    className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
     style={{ position: 'fixed', inset: 0 }}
   >
-    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 sm:p-8 relative animate-in zoom-in-95 max-h-[min(92dvh,90vh)] overflow-y-auto">
-      <button onClick={onDismiss} className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-600 rounded-lg" aria-label="Close">
+    <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col justify-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-8 relative animate-in zoom-in-95 overflow-y-auto">
+      <button onClick={onDismiss} className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-2 sm:top-3 sm:right-3 w-11 h-11 flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-50 rounded-lg" aria-label="Close">
         <X className="w-5 h-5" />
       </button>
       <div className="flex items-center gap-3 mb-4">
         <div className="p-3 bg-amber-100 rounded-xl text-amber-600"><Sparkles className="w-6 h-6" /></div>
-        <h3 className="text-xl font-bold text-slate-900">Looking for a short stay?</h3>
+        <h3 className="text-xl font-bold text-slate-900 pr-8 sm:pr-6">Looking for a short stay?</h3>
       </div>
       <p className="text-slate-600 mb-6 leading-relaxed">
         Need an Airbnb-style getaway for a few nights? Browse our properties, pick your dates, and book a short stay.
       </p>
       <div className="flex flex-col sm:flex-row gap-3">
-        <button onClick={onExplore} className="flex-1 py-3 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold rounded-xl hover:shadow-lg transition-all">
+        <button onClick={onExplore} className="flex-1 min-h-[48px] py-3 bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold rounded-xl hover:shadow-lg transition-all">
           Explore Short Stays
         </button>
-        <button onClick={onDismiss} className="flex-1 py-3 border border-slate-200 text-slate-700 font-medium rounded-xl hover:bg-slate-50">Maybe later</button>
+        <button onClick={onDismiss} className="flex-1 min-h-[48px] py-3 border border-slate-200 text-slate-700 font-medium rounded-xl hover:bg-slate-50">Maybe later</button>
       </div>
     </div>
   </div>
@@ -682,7 +682,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
           <CheckCircle className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-slate-900 mb-2">Booking Request Received!</h2>
           <p className="text-slate-600 mb-6">Thank you! Our team will review your payment proof and reach out shortly to confirm your short stay.</p>
-          <button onClick={onBack} className="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700">Back to Home</button>
+          <button onClick={onBack} className="w-full sm:w-auto min-h-[48px] px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700">Back to Home</button>
         </div>
         <FloatingHomeButton onClick={onBack} />
       </>
@@ -693,17 +693,17 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
     return (
       <>
       <div className="max-w-5xl mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-8 animate-fade-in">
-        <button onClick={() => { setSelectedProperty(null); setStep('browse'); onPropertyChange?.(null); }} className="flex items-center text-slate-600 hover:text-slate-900 mb-6">
+        <button onClick={() => { setSelectedProperty(null); setStep('browse'); onPropertyChange?.(null); }} className="flex items-center min-h-[44px] text-slate-600 hover:text-slate-900 mb-3 sm:mb-6">
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to properties
         </button>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div>
-                  <h2 className="text-2xl font-bold text-slate-900">{shortStayTitle(selectedProperty)}</h2>
-                  <p className="text-slate-500 flex items-center gap-1 mt-1"><MapPin className="w-4 h-4" />{shortStayLocation(selectedProperty)}</p>
+              <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 break-words">{shortStayTitle(selectedProperty)}</h2>
+                  <p className="text-slate-500 flex items-start gap-1 mt-1 break-words"><MapPin className="w-4 h-4 shrink-0 mt-0.5" />{shortStayLocation(selectedProperty)}</p>
                   <p className="text-slate-600 text-sm mt-3 leading-relaxed">{shortStayDescription(selectedProperty)}</p>
                   {billsNote(selectedProperty) && (
                     <p className="text-sm font-semibold text-emerald-700 mt-2">{billsNote(selectedProperty)}</p>
@@ -719,13 +719,13 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
                 <button
                   type="button"
                   onClick={() => setShowContactModal(true)}
-                  className="flex items-center gap-2 px-4 py-2 border border-indigo-200 text-indigo-700 rounded-xl hover:bg-indigo-50 text-sm font-semibold shrink-0"
+                  className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 border border-indigo-200 text-indigo-700 rounded-xl hover:bg-indigo-50 text-sm font-semibold shrink-0"
                 >
                   <MessageSquare className="w-4 h-4" /> Contact Host
                 </button>
               </div>
 
-              <div className="p-6 space-y-5">
+              <div className="p-3 min-[360px]:p-4 sm:p-6 space-y-5">
                 <AvailabilityCalendar
                   month={calendarMonth}
                   onMonthChange={setCalendarMonth}
@@ -841,7 +841,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
                   <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm">
                     <p className="font-semibold text-slate-800">{selectedPayOption.label}</p>
                     <p className="text-slate-600 mt-1">
-                      Pay to: <span className="font-mono font-medium">{selectedPayOption.payTo}</span>
+                      Pay to: <span className="font-mono font-medium break-all">{selectedPayOption.payTo}</span>
                     </p>
                     {quote && (
                       <p className="text-slate-600 mt-1">
@@ -903,7 +903,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
                       </div>
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800 truncate">{shortStayTitle(p)}</p>
-                        <p className="text-xs text-slate-500">{shortStayLocation(p)}</p>
+                        <p className="text-xs text-slate-500 break-words">{shortStayLocation(p)}</p>
                         <p className="text-sm font-bold text-amber-600 mt-0.5">
                           {formatMonthlyRate(p) || 'Rate on request'}
                         </p>
@@ -919,13 +919,13 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
         {showContactModal && (
           <ViewportPortal>
           <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50"
+            className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/50"
             style={{ position: 'fixed', inset: 0 }}
           >
-            <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 max-h-[min(92dvh,90vh)] overflow-y-auto">
-              <div className="flex justify-between items-center mb-4">
+            <div className="bg-white rounded-none sm:rounded-2xl shadow-xl sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 overflow-y-auto overscroll-contain">
+              <div className="flex justify-between items-center gap-2 mb-4">
                 <h3 className="font-bold text-lg text-slate-900">Contact Host</h3>
-                <button onClick={() => setShowContactModal(false)}><X className="w-5 h-5 text-slate-400" /></button>
+                <button onClick={() => setShowContactModal(false)} aria-label="Close" className="w-11 h-11 -mr-2 flex items-center justify-center rounded-lg hover:bg-slate-50"><X className="w-5 h-5 text-slate-400" /></button>
               </div>
               <textarea
                 value={contactMessage}
@@ -938,7 +938,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
               <button
                 disabled={contactSending || !contactMessage.trim()}
                 onClick={handleContactHost}
-                className="w-full py-2.5 bg-indigo-600 text-white font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-2.5 bg-indigo-600 text-white font-semibold rounded-xl disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 {contactSending ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
                 Send Message
@@ -965,7 +965,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
 
       <div className="mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">Short Stays & Airbnb-Style Getaways</h1>
+          <h1 className="text-2xl min-[360px]:text-3xl font-bold text-slate-900 mb-2 break-words">Short Stays & Airbnb-Style Getaways</h1>
           <p className="text-slate-600">Browse properties and book your stay by the night.</p>
         </div>
       </div>
@@ -976,8 +976,8 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
             <Filter className="w-4 h-4 text-slate-500" />
             <h3 className="text-sm font-semibold text-slate-700">Filter stays</h3>
           </div>
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+            <div className="flex flex-wrap items-center gap-2">
               <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Bedrooms</label>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => setFilterBeds(Math.max(0, filterBeds - 1))} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">

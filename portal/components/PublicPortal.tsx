@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Listing, ApplicationForm, MaintenanceStatus, Invoice, PortalNotification, MaintenanceRequest, Property, Tenant, Payment, LegalDocument, TenantStatus } from '../types';
 import { analyzeMaintenanceRequest } from '../services/geminiService';
-import { api } from '../services/api';
+import { api, leasePdfVersion } from '../services/api';
 import { isAuthenticated, logout } from '../services/auth';
 import { useAuth, LoginModal, CheckStatusView, checkAuthOnMount } from './Auth';
 import { usePayments, PaymentModal, renderPaymentInstructions, PaymentSubTab, PaymentMethod } from './Payments';
@@ -15,6 +15,8 @@ import { ApplicantPortalStatus, StatusTrackerView } from './Status';
 import { OnboardingTour } from './OnboardingTour';
 import LeaseSigningOverlay from './LeaseSigningOverlay';
 import LoadingProgressPanel from './LoadingProgressPanel';
+import ViewportPortal from './ViewportPortal';
+import PdfCanvasViewer from './PdfCanvasViewer';
 import type { LeaseSigningMetadata } from '../types';
 import { getOnboardingSteps, getOnboardingCompleted, setOnboardingCompleted } from '../constants/onboardingSteps';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
@@ -44,6 +46,13 @@ type PortalView = 'listings' | 'application' | 'dashboard' | 'lease_signing' | '
 type UserStatus = 'guest' | 'applicant_pending' | 'applicant_approved' | 'resident';
 type ResidentTab = 'overview' | 'payments' | 'maintenance' | 'documents';
 type LoginType = 'admin' | 'tenant' | null;
+
+const RESIDENT_TABS: { id: ResidentTab; label: string; icon: React.ElementType }[] = [
+  { id: 'overview', label: 'Overview', icon: Building2 },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'maintenance', label: 'Maintenance', icon: PenTool },
+  { id: 'documents', label: 'Documents', icon: FileText },
+];
 
 interface PublicPortalProps {
   onAdminLogin?: () => void;
@@ -252,6 +261,15 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const [loadingLease, setLoadingLease] = useState(false);
   const [leaseError, setLeaseError] = useState<string | null>(null);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [leasePreviewFailed, setLeasePreviewFailed] = useState(false);
+  useEffect(() => { setLeasePreviewFailed(false); }, [pdfBlobUrl]);
+  // Phones/tablets: the instructions card sits below the method list — bring it into view on pick.
+  const paymentInstructionsRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!selectedPaymentMethod || typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    const t = setTimeout(() => paymentInstructionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    return () => clearTimeout(t);
+  }, [selectedPaymentMethod]);
   const [loadingPdfBlob, setLoadingPdfBlob] = useState(false);
   const [leaseSigningMetadata, setLeaseSigningMetadata] = useState<LeaseSigningMetadata | null>(null);
   const [loadingSigningMetadata, setLoadingSigningMetadata] = useState(false);
@@ -480,32 +498,34 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       return;
     }
     const docId = String(leaseDocument.id);
-    // Same doc already shown — skip reload
-    if (pdfBlobDocIdRef.current === docId && pdfBlobUrlRef.current) {
+    const pdfVersion = leasePdfVersion(leaseDocument);
+    const shownKey = `${docId}#${pdfVersion}`;
+    // Same doc at the same signing stage already shown — skip reload
+    if (pdfBlobDocIdRef.current === shownKey && pdfBlobUrlRef.current) {
       setLoadingPdfBlob(false);
       return;
     }
 
     let cancelled = false;
-      const cached = api.peekLegalDocumentPdfBlob(docId);
+    const cached = api.peekLegalDocumentPdfBlob(docId, pdfVersion);
     if (cached) {
       if (pdfBlobUrlRef.current) URL.revokeObjectURL(pdfBlobUrlRef.current);
       const url = URL.createObjectURL(cached);
       pdfBlobUrlRef.current = url;
-      pdfBlobDocIdRef.current = docId;
+      pdfBlobDocIdRef.current = shownKey;
       setPdfBlobUrl(url);
       setLoadingPdfBlob(false);
       return;
     }
 
     setLoadingPdfBlob(true);
-    api.getLegalDocumentPdfAsBlob(docId)
+    api.getLegalDocumentPdfAsBlob(docId, pdfVersion)
       .then((blob) => {
         if (cancelled) return;
         if (pdfBlobUrlRef.current) URL.revokeObjectURL(pdfBlobUrlRef.current);
         const url = URL.createObjectURL(blob);
         pdfBlobUrlRef.current = url;
-        pdfBlobDocIdRef.current = docId;
+        pdfBlobDocIdRef.current = shownKey;
         setPdfBlobUrl(url);
       })
       .catch(() => {
@@ -517,7 +537,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     return () => {
       cancelled = true;
     };
-  }, [view, leaseDocument?.id]);
+  }, [view, leaseDocument?.id, leaseDocument ? leasePdfVersion(leaseDocument) : '']);
 
   // signed_pdf_url is set after each party stamps — only status/signedAt mean fully executed
   const leaseIsSigned = Boolean(
@@ -764,7 +784,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const LandingHeader = () => (
     <header className="bg-gradient-to-b from-white via-white to-gray-50/50 backdrop-blur-xl border-b border-gray-200/30 sticky top-0 z-50 shadow-lg safe-area-top">
       <div className="w-full pl-2 pr-3 sm:pl-3 sm:pr-5 lg:pl-4 lg:pr-8">
-        <div className="h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
         <div 
             className="flex items-center gap-2 sm:gap-3 cursor-pointer group min-w-0 shrink-0" 
           onClick={() => { setView('listings'); setUserStatus('guest'); }}
@@ -774,16 +794,16 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
               <span className="text-[10px] sm:text-xs font-medium text-gray-500 uppercase tracking-[0.15em] sm:tracking-[0.2em] leading-tight whitespace-nowrap">Resident Portal</span>
            </div>
         </div>
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           {(view === 'check_status' || view === 'status_tracker' || view === 'application') && (
             <button
               type="button"
               onClick={() => { setView('listings'); setUserStatus('guest'); }}
               aria-label="Back to Home"
-              className="inline-flex items-center gap-2 py-2 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 transition-all"
+              className="inline-flex items-center gap-2 min-h-[44px] py-2 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold text-indigo-700 whitespace-nowrap bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 hover:border-indigo-300 focus:outline-none focus:ring-4 focus:ring-indigo-500/30 transition-all"
             >
               <Home className="w-4 h-4 flex-shrink-0" aria-hidden />
-              <span>Back to Home</span>
+              <span className="hidden min-[340px]:inline">Back to Home</span>
             </button>
           )}
           {userStatus !== 'guest' && currentUser && (
@@ -802,12 +822,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     aria-expanded={userMenuOpen}
                     aria-haspopup="menu"
                     onClick={() => setUserMenuOpen((v) => !v)}
-                    className="w-9 h-9 sm:w-10 sm:h-10 bg-gradient-to-br from-gray-100 to-gray-50 rounded-lg sm:rounded-xl flex items-center justify-center border border-gray-300/30 cursor-pointer hover:shadow-md transition-all duration-300"
+                    className="w-11 h-11 sm:w-10 sm:h-10 bg-gradient-to-br from-gray-100 to-gray-50 rounded-lg sm:rounded-xl flex items-center justify-center border border-gray-300/30 cursor-pointer hover:shadow-md transition-all duration-300"
                   >
                     <User className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600" />
                   </button>
                   {userMenuOpen && (
-                  <div className="absolute right-0 top-full mt-2 sm:mt-3 w-48 sm:w-56 bg-white/95 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-2xl z-50 overflow-hidden border border-gray-200">
+                  <div className="absolute right-0 top-full mt-2 sm:mt-3 w-56 max-w-[calc(100vw-1.5rem)] bg-white/95 backdrop-blur-xl rounded-xl sm:rounded-2xl shadow-2xl z-50 overflow-hidden border border-gray-200">
                     <div className="p-3 sm:p-4">
                       <div className="text-xs sm:text-sm font-semibold text-gray-900 truncate">{currentUser.first_name} {currentUser.last_name}</div>
                       <div className="text-[10px] sm:text-xs text-gray-500 truncate">{currentUser.email}</div>
@@ -821,7 +841,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                      setCurrentTenant(null);
                      setUserMenuOpen(false);
                    }}
-                        className="w-full text-left px-2 sm:px-3 py-2 sm:py-2.5 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors duration-200 hover:text-red-600 flex items-center gap-2"
+                        className="w-full text-left min-h-[44px] px-2 sm:px-3 py-2 sm:py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors duration-200 hover:text-red-600 flex items-center gap-2"
                 >
                         <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 rotate-180" />
                    Sign Out
@@ -844,7 +864,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
   if (authBootstrapping) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-gray-50 via-white to-blue-50/20">
+      <div className="min-h-[100dvh] flex items-center justify-center bg-gradient-to-b from-gray-50 via-white to-blue-50/20">
         <div className="text-center px-4">
           <Loader2 className="w-10 h-10 text-indigo-600 animate-spin mx-auto mb-4" aria-label="Loading" />
           <p className="text-slate-600 font-medium">Loading your dashboard…</p>
@@ -854,7 +874,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   }
 
     return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-50 via-white to-blue-50/20 flex flex-col">
+    <div className="min-h-[100dvh] bg-gradient-to-b from-gray-50 via-white to-blue-50/20 flex flex-col min-w-0 overflow-x-clip">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-50/30 via-transparent to-transparent"></div>
       <LandingHeader />
       {loginType && (
@@ -876,32 +896,32 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
       
       <div className="relative flex-1 flex flex-col">
         {view === 'lease_signing' && (
-          <div className="max-w-6xl mx-auto w-full px-4 md:px-8 py-8 flex-1 flex flex-col animate-fadeIn">
-            <div className="flex items-center justify-between mb-8">
-              <button onClick={() => setView('dashboard')} className="flex items-center text-gray-600 hover:text-gray-900 group transition-all duration-300 px-4 py-2.5 rounded-xl hover:bg-gray-100 border border-gray-300/30">
+          <div className="max-w-6xl mx-auto w-full min-w-0 px-3 min-[360px]:px-4 md:px-8 py-4 sm:py-8 flex-1 flex flex-col animate-fadeIn">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-8">
+              <button onClick={() => setView('dashboard')} className="flex items-center min-h-[44px] text-gray-600 hover:text-gray-900 group transition-all duration-300 px-4 py-2.5 rounded-xl hover:bg-gray-100 border border-gray-300/30">
                 <ArrowLeft className="w-4 h-4 mr-2 group-hover:-translate-x-1 transition-transform" /> 
                 <span className="font-semibold">Back to Dashboard</span>
               </button>
               <div className="flex items-center gap-3">
                 <div className="relative">
                   <div className="absolute inset-0 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-lg blur-md opacity-10"></div>
-                  <div className="relative px-5 py-2.5 bg-white/80 backdrop-blur-sm rounded-lg border border-gray-300/30 flex items-center gap-3 shadow-sm">
+                  <div className="relative px-3 sm:px-5 py-2 sm:py-2.5 bg-white/80 backdrop-blur-sm rounded-lg border border-gray-300/30 flex items-center gap-2 sm:gap-3 shadow-sm">
                     <Shield className="w-5 h-5 text-indigo-600" />
-                    <span className="text-sm font-bold text-gray-700">Secure in-house signing</span>
+                    <span className="text-xs sm:text-sm font-bold text-gray-700">Secure in-house signing</span>
               </div>
             </div>
               </div>
             </div>
-            <div className="flex-1 bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden flex flex-col md:flex-row">
-              <div className="flex-1 bg-gray-50 p-4 sm:p-6 lg:p-8 overflow-y-auto border-r border-gray-200 max-h-[calc(100vh-220px)]">
+            <div className="flex-1 min-w-0 bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden flex flex-col lg:flex-row">
+              <div className="flex-1 min-w-0 bg-gray-50 p-2 min-[360px]:p-3 sm:p-6 lg:p-8 lg:overflow-y-auto lg:border-r border-gray-200 lg:max-h-[calc(100dvh-220px)]">
                   {loadingLease ? (
                     <LoadingProgressPanel
-                      className="!bg-transparent min-h-[45vh] md:min-h-[55vh]"
+                      className="!bg-transparent min-h-[45dvh] md:min-h-[55dvh]"
                       label="Loading lease document…"
                       detail="Preparing your agreement"
                     />
                   ) : leaseError ? (
-                    <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
+                    <div className="flex items-center justify-center min-h-[45dvh] md:min-h-[55dvh]">
                     <div className="text-center bg-red-50 border border-red-200 rounded-xl p-8 max-w-md">
                       <AlertCircle className="w-12 h-12 mx-auto text-red-500 mb-4" />
                       <p className="text-red-800 font-medium mb-2">Unable to Load Lease</p>
@@ -909,21 +929,21 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       </div>
                     </div>
                   ) : loadingPdfBlob && leaseDocument?.id ? (
-                    <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
+                    <div className="flex items-center justify-center min-h-[45dvh] md:min-h-[55dvh]">
                       <div className="text-center">
                         <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600 mb-4" />
                         <p className="text-gray-600">Loading PDF...</p>
                       </div>
                     </div>
                   ) : loadingSigningMetadata && !leaseIsSigned ? (
-                    <div className="flex items-center justify-center min-h-[45vh] md:min-h-[55vh]">
+                    <div className="flex items-center justify-center min-h-[45dvh] md:min-h-[55dvh]">
                       <div className="text-center">
                         <Loader2 className="w-8 h-8 mx-auto animate-spin text-blue-600 mb-4" />
                         <p className="text-gray-600">Preparing signing form...</p>
                       </div>
                     </div>
                   ) : !leaseIsSigned && leaseSigningMetadata && (pdfBlobUrl || leaseSigningMetadata.pdfUrl) ? (
-                    <div className="bg-white shadow-lg rounded-xl overflow-hidden min-h-[45vh] md:min-h-[55vh] p-3 sm:p-4">
+                    <div className="bg-white shadow-lg rounded-xl overflow-hidden min-h-[45dvh] md:min-h-[55dvh] p-3 sm:p-4">
                       <LeaseSigningOverlay
                         metadata={leaseSigningMetadata}
                         pdfUrlOverride={pdfBlobUrl}
@@ -938,15 +958,30 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       />
                     </div>
                   ) : pdfBlobUrl && leaseDocument?.id ? (
-                  <div className="bg-white shadow-lg rounded-xl overflow-hidden min-h-[45vh] md:min-h-[55vh]">
-                      <iframe
-                        src={pdfBlobUrl}
-                        className="w-full h-[45vh] md:h-[55vh] lg:h-[65vh] border-0"
-                        title="Lease Agreement PDF"
-                      />
+                  <div className="bg-white shadow-lg rounded-xl overflow-hidden min-h-[45dvh] md:min-h-[55dvh]">
+                      {leasePreviewFailed ? (
+                        <div className="flex flex-col items-center justify-center gap-3 min-h-[45dvh] px-4 py-8 text-center">
+                          <p className="text-sm text-gray-600">The lease preview could not be shown here.</p>
+                          <a
+                            href={pdfBlobUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                          >
+                            Open lease PDF
+                          </a>
+                        </div>
+                      ) : (
+                        <PdfCanvasViewer
+                          key={pdfBlobUrl}
+                          src={pdfBlobUrl}
+                          className="w-full h-[65dvh] md:h-[60dvh] lg:h-[65dvh] overflow-auto"
+                          onError={() => setLeasePreviewFailed(true)}
+                        />
+                      )}
                     </div>
                   ) : (
-                  <div className="bg-white shadow-lg rounded-xl min-h-[45vh] md:min-h-[55vh] p-5 sm:p-8 lg:p-12 max-w-3xl mx-auto text-gray-800">
+                  <div className="bg-white shadow-lg rounded-xl min-h-[45dvh] md:min-h-[55dvh] p-5 sm:p-8 lg:p-12 max-w-3xl mx-auto text-gray-800">
                       <h1 className="text-2xl font-bold serif mb-2 text-center">RESIDENTIAL LEASE AGREEMENT</h1>
                     <p className="text-center text-gray-500 mb-8">Texas Property Code</p>
                     <div className="space-y-6 font-serif text-sm leading-relaxed text-gray-800">
@@ -960,7 +995,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     </div>
                   )}
                </div>
-              <div className="w-full md:w-96 bg-white p-5 sm:p-6 md:p-8 flex flex-col border-t md:border-t-0">
+              <div className="w-full lg:w-96 shrink-0 bg-white p-4 sm:p-6 lg:p-8 flex flex-col border-t lg:border-t-0">
                 <h3 className="font-bold text-gray-900 text-lg mb-6">Action Required</h3>
                   {leaseIsSigned ? (
                     <>
@@ -1073,7 +1108,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
         )}
 
         {(view === 'dashboard') && (
-          <div className="max-w-7xl mx-auto w-full px-4 md:px-8 py-8 animate-fadeIn pb-20">
+          <div className={`max-w-7xl mx-auto w-full min-w-0 px-3 min-[360px]:px-4 md:px-8 py-6 sm:py-8 animate-fadeIn ${userStatus === 'resident' ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-20' : 'pb-20'}`}>
             {showOnboarding && userStatus === 'resident' && (
               <OnboardingTour
                 steps={getOnboardingSteps(daysUntilDue, residentBalance, showMaintenanceForm)}
@@ -1113,8 +1148,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
             )}
             
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 sm:mb-8 lg:mb-10 gap-4 sm:gap-0">
-              <div className="w-full sm:w-auto" data-onboarding="welcome-header">
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 tracking-tight">
+              <div className="w-full sm:w-auto min-w-0" data-onboarding="welcome-header">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-gray-900 tracking-tight break-words">
                   {userStatus === 'resident' 
                     ? `Welcome Home, ${currentUser?.first_name || currentTenant?.name?.split(' ')[0] || 'Resident'}` 
                     : 'Application Status'}
@@ -1130,7 +1165,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                   <button 
                     onClick={handleRefreshApplicationStatus}
                     disabled={loadingTenant}
-                    className="flex items-center px-3 sm:px-4 py-2 sm:py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 shadow-sm w-full sm:w-auto justify-center"
+                    className="flex items-center min-h-[44px] px-3 sm:px-4 py-2 sm:py-2.5 bg-white border border-gray-300 text-gray-700 rounded-lg sm:rounded-xl text-xs sm:text-sm font-medium hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 shadow-sm w-full sm:w-auto justify-center"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2 ${loadingTenant ? 'animate-spin' : ''}`} />
                     <span className="hidden sm:inline">Refresh Status</span>
@@ -1145,7 +1180,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         setOnboardingCompleted(false);
                         setShowOnboarding(true);
                       }}
-                      className="flex items-center gap-1.5 px-2.5 py-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors text-xs sm:text-sm font-medium"
+                      className="flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] px-2.5 py-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors text-xs sm:text-sm font-medium"
                       title="Take a tour of the dashboard"
                       aria-label="Take tour"
                     >
@@ -1159,7 +1194,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           setActiveTab('overview');
                           setTimeout(() => document.getElementById('notifications-section')?.scrollIntoView({ behavior: 'smooth' }), 150);
                         }}
-                        className="p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-gray-50 hover:bg-gray-100 transition-colors duration-200"
+                        className="flex items-center justify-center min-h-[44px] min-w-[44px] p-2 sm:p-2.5 rounded-lg sm:rounded-xl bg-gray-50 hover:bg-gray-100 transition-colors duration-200"
                         aria-label="Notifications"
                       >
                         <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600" />
@@ -1175,7 +1210,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         setCurrentUser(null);
                         setCurrentTenant(null);
                       }}
-                      className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-gray-700 bg-white border border-gray-300 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold hover:bg-gray-50 hover:border-gray-400 transition-colors duration-200"
+                      className="ml-auto sm:ml-0 flex items-center gap-2 min-h-[44px] px-3 sm:px-4 py-2 sm:py-2.5 text-gray-700 bg-white border border-gray-300 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold hover:bg-gray-50 hover:border-gray-400 transition-colors duration-200"
                       data-onboarding="logout-button"
                     >
                       <LogIn className="w-3.5 h-3.5 sm:w-4 sm:h-4 rotate-180" />
@@ -1206,17 +1241,39 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
             {userStatus === 'resident' && !loadingTenant && (
               <div className="space-y-6 sm:space-y-8">
-                <div className="flex border-b border-gray-200 mb-6 sm:mb-8 overflow-x-auto hide-scrollbar -mx-2 sm:mx-0 px-2 sm:px-0">
-                  {[
-                    { id: 'overview', label: 'Overview', icon: Building2 },
-                    { id: 'payments', label: 'Payments', icon: CreditCard },
-                    { id: 'maintenance', label: 'Maintenance', icon: PenTool },
-                    { id: 'documents', label: 'Documents', icon: FileText },
-                  ].map(tab => (
+                {/* Phones / tablets: fixed bottom tab bar so every section is one tap away */}
+                <ViewportPortal lockScroll={false}>
+                  <nav
+                    aria-label="Resident sections"
+                    className="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-white/95 backdrop-blur border-t border-gray-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
+                  >
+                    <div className="grid grid-cols-4 max-w-xl mx-auto">
+                      {RESIDENT_TABS.map(tab => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setActiveTab(tab.id)}
+                          aria-current={activeTab === tab.id ? 'page' : undefined}
+                          data-onboarding={`${tab.id}-tab`}
+                          className={`flex flex-col items-center justify-center gap-0.5 min-h-[56px] px-0.5 text-[10px] min-[360px]:text-[11px] font-semibold transition-colors min-w-0 ${
+                            activeTab === tab.id ? 'text-blue-600' : 'text-gray-500 active:text-gray-800'
+                          }`}
+                        >
+                          <span className={`flex items-center justify-center w-10 h-7 rounded-full ${activeTab === tab.id ? 'bg-blue-50' : ''}`}>
+                            <tab.icon className="w-5 h-5" />
+                          </span>
+                          <span className="truncate max-w-full">{tab.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </nav>
+                </ViewportPortal>
+                <div className="hidden lg:flex border-b border-gray-200 mb-6 sm:mb-8 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {RESIDENT_TABS.map(tab => (
                     <button
                       key={tab.id}
-                      onClick={() => setActiveTab(tab.id as ResidentTab)}
-                      data-onboarding={tab.id === 'overview' ? 'overview-tab' : tab.id === 'payments' ? 'payments-tab' : tab.id === 'maintenance' ? 'maintenance-tab' : tab.id === 'documents' ? 'documents-tab' : undefined}
+                      onClick={() => setActiveTab(tab.id)}
+                      data-onboarding={`${tab.id}-tab`}
                       className={`
                         flex items-center px-4 sm:px-6 lg:px-8 py-3 sm:py-4 text-xs sm:text-sm font-semibold border-b-2 transition-all duration-300 whitespace-nowrap flex-shrink-0
                         ${activeTab === tab.id 
@@ -1231,7 +1288,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                 </div>
 
                 {activeTab === 'overview' && (
-                  <div className="space-y-8 animate-fadeIn">
+                  <div className="space-y-6 sm:space-y-8 animate-fadeIn">
                     {(() => {
                       const offer = currentTenant?.applicationData?.renewalOffer as
                         | { status?: string; lease_start?: string; lease_end?: string; rent_amount?: string | number }
@@ -1268,7 +1325,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <div className="flex flex-wrap gap-2 mt-3">
                                   <button
                                     type="button"
-                                    className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                                    className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
                                     onClick={async () => {
                                       if (!currentTenant?.id) return;
                                       try {
@@ -1293,7 +1350,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                   </button>
                                   <button
                                     type="button"
-                                    className="px-4 py-2 rounded-lg border border-indigo-300 bg-white text-indigo-900 text-sm font-semibold hover:bg-indigo-100"
+                                    className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 rounded-lg border border-indigo-300 bg-white text-indigo-900 text-sm font-semibold hover:bg-indigo-100"
                                     onClick={async () => {
                                       if (!currentTenant?.id) return;
                                       try {
@@ -1347,7 +1404,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <button
                             type="button"
                             onClick={openDepositPayment}
-                            className="px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm w-full sm:w-auto"
+                            className="min-h-[44px] px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm w-full sm:w-auto"
                           >
                             Pay deposit
                           </button>
@@ -1379,7 +1436,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         <button 
                           onClick={() => { setActiveTab('payments'); openRentPayment(); }} 
                           disabled={residentBalance === 0}
-                          className={`px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold border transition-all duration-200 shadow-sm w-full sm:w-auto ${
+                          className={`min-h-[44px] px-4 sm:px-5 py-2 sm:py-2.5 rounded-lg sm:rounded-xl text-xs sm:text-sm font-bold border transition-all duration-200 shadow-sm w-full sm:w-auto sm:ml-4 shrink-0 ${
                             residentBalance === 0 
                               ? 'bg-gray-300 text-gray-500 cursor-not-allowed opacity-50 border-transparent' 
                               : 'bg-white hover:bg-white/90 border-transparent hover:border-black/10'
@@ -1527,8 +1584,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                 {activeTab === 'payments' && (
                   <div className="space-y-6 sm:space-y-8 animate-fadeIn">
-                    <div className="border-b border-gray-200 overflow-x-auto -mx-2 sm:mx-0 px-2 sm:px-0">
-                      <nav className="-mb-px flex space-x-4 sm:space-x-6 lg:space-x-10">
+                    <div className="border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                      <nav className="-mb-px grid grid-cols-2 sm:flex sm:space-x-6 lg:space-x-10">
                            <button
                               data-onboarding="payment-history-subtab"
                               onClick={() => {
@@ -1536,7 +1593,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                  setSelectedPaymentMethod(null);
                               }}
                               className={`
-                            whitespace-nowrap py-3 sm:py-4 lg:py-5 px-1 border-b-2 font-semibold text-xs sm:text-sm transition-all duration-300 flex-shrink-0
+                            whitespace-nowrap min-h-[44px] py-3 sm:py-4 lg:py-5 px-1 border-b-2 font-semibold text-xs sm:text-sm transition-all duration-300 flex-shrink-0 min-w-0 truncate
                                 ${paymentSubTab === 'history'
                               ? 'border-blue-600 text-blue-600'
                               : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}
@@ -1552,7 +1609,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                  setSelectedPaymentMethod(null);
                               }}
                               className={`
-                            whitespace-nowrap py-3 sm:py-4 lg:py-5 px-1 border-b-2 font-semibold text-xs sm:text-sm transition-all duration-300 flex-shrink-0
+                            whitespace-nowrap min-h-[44px] py-3 sm:py-4 lg:py-5 px-1 border-b-2 font-semibold text-xs sm:text-sm transition-all duration-300 flex-shrink-0 min-w-0 truncate
                                 ${paymentSubTab === 'payment-options'
                               ? 'border-blue-600 text-blue-600'
                               : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}
@@ -1593,7 +1650,41 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                               <p>No payment history available.</p>
                             </div>
                           ) : (
-                            <div className="overflow-x-auto">
+                            <>
+                            {/* Phones: one card per payment */}
+                            <ul className="sm:hidden divide-y divide-gray-100">
+                              {payments.map((payment) => {
+                                const st = paymentStatusDisplay(payment);
+                                return (
+                                  <li key={payment.id} className="px-4 py-3 flex items-start gap-3">
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-baseline justify-between gap-2">
+                                        <span className="text-base font-bold text-gray-900">${payment.amount.toFixed(2)}</span>
+                                        <span className="text-xs text-gray-500 shrink-0">{formatDateMMDDYYYY(payment.date)}</span>
+                                      </div>
+                                      <p className="text-xs text-gray-500 mt-0.5 break-words">{payment.type}</p>
+                                      <span className={`inline-flex mt-1.5 px-2 py-1 rounded-full text-xs font-bold ${paymentStatusPillClass(st.tone)}`}>
+                                        {st.label}
+                                      </span>
+                                      {st.detail ? (
+                                        <p className="text-[11px] text-rose-700 mt-1 break-words">{st.detail}</p>
+                                      ) : null}
+                                    </div>
+                                    {payment.status === 'Paid' && (
+                                      <button
+                                        onClick={() => downloadReceipt(payment.id)}
+                                        className="shrink-0 w-11 h-11 flex items-center justify-center text-blue-600 hover:bg-blue-50 rounded-lg"
+                                        title="Download Receipt"
+                                        aria-label="Download receipt"
+                                      >
+                                        <Download className="w-5 h-5" />
+                                      </button>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            <div className="hidden sm:block overflow-x-auto">
                               <table className="w-full text-xs sm:text-sm text-left">
                                 <thead className="bg-gray-50 border-b border-gray-200 text-gray-500">
                                   <tr>
@@ -1647,11 +1738,12 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 </tbody>
                               </table>
                             </div>
+                            </>
                           )}
                         </div>
 
                         <div className="space-y-4 sm:space-y-6 lg:space-y-8">
-                          <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl sm:rounded-2xl p-6 sm:p-7 lg:p-8 text-white shadow-2xl" data-onboarding="total-balance-payments">
+                          <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl sm:rounded-2xl p-5 sm:p-7 lg:p-8 text-white shadow-2xl" data-onboarding="total-balance-payments">
                             <p className="text-blue-200 text-xs sm:text-sm font-medium mb-1 sm:mb-2">Total Balance</p>
                             <p className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-6 sm:mb-8">${residentBalance}.00</p>
                             <div className="space-y-3 sm:space-y-4">
@@ -1726,7 +1818,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       <div className="space-y-6 sm:space-y-8">
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8 items-start">
                           {/* Left: all payment methods — cash under digital */}
-                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 space-y-6" data-onboarding="digital-payments-section">
+                          <div className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-4 sm:p-6 lg:p-8 space-y-6 min-w-0" data-onboarding="digital-payments-section">
                             <div data-onboarding="zelle-primary-section">
                               <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3">Primary — Zelle</h4>
                               <button
@@ -1738,13 +1830,13 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                     : 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-400'
                                 }`}
                               >
-                                <div className="flex items-center gap-2 mb-1">
+                                <div className="flex flex-wrap items-center gap-2 mb-1">
                                   <Smartphone className="w-5 h-5 text-emerald-700" />
                                   <span className="text-lg font-bold text-emerald-950">Zelle</span>
                                   <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-600 text-white px-2 py-0.5 rounded">Preferred</span>
                                 </div>
                                 <p className="text-sm text-emerald-900">
-                                  Send to <span className="font-mono font-semibold">{paymentInfo?.zelle?.email || 'neelarealestatellc@gmail.com'}</span>
+                                  Send to <span className="font-mono font-semibold break-all">{paymentInfo?.zelle?.email || 'neelarealestatellc@gmail.com'}</span>
                                 </p>
                               </button>
                             </div>
@@ -1754,7 +1846,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <Smartphone className="w-4 h-4 mr-1.5 text-blue-600" />
                                 Other digital options
                               </h4>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4">
                                 {[
                                   { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
                                   { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
@@ -1766,7 +1858,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                     key={method.id}
                                     type="button"
                                     onClick={() => setSelectedPaymentMethod(method.id as PaymentMethod)}
-                                    className={`p-3 sm:p-4 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
+                                    className={`min-h-[44px] min-w-0 p-3 sm:p-4 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 lg:hover:scale-[1.02] ${
                                       selectedPaymentMethod === method.id
                                         ? 'border-blue-500 bg-blue-50 shadow-sm'
                                         : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
@@ -1787,7 +1879,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                               <button
                                 type="button"
                                 onClick={() => setSelectedPaymentMethod('cash')}
-                                className={`w-full p-4 sm:p-5 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 hover:scale-[1.02] ${
+                                className={`w-full p-4 sm:p-5 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 lg:hover:scale-[1.02] ${
                                   selectedPaymentMethod === 'cash'
                                     ? 'border-emerald-500 bg-emerald-50 shadow-sm'
                                     : 'border-gray-200 hover:border-emerald-300 hover:bg-gray-50'
@@ -1803,13 +1895,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                           {/* Right: instructions for whichever method is selected */}
                           <div
-                            className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-5 sm:p-6 lg:p-8 lg:sticky lg:top-4"
+                            ref={paymentInstructionsRef}
+                            className="bg-white rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 p-4 sm:p-6 lg:p-8 lg:sticky lg:top-4 scroll-mt-24 min-w-0"
                             data-onboarding="upload-proof-section"
                           >
                             {selectedPaymentMethod ? (
                               <div className="animate-fadeIn">
                                 <div className="flex items-start justify-between mb-4 sm:mb-6 gap-3">
-                                  <h4 className="text-xl sm:text-2xl font-bold text-gray-900">
+                                  <h4 className="text-lg min-[360px]:text-xl sm:text-2xl font-bold text-gray-900 break-words min-w-0">
                                     {selectedPaymentMethod === 'zelle' && 'Zelle Payment Instructions'}
                                     {selectedPaymentMethod === 'cashapp' && 'CashApp Payment Instructions'}
                                     {selectedPaymentMethod === 'venmo' && 'Venmo Payment Instructions'}
@@ -1871,7 +1964,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                         setIsSubmittingProofForMethod(false);
                                       }
                                     }}
-                                    className="w-full py-3 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                                    className="w-full min-h-[48px] py-3 bg-emerald-600 text-white font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                                   >
                                     {isSubmittingProofForMethod ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                                     {isSubmittingProofForMethod ? 'Submitting...' : 'Submit proof of payment'}
@@ -1920,7 +2013,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           }
                           setShowMaintenanceForm(!showMaintenanceForm);
                         }} 
-                        className="flex items-center px-4 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg sm:rounded-xl hover:shadow-lg hover:shadow-blue-200 transition-all duration-300 text-sm sm:text-base w-full sm:w-auto justify-center"
+                        className="flex items-center min-h-[44px] px-4 sm:px-5 py-2.5 sm:py-3 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-lg sm:rounded-xl hover:shadow-lg hover:shadow-blue-200 transition-all duration-300 text-sm sm:text-base w-full sm:w-auto justify-center"
                       >
                         {showMaintenanceForm ? <X className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 sm:mr-2"/> : <PenTool className="w-4 h-4 sm:w-5 sm:h-5 mr-1.5 sm:mr-2" />}
                         {showMaintenanceForm ? 'Cancel' : 'New Request'}
@@ -1928,7 +2021,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     </div>
 
                     {showMaintenanceForm && (
-                      <div className="bg-white p-5 sm:p-6 lg:p-8 rounded-xl sm:rounded-2xl shadow-xl border border-gray-200 animate-slideIn border-l-4 border-l-blue-500" data-onboarding="maintenance-form">
+                      <div className="bg-white p-4 sm:p-6 lg:p-8 rounded-xl sm:rounded-2xl shadow-xl border border-gray-200 animate-slideIn border-l-4 border-l-blue-500 min-w-0" data-onboarding="maintenance-form">
                         <h3 className="font-bold text-gray-900 text-lg sm:text-xl mb-4 sm:mb-6">Submit New Ticket</h3>
                         <div className="space-y-4 sm:space-y-6 max-w-2xl">
                           <div>
@@ -1943,7 +2036,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <button 
                               onClick={handleAnalyzeIssue}
                               disabled={isAnalyzingMaintenance || !maintenanceDesc}
-                              className="mt-2 sm:mt-3 text-xs sm:text-sm text-blue-600 font-semibold flex items-center hover:text-blue-800 transition-colors"
+                              className="mt-2 sm:mt-3 min-h-[44px] sm:min-h-0 text-xs sm:text-sm text-blue-600 font-semibold flex items-center hover:text-blue-800 transition-colors"
                             >
                               {isAnalyzingMaintenance ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin mr-1.5 sm:mr-2"/> : "✨ Auto-detect urgency with AI"}
                             </button>
@@ -2001,7 +2094,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             </div>
                             
                             {maintenanceImagePreviews.length > 0 && (
-                              <div className="mt-4 sm:mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+                              <div className="mt-4 sm:mt-6 grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                                 {maintenanceImagePreviews.map((preview, index) => (
                                   <div key={index} className="relative group">
                                     <div className="relative overflow-hidden rounded-lg sm:rounded-xl border border-gray-200">
@@ -2015,7 +2108,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                           e.stopPropagation();
                                           handleRemoveImage(index);
                                         }}
-                                        className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 p-1 sm:p-1.5 bg-red-500 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-all duration-200 hover:bg-red-600"
+                                        className="absolute top-1 right-1 sm:top-2 sm:right-2 w-9 h-9 sm:w-auto sm:h-auto flex items-center justify-center sm:p-1.5 bg-red-500 text-white rounded-lg opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 transition-all duration-200 hover:bg-red-600"
                                         aria-label="Remove image"
                                       >
                                         <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -2045,7 +2138,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <button 
                               onClick={handleMaintenanceSubmit} 
                               disabled={isSubmittingMaintenance || !maintenanceDesc || !(currentTenant?.id || tenantId)}
-                              className="w-full sm:w-auto px-6 sm:px-8 py-2.5 sm:py-3 lg:py-3.5 bg-gradient-to-r from-gray-900 to-gray-800 text-white font-semibold rounded-lg sm:rounded-xl hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center gap-2 sm:gap-3 text-sm sm:text-base"
+                              className="w-full sm:w-auto min-h-[48px] sm:min-h-0 px-6 sm:px-8 py-2.5 sm:py-3 lg:py-3.5 bg-gradient-to-r from-gray-900 to-gray-800 text-white font-semibold rounded-lg sm:rounded-xl hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-300 flex items-center justify-center gap-2 sm:gap-3 text-sm sm:text-base"
                               type="button"
                             >
                               {isSubmittingMaintenance ? (
@@ -2064,7 +2157,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                     <div className="space-y-6" data-onboarding="my-tickets-list">
                         {myTickets.length === 0 && !showMaintenanceForm && (
-                        <div className="bg-white p-12 rounded-2xl shadow-lg border border-gray-200 text-center">
+                        <div className="bg-white p-8 sm:p-12 rounded-2xl shadow-lg border border-gray-200 text-center">
                           <PenTool className="w-12 h-12 mx-auto mb-4 text-gray-300" />
                           <p className="text-gray-500">No maintenance requests yet.</p>
                            </div>
@@ -2089,14 +2182,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             : doneStatuses.includes(ticket.status) ? 'bg-emerald-100 text-emerald-700'
                             : 'bg-gray-100 text-gray-700';
                           return (
-                        <div key={ticket.id} className="bg-white p-7 rounded-2xl shadow-lg border border-gray-200 hover:shadow-xl transition-all duration-300">
-                          <div className="flex justify-between items-start mb-6">
-                                 <div>
-                              <div className="flex items-center gap-3 mb-2">
+                        <div key={ticket.id} className="bg-white p-4 sm:p-7 rounded-xl sm:rounded-2xl shadow-lg border border-gray-200 hover:shadow-xl transition-all duration-300 min-w-0">
+                          <div className="flex flex-col-reverse sm:flex-row justify-between items-start gap-2 sm:gap-4 mb-4 sm:mb-6">
+                                 <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mb-2">
                                 <span className="font-bold text-gray-900">{ticket.category}</span>
-                                <span className="text-gray-400 text-sm">• {formatDateTime(ticket.createdAt)}</span>
+                                <span className="text-gray-400 text-xs sm:text-sm">• {formatDateTime(ticket.createdAt)}</span>
                                     </div>
-                              <p className="text-gray-600">{ticket.description}</p>
+                              <p className="text-gray-600 text-sm sm:text-base break-words">{ticket.description}</p>
                                     {(ticket.vendorName || ticket.assignedTo) && (
                                 <p className="text-sm text-gray-500 mt-3">
                                   Assigned to: <span className="font-semibold">{ticket.vendorName || ticket.assignedTo}</span>
@@ -2109,15 +2202,15 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 </p>
                                     )}
                                  </div>
-                                 <div className="flex flex-col items-end">
-                              <span className={`px-4 py-1.5 rounded-full text-sm font-bold mb-3 ${statusChip}`}>
+                                 <div className="flex flex-col items-end shrink-0">
+                              <span className={`px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold sm:mb-3 ${statusChip}`}>
                                        {ticket.status}
                                     </span>
                                  </div>
                               </div>
 
                           <div className="relative pt-4 pb-3">
-                            <div className="flex mb-3 items-center justify-between text-sm font-semibold text-gray-500">
+                            <div className="flex mb-3 items-center justify-between text-xs sm:text-sm font-semibold text-gray-500">
                               <span className={ticket.status !== MaintenanceStatus.OPEN ? 'text-blue-600' : ''}>Received</span>
                               <span className={
                                 [MaintenanceStatus.ASSIGNED, MaintenanceStatus.SCHEDULED, MaintenanceStatus.IN_PROGRESS, MaintenanceStatus.AWAITING_PARTS, ...doneStatuses].includes(ticket.status)
@@ -2137,9 +2230,9 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <div className="mt-6 bg-gray-50 p-4 rounded-xl text-sm border border-gray-100">
                               <p className="font-semibold text-gray-700 text-xs uppercase mb-3">Latest Update</p>
                                     {ticket.updates.map((u, idx) => (
-                                <div key={idx} className="flex gap-3 text-gray-600 mb-2 last:mb-0">
-                                  <span className="text-gray-400 text-xs">{formatDateTime(u.date)}:</span>
-                                          <span>{u.message}</span>
+                                <div key={idx} className="flex flex-col sm:flex-row gap-0.5 sm:gap-3 text-gray-600 mb-2 last:mb-0">
+                                  <span className="text-gray-400 text-xs shrink-0">{formatDateTime(u.date)}:</span>
+                                          <span className="min-w-0 break-words">{u.message}</span>
                                        </div>
                                     ))}
                                  </div>
@@ -2152,8 +2245,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                 )}
 
                 {activeTab === 'documents' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 animate-fadeIn">
-                    <div className="lg:col-span-2 space-y-8">
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8 animate-fadeIn">
+                    <div className="lg:col-span-2 space-y-6 sm:space-y-8 min-w-0">
                       {(() => {
                         const leaseDocs = filterLeasesForTenantPortal(documents);
                         const noticeDocs = filterNoticesForTenantPortal(documents);
@@ -2161,7 +2254,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           setDocumentOpenError(null);
                           setDocumentPdfLoadingId(doc.id);
                           try {
-                            const blob = await api.getLegalDocumentPdfAsBlob(doc.id);
+                            const blob = await api.getLegalDocumentPdfAsBlob(doc.id, leasePdfVersion(doc));
                             const url = URL.createObjectURL(blob);
                             const a = document.createElement('a');
                             a.href = url;
@@ -2196,7 +2289,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <p className="text-gray-500 text-sm">Loading documents...</p>
                            </div>
                          ) : leaseDocs.length === 0 ? (
-                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-12 text-center text-gray-500 text-sm" data-onboarding="document-list">
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-8 sm:p-12 text-center text-gray-500 text-sm" data-onboarding="document-list">
                           <FileCheck className="w-14 h-14 mx-auto mb-4 text-gray-300" />
                              <p>No lease documents available yet.</p>
                            </div>
@@ -2207,14 +2300,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 const isSigned = String(doc.status || '') === 'Signed';
                                 const docName = isSigned ? 'Signed Lease Agreement' : 'Lease Agreement';
                                 return (
-                              <div key={doc.id} className="p-6 flex items-center justify-between hover:bg-gray-50 transition-colors duration-200">
-                                <div className="flex items-center gap-4">
-                                  <div className={`p-3 rounded-xl ${isSigned ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                              <div key={doc.id} className="p-4 sm:p-6 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors duration-200">
+                                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                                  <div className={`p-2.5 sm:p-3 rounded-xl shrink-0 ${isSigned ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
                                     <FileText className="w-6 h-6" />
                                         </div>
-                                        <div>
-                                    <div className="flex items-center gap-3">
-                                      <p className="font-semibold text-gray-900">{docName}</p>
+                                        <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                      <p className="font-semibold text-gray-900 break-words">{docName}</p>
                                               {isSigned && (
                                         <span className="px-2.5 py-1 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-full">
                                                   Signed
@@ -2236,7 +2329,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                        <button
                                          type="button"
                                          onClick={() => downloadDoc(doc, isSigned ? 'Signed_Lease' : 'Lease')}
-                                         className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-all duration-200 disabled:opacity-50"
+                                         className="shrink-0 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all duration-200 disabled:opacity-50"
+                                         aria-label={isSigned ? 'Download Signed PDF' : 'Download PDF'}
                                          title={isSigned ? 'Download Signed PDF' : 'Download PDF'}
                                        >
                                          {documentPdfLoadingId === doc.id ? (
@@ -2257,7 +2351,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         Official notices staff sent you (rent reminders, late notices, and other compliance letters). Re-download anytime.
                       </p>
                       {loadingDocuments ? null : noticeDocs.length === 0 ? (
-                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-10 text-center text-gray-500 text-sm">
+                        <div className="bg-white rounded-2xl shadow-lg border border-gray-200 p-6 sm:p-10 text-center text-gray-500 text-sm">
                           <Mail className="w-14 h-14 mx-auto mb-4 text-gray-300" />
                           <p>No notices yet. When the office sends a rent reminder or formal notice, it will show up here.</p>
                         </div>
@@ -2270,14 +2364,14 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             const docType = doc.type || 'Notice';
                             const delivery = doc.delivery_method || doc.deliveryMethod || '';
                             return (
-                              <div key={doc.id} className="p-5 sm:p-6 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
-                                <div className="flex items-center gap-4 min-w-0">
+                              <div key={doc.id} className="p-4 sm:p-6 flex items-center justify-between gap-3 hover:bg-gray-50 transition-colors">
+                                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
                                   <div className="p-3 rounded-xl bg-amber-50 text-amber-700 flex-shrink-0">
                                     <Mail className="w-5 h-5" />
                                   </div>
                                   <div className="min-w-0">
                                     <p className="font-semibold text-gray-900 truncate">{docType}</p>
-                                    <p className="text-sm text-gray-500 mt-0.5">
+                                    <p className="text-sm text-gray-500 mt-0.5 break-words">
                                       {docDate}
                                       {delivery ? ` · via ${delivery}` : ''}
                                       {doc.status ? ` · ${doc.status}` : ''}
@@ -2288,7 +2382,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                   <button
                                     type="button"
                                     onClick={() => downloadDoc(doc, noticeDownloadPrefix(docType))}
-                                    className="text-gray-400 hover:text-blue-600 hover:bg-blue-50 p-2.5 rounded-xl transition-all flex-shrink-0 disabled:opacity-50"
+                                    className="w-11 h-11 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all flex-shrink-0 disabled:opacity-50"
+                                    aria-label="Download notice PDF"
                                     title="Download notice PDF"
                                   >
                                     {documentPdfLoadingId === doc.id ? (
@@ -2308,8 +2403,8 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                       })()}
                       </div>
 
-                    <div className="space-y-8">
-                      <div className="bg-white p-7 rounded-2xl shadow-lg border border-gray-200" data-onboarding="contact-manager-section">
+                    <div className="space-y-6 sm:space-y-8 min-w-0">
+                      <div className="bg-white p-4 sm:p-7 rounded-2xl shadow-lg border border-gray-200" data-onboarding="contact-manager-section">
                         <h3 className="font-bold text-gray-900 text-lg mb-6 flex items-center">
                           <Mail className="w-5 h-5 mr-3"/> Contact Manager
                         </h3>
@@ -2331,7 +2426,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <button
                             onClick={handleSendContactMessage}
                             disabled={isSendingContactMessage || !contactMessage.trim()}
-                            className="w-full py-3.5 bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-300 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full min-h-[48px] py-3.5 bg-gradient-to-r from-gray-900 to-gray-800 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-300 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                                   {isSendingContactMessage ? 'Sending...' : 'Send Message'}
                                </button>

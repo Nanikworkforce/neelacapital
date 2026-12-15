@@ -44,8 +44,8 @@ const ListingCard: React.FC<{
   const [imageFailed, setImageFailed] = React.useState(false);
   React.useEffect(() => { setImageFailed(false); }, [listing.image]);
   return (
-  <div className="bg-white rounded-2xl shadow-lg shadow-slate-500/10 border-2 border-slate-200/60 overflow-hidden hover:shadow-2xl hover:shadow-indigo-500/20 transition-all duration-300 flex flex-col transform hover:-translate-y-1 group">
-    <div className="relative h-64 group/image overflow-hidden">
+  <div className="bg-white rounded-2xl shadow-lg shadow-slate-500/10 border-2 border-slate-200/60 overflow-hidden hover:shadow-2xl hover:shadow-indigo-500/20 transition-all duration-300 flex flex-col min-w-0 transform lg:hover:-translate-y-1 group">
+    <div className="relative h-48 min-[400px]:h-56 md:h-64 group/image overflow-hidden">
       {listing.image && !imageFailed ? (
       <img src={listing.image} alt={listing.title} onError={() => setImageFailed(true)} className="w-full h-full object-cover transition-transform duration-700 group-hover/image:scale-110" />
       ) : (
@@ -54,15 +54,15 @@ const ListingCard: React.FC<{
         </div>
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-      <div className="absolute top-5 right-5 bg-white/95 backdrop-blur-md px-4 py-2 rounded-2xl text-base font-bold text-indigo-600 shadow-xl shadow-indigo-500/20 border-2 border-indigo-100">
+      <div className="absolute top-3 right-3 sm:top-5 sm:right-5 bg-white/95 backdrop-blur-md px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl text-sm sm:text-base font-bold text-indigo-600 shadow-xl shadow-indigo-500/20 border-2 border-indigo-100">
         ${listing.price}/mo
       </div>
     </div>
     <div className="p-4 sm:p-5 md:p-7 flex-1 flex flex-col bg-white">
-      <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-3 tracking-tight">{listing.title}</h3>
+      <h3 className="text-xl sm:text-2xl font-bold text-slate-900 mb-3 tracking-tight break-words">{listing.title}</h3>
       <div className="flex items-start text-slate-600 mb-3 text-sm font-medium">
         <MapPin className="w-5 h-5 mr-2 mt-0.5 flex-shrink-0 text-indigo-500" />
-        <span className="leading-relaxed">{listing.address}</span>
+        <span className="leading-relaxed min-w-0 break-words">{listing.address}</span>
       </div>
       {(distanceKm != null || driveMin != null) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 text-sm text-slate-600">
@@ -70,7 +70,7 @@ const ListingCard: React.FC<{
           {driveMin != null && <span className="font-medium">🚗 {driveMin} min drive</span>}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-2 mb-4 text-xs sm:text-sm text-slate-600 font-semibold bg-slate-50 rounded-xl p-3 sm:p-4">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mb-4 text-xs sm:text-sm text-slate-600 font-semibold bg-slate-50 rounded-xl p-3 sm:p-4">
         <div className="flex min-w-0 items-center gap-1.5"><BedDouble className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.beds} Beds</span></div>
         <div className="flex min-w-0 items-center gap-1.5"><Bath className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.baths} Baths</span></div>
         <div className="flex min-w-0 items-center gap-1.5"><Maximize className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-indigo-500"/> <span className="truncate">{listing.sqft} sqft</span></div>
@@ -100,7 +100,7 @@ const ListingCard: React.FC<{
         <button
           type="button"
           onClick={() => onViewDetails(listing)}
-          className="text-indigo-600 font-semibold hover:text-indigo-700 hover:underline focus:outline-none focus:ring-0"
+          className="min-h-[44px] sm:min-h-0 text-indigo-600 font-semibold hover:text-indigo-700 hover:underline focus:outline-none focus:ring-0"
         >
           View more details
         </button>
@@ -140,6 +140,30 @@ const ListingCard: React.FC<{
   </div>
   );
 };
+
+
+/** Property address → coordinates, remembered across filter runs and visits (addresses rarely move). */
+const GEO_CACHE_KEY = 'neela.geocache.v1';
+const geoMemory = new Map<string, { lat: number; lon: number } | null>();
+let geoLoaded = false;
+function readGeoCache(addr: string): { lat: number; lon: number } | null | undefined {
+  if (!geoLoaded) {
+    geoLoaded = true;
+    try {
+      const raw = localStorage.getItem(GEO_CACHE_KEY);
+      if (raw) Object.entries(JSON.parse(raw)).forEach(([k, v]) => geoMemory.set(k, v as { lat: number; lon: number }));
+    } catch { /* storage unavailable */ }
+  }
+  return geoMemory.get(addr.toLowerCase());
+}
+function writeGeoCache(addr: string, coords: { lat: number; lon: number } | null) {
+  // Only remember hits; a miss may be a temporary failure.
+  if (!coords) return;
+  geoMemory.set(addr.toLowerCase(), coords);
+  try {
+    localStorage.setItem(GEO_CACHE_KEY, JSON.stringify(Object.fromEntries(geoMemory)));
+  } catch { /* storage unavailable */ }
+}
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -224,19 +248,25 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
           const map: Record<string, { distanceKm: number; driveMin: number }> = {};
           for (const p of properties) {
             const addr = [p.address, p.city, p.state].filter(Boolean).join(', ');
-            await new Promise(r => setTimeout(r, 250));
             try {
-              const c2 = new AbortController();
-              const t2 = setTimeout(() => c2.abort(), 6000);
-              const res = await fetch(
-                `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr)}&limit=1`,
-                { headers: { 'Accept-Language': 'en' }, signal: c2.signal }
-              );
-              clearTimeout(t2);
-              const data = await res.json();
-              if (data?.[0]) {
-                const plat = parseFloat(data[0].lat);
-                const plon = parseFloat(data[0].lon);
+              let coords = readGeoCache(addr);
+              if (coords === undefined) {
+                // Nominatim asks for at most one request per second; cached addresses skip the wait.
+                await new Promise(r => setTimeout(r, 250));
+                const c2 = new AbortController();
+                const t2 = setTimeout(() => c2.abort(), 10000);
+                const res = await fetch(
+                  `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(addr)}&limit=1`,
+                  { headers: { 'Accept-Language': 'en' }, signal: c2.signal }
+                );
+                clearTimeout(t2);
+                const data = await res.json();
+                coords = data?.[0] ? { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) } : null;
+                writeGeoCache(addr, coords);
+              }
+              if (coords) {
+                const plat = coords.lat;
+                const plon = coords.lon;
                 const km = haversineKm(lat, lon, plat, plon);
                 const driveMin = Math.round((km / 30) * 60);
                 map[String(p.id)] = { distanceKm: km, driveMin };
@@ -339,16 +369,16 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
           <div className="max-w-3xl">
               <a
                 href="/"
-                className="mb-8 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                className="mb-6 sm:mb-8 min-h-[44px] inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm transition-colors hover:bg-white/20"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Back to Neela Capital
               </a>
-              <h1 className="text-3xl sm:text-4xl md:text-6xl font-bold mb-4 sm:mb-6 leading-tight tracking-tight">Find your next home in Texas</h1>
+              <h1 className="text-[1.75rem] min-[360px]:text-3xl sm:text-4xl md:text-6xl font-bold mb-4 sm:mb-6 leading-tight tracking-tight">Find your next home in Texas</h1>
               <p className="text-indigo-100 text-base sm:text-xl mb-8 sm:mb-10 leading-relaxed font-medium">Browse our curated selection of premium rentals with transparent pricing and instant applications.</p>
               
               <div className="flex flex-wrap items-center gap-4">
-                 <button onClick={() => setView('check_status')} className="px-8 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-2xl shadow-emerald-500/30 transition-all duration-300 flex items-center gap-3 transform hover:-translate-y-1 focus:outline-none focus:ring-4 focus:ring-emerald-500/30">
+                 <button onClick={() => setView('check_status')} className="w-full sm:w-auto justify-center px-6 sm:px-8 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold rounded-xl shadow-2xl shadow-emerald-500/30 transition-all duration-300 flex items-center gap-3 transform hover:-translate-y-1 focus:outline-none focus:ring-4 focus:ring-emerald-500/30">
                     <Clock className="w-5 h-5 shrink-0" /> <span className="sm:hidden">Check Status</span><span className="hidden sm:inline">Check Application Status</span>
                  </button>
               </div>
@@ -364,13 +394,13 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
       />
 
       <div id="listings" className="max-w-7xl mx-auto px-4 sm:px-6 md:px-10 w-full pt-8 sm:pt-10">
-          <h2 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-6 sm:mb-10 tracking-tight">Available Properties</h2>
+          <h2 className="text-2xl min-[360px]:text-3xl sm:text-4xl font-bold text-slate-900 mb-6 sm:mb-10 tracking-tight">Available Properties</h2>
 
           {/* Filter */}
-          <div className="mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200">
+          <div className="mb-6 p-3 sm:p-4 bg-slate-50 rounded-xl border border-slate-200">
             <h3 className="text-sm font-semibold text-slate-700 mb-3 tracking-wide">Filter</h3>
-            <div className="flex flex-wrap items-end gap-4">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-end gap-3 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-2">
                 <label className="text-xs font-medium text-slate-500 whitespace-nowrap">Bedrooms</label>
                 <div className="flex items-center gap-1">
                   <button type="button" aria-label="Fewer bedrooms" onClick={() => setFilterBeds(Math.max(0, filterBeds - 1))} className="inline-flex h-11 w-11 items-center justify-center rounded-lg bg-white border border-slate-200 hover:bg-slate-100">
@@ -446,22 +476,22 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
             <div className="flex flex-wrap items-center gap-2 mb-6">
               {appliedBeds != null && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-100 text-indigo-800 rounded-lg text-sm font-medium">
-                  Bedrooms: {appliedBeds} <button type="button" onClick={() => removeFilter('beds')} aria-label="Remove"><X className="w-4 h-4" /></button>
+                  Bedrooms: {appliedBeds} <button type="button" className="-my-1 -mr-1 p-1.5 rounded" onClick={() => removeFilter('beds')} aria-label="Remove"><X className="w-4 h-4" /></button>
                 </span>
               )}
               {appliedBaths != null && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-100 text-indigo-800 rounded-lg text-sm font-medium">
-                  Bathrooms: {appliedBaths} <button type="button" onClick={() => removeFilter('baths')} aria-label="Remove"><X className="w-4 h-4" /></button>
+                  Bathrooms: {appliedBaths} <button type="button" className="-my-1 -mr-1 p-1.5 rounded" onClick={() => removeFilter('baths')} aria-label="Remove"><X className="w-4 h-4" /></button>
                 </span>
               )}
               {appliedArea && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-100 text-indigo-800 rounded-lg text-sm font-medium">
-                  Area: {appliedArea} <button type="button" onClick={() => removeFilter('area')} aria-label="Remove"><X className="w-4 h-4" /></button>
+                  Area: {appliedArea} <button type="button" className="-my-1 -mr-1 p-1.5 rounded" onClick={() => removeFilter('area')} aria-label="Remove"><X className="w-4 h-4" /></button>
                 </span>
               )}
               {appliedNear && (
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-100 text-indigo-800 rounded-lg text-sm font-medium">
-                  Near: {appliedNear} <button type="button" onClick={() => removeFilter('near')} aria-label="Remove"><X className="w-4 h-4" /></button>
+                  Near: {appliedNear} <button type="button" className="-my-1 -mr-1 p-1.5 rounded" onClick={() => removeFilter('near')} aria-label="Remove"><X className="w-4 h-4" /></button>
                 </span>
               )}
               {distanceUnavailable && (
@@ -490,22 +520,22 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               <p className="text-slate-600 font-medium">Check back soon for new listings</p>
             </div>
           ) : filteredListings.length === 0 ? (
-            <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-slate-200">
+            <div className="text-center py-12 sm:py-20 px-4 bg-slate-50 rounded-3xl border-2 border-slate-200">
               <div className="w-20 h-20 mx-auto mb-6 bg-slate-100 rounded-2xl flex items-center justify-center">
                 <Building2 className="w-10 h-10 text-slate-400" />
               </div>
               <h3 className="text-xl font-bold text-slate-800 mb-2">No listings match your filters</h3>
               <p className="text-slate-600 font-medium">Try changing or clearing filters</p>
-              <button type="button" onClick={clearFilters} className="mt-4 px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl">Clear Filters</button>
+              <button type="button" onClick={clearFilters} className="mt-4 min-h-[44px] px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl">Clear Filters</button>
             </div>
           ) : (
-            <div className="space-y-12">
+            <div className="space-y-10 sm:space-y-12">
               {listingsByArea.map(({ areaLabel, items }) => (
                 <section key={areaLabel} aria-labelledby={`heading-${areaLabel.replace(/\s+/g, '-')}`}>
-                  <h3 id={`heading-${areaLabel.replace(/\s+/g, '-')}`} className="text-2xl font-bold text-slate-800 mb-6 pb-2 border-b border-slate-200">
+                  <h3 id={`heading-${areaLabel.replace(/\s+/g, '-')}`} className="text-xl sm:text-2xl font-bold text-slate-800 mb-4 sm:mb-6 pb-2 border-b border-slate-200 break-words">
                     {areaLabel}
                   </h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 lg:gap-8">
                     {items.map(({ property, listing }) => {
                       const dist = distanceMap[String(property.id)];
                       return (
@@ -530,13 +560,24 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
       {detailsListing && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/50"
           style={{ position: 'fixed', inset: 0 }}
           onClick={() => setDetailsListing(null)}
         >
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[min(92dvh,90vh)] overflow-y-auto" onClick={e => e.stopPropagation()}>
-            <div className="flex gap-4 p-5">
-              <div className="flex-shrink-0 w-24 h-24 rounded-xl overflow-hidden border border-slate-200">
+          <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+            <div className="flex justify-end px-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:hidden">
+              <button
+                type="button"
+                onClick={() => setDetailsListing(null)}
+                aria-label="Close"
+                className="w-11 h-11 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex gap-3 sm:gap-4 px-4 pb-4 sm:p-5">
+              <div className="flex-shrink-0 w-20 h-20 min-[360px]:w-24 min-[360px]:h-24 rounded-xl overflow-hidden border border-slate-200">
                 {detailsListing.image ? (
                   <img src={detailsListing.image} alt={detailsListing.title} className="w-full h-full object-cover" />
                 ) : (
@@ -546,7 +587,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-lg font-bold text-slate-900 truncate">{detailsListing.title}</h3>
+                <h3 className="text-lg font-bold text-slate-900 break-words">{detailsListing.title}</h3>
                 <p className="text-sm text-slate-600 mt-1 capitalize">
                   {detailsListing.furnishingType || (detailsListing.furnishingsBreakdown?.length ? 'Furnished' : 'Unfurnished')}
                 </p>
@@ -559,11 +600,11 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               </div>
             </div>
             {detailsListing.furnishingsBreakdown && detailsListing.furnishingsBreakdown.length > 0 && (
-              <div className="px-5 pb-5">
+              <div className="px-4 sm:px-5 pb-5">
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Details</p>
                 <ul className="text-sm text-slate-700 space-y-1">
                   {detailsListing.furnishingsBreakdown.map((item, i) => (
-                    <li key={i} className="flex items-center gap-2">
+                    <li key={i} className="flex items-start gap-2 break-words">
                       <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 flex-shrink-0" />
                       {item}
                     </li>
@@ -571,7 +612,8 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                 </ul>
               </div>
             )}
-            <div className="px-5 pb-5 space-y-2">
+            </div>
+            <div className="shrink-0 px-4 sm:px-5 pt-3 sm:pt-0 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-2 border-t border-slate-100 sm:border-t-0 bg-white">
               {detailsListing.status !== 'occupied' && detailsListing.status !== 'coming_soon' && (
                 <>
                   <button
@@ -581,7 +623,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                       setDetailsListing(null);
                       handleApply(listing);
                     }}
-                    className="w-full py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+                    className="w-full min-h-[48px] py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
                   >
                     Apply Now
                   </button>
@@ -592,7 +634,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                       setDetailsListing(null);
                       setTourListing(listing);
                     }}
-                    className="w-full py-3 text-sm font-semibold text-indigo-700 border-2 border-indigo-200 hover:bg-indigo-50 rounded-xl transition-colors"
+                    className="w-full min-h-[48px] py-3 text-sm font-semibold text-indigo-700 border-2 border-indigo-200 hover:bg-indigo-50 rounded-xl transition-colors"
                   >
                     Request a tour
                   </button>
@@ -601,7 +643,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
               <button
                 type="button"
                 onClick={() => setDetailsListing(null)}
-                className="w-full py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
+                className="w-full min-h-[44px] py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50 rounded-xl transition-colors"
               >
                 Close
               </button>

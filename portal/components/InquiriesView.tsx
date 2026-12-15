@@ -275,10 +275,10 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
   const newCount = inquiries.filter((i) => i.status === 'new').length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Inquiries</h2>
+    <div className="space-y-4 sm:space-y-6 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Inquiries</h2>
           {newCount > 0 && (
             <p className="text-slate-500 mt-1 text-sm">
               <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
@@ -292,7 +292,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
             type="button"
             disabled={saving}
             onClick={markAllRead}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[40px]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 min-h-[44px] sm:min-h-[40px]"
           >
             <Eye className="w-4 h-4" />
             Mark all as read
@@ -300,11 +300,11 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex gap-2 overflow-x-auto -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
           type="button"
           onClick={() => { setBucket('lease_questions'); setSourceFilter('All'); }}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border transition-colors ${
+          className={`inline-flex flex-shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-3 sm:px-4 py-2.5 min-h-[44px] text-sm font-semibold border transition-colors ${
             bucket === 'lease_questions'
               ? 'bg-violet-700 text-white border-violet-700 shadow-sm'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -322,7 +322,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
         <button
           type="button"
           onClick={() => setBucket('leads')}
-          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold border transition-colors ${
+          className={`inline-flex flex-shrink-0 whitespace-nowrap items-center gap-2 rounded-xl px-3 sm:px-4 py-2.5 min-h-[44px] text-sm font-semibold border transition-colors ${
             bucket === 'leads'
               ? 'bg-slate-800 text-white border-slate-800 shadow-sm'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -342,21 +342,21 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
       <div className={`bg-white rounded-xl border shadow-sm overflow-hidden ${
         bucket === 'lease_questions' ? 'border-violet-200' : 'border-slate-200'
       }`}>
-        <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
+        <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-3">
+          <div className="relative w-full sm:flex-1 sm:min-w-[14rem]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search name, email, or message..."
-              className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+              className="w-full pl-10 pr-3 py-2.5 min-h-[44px] rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            className="w-full sm:w-auto min-w-0 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
           >
             <option value="All">All statuses</option>
             <option value="new">New</option>
@@ -368,7 +368,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               <select
                 value={sourceFilter}
                 onChange={(e) => setSourceFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full sm:w-auto min-w-0 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
                 <option value="All">All sources</option>
                 <option value="website">Main Website</option>
@@ -378,7 +378,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full sm:w-auto min-w-0 min-h-[44px] rounded-lg border border-slate-200 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
                 <option value="All">All categories</option>
                 <option value="tour">Tour requests</option>
@@ -414,7 +414,78 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones: compact cards */}
+          <ul className="md:hidden divide-y divide-slate-100">
+            {filtered.map((item) => {
+              const name = `${item.firstName} ${item.lastName}`.trim() || '—';
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => openInquiry(item)}
+                    className={`w-full text-left px-3 sm:px-4 py-3 min-w-0 hover:bg-slate-50/80 transition-colors ${
+                      item.status === 'new' ? 'bg-amber-50/40' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{name}</div>
+                        {item.source !== 'zillow' && (
+                          <div className="text-slate-500 text-xs flex items-center gap-1 mt-0.5 min-w-0">
+                            <Mail className="w-3 h-3 flex-shrink-0" />
+                            <span className="truncate">{item.email}</span>
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`inline-flex flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${
+                          statusStyles[item.status] || statusStyles.read
+                        }`}
+                      >
+                        {item.status}
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-600 mt-1.5 line-clamp-2 break-words">
+                      {isTourRequest(item)
+                        ? `${item.tourType === 'virtual' ? 'Virtual' : 'In-person'} tour`
+                        : item.message}
+                    </p>
+                    {isTourRequest(item) && (item.preferredTimes?.[0] || item.followUpAt) && (
+                      <div className="text-xs text-slate-400 mt-0.5 truncate">
+                        {item.preferredTimes?.[0] || `Prefers ${formatDateTime(item.followUpAt)}`}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1 mt-2">
+                      <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        isLeaseQuestion(item)
+                          ? 'bg-violet-100 text-violet-800'
+                          : item.source === 'zillow'
+                            ? 'bg-sky-100 text-sky-800'
+                            : 'bg-slate-100 text-slate-700'
+                      }`}>
+                        {sourceLabels[item.source] || item.source}
+                      </span>
+                      {isTourRequest(item) && (
+                        <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          tourStatusStyles[item.tourStatus || 'new'] || tourStatusStyles.new
+                        }`}>
+                          Tour · {tourStatusLabels[item.tourStatus || 'new'] || item.tourStatus || 'New'}
+                        </span>
+                      )}
+                      <span className="ml-auto text-[11px] text-slate-500 whitespace-nowrap">
+                        {formatDateMMDDYYYY(item.createdAt)}
+                      </span>
+                    </div>
+                    {item.propertyAddress && (
+                      <div className="text-xs text-slate-400 mt-1 truncate">{item.propertyAddress}</div>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-slate-500 uppercase text-xs tracking-wide">
                 <tr>
@@ -496,20 +567,21 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-black/40 p-0 sm:p-4"
           onClick={() => setSelected(null)}
         >
           <div
-            className="bg-white w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full sm:max-w-lg rounded-none sm:rounded-2xl shadow-2xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
-              <div>
+            <div className="px-4 py-3 sm:p-5 border-b border-slate-100 flex items-start justify-between gap-2 sm:gap-3 flex-shrink-0">
+              <div className="min-w-0">
                 <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wide mb-1 ${
                   isLeaseQuestion(selected) ? 'text-violet-700' : isTourRequest(selected) ? 'text-emerald-700' : 'text-slate-500'
                 }`}>
@@ -523,11 +595,11 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                     </span>
                   )}
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-lg font-bold text-slate-900 break-words">
                   {`${selected.firstName} ${selected.lastName}`.trim() || 'Inquiry'}
                 </h3>
                 {selected.source !== 'zillow' && (
-                  <a href={`mailto:${selected.email}`} className="text-sm text-blue-600 hover:underline">
+                  <a href={`mailto:${selected.email}`} className="text-sm text-blue-600 hover:underline break-all">
                     {selected.email}
                   </a>
                 )}
@@ -538,25 +610,25 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="text-slate-400 hover:text-slate-700 text-sm font-medium"
+                className="text-slate-400 hover:text-slate-700 text-sm font-medium min-h-[44px] px-3 -mr-2 -mt-1 flex-shrink-0"
               >
                 Close
               </button>
             </div>
-            <div className="p-5">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5">
               {selected.propertyAddress && (
                 <>
                   <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1">Property</p>
-                  <p className="text-sm text-slate-700 mb-4">{selected.propertyAddress}</p>
+                  <p className="text-sm text-slate-700 mb-4 break-words">{selected.propertyAddress}</p>
                 </>
               )}
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-2">Message</p>
-              <p className="text-slate-700 whitespace-pre-wrap leading-relaxed">{selected.message}</p>
+              <p className="text-slate-700 whitespace-pre-wrap break-words leading-relaxed">{selected.message}</p>
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="text-xs font-semibold text-slate-500">
                   Lead stage
                   <select
-                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                     value={selected.stage || 'new'}
                     disabled={saving}
                     onChange={async (e) => {
@@ -578,7 +650,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 <label className="text-xs font-semibold text-slate-500">
                   Category
                   <select
-                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                     value={selected.leadCategory || 'rental'}
                     disabled={saving}
                     onChange={async (e) => {
@@ -600,7 +672,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
                   Next action
                   <input
-                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                     defaultValue={selected.nextAction || ''}
                     key={`next-${selected.id}-${selected.nextAction || ''}`}
                     onBlur={async (e) => {
@@ -621,7 +693,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                   Follow-up date
                   <input
                     type="datetime-local"
-                    className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                    className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                     defaultValue={toLocalInputValue(selected.followUpAt)}
                     key={`follow-${selected.id}-${selected.followUpAt || ''}`}
                     onBlur={async (e) => {
@@ -688,7 +760,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                   <label className="block text-xs font-semibold text-emerald-900">
                     Tour status
                     <select
-                      className="mt-1 w-full border border-emerald-200 rounded-lg px-2 py-1.5 text-sm bg-white"
+                      className="mt-1 w-full min-w-0 min-h-[40px] border border-emerald-200 rounded-lg px-2 py-1.5 text-sm bg-white"
                       value={selected.tourStatus || 'new'}
                       disabled={saving}
                       onChange={async (e) => {
@@ -719,7 +791,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                         type="button"
                         disabled={saving}
                         onClick={() => openConfirmModal(selected)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 disabled:opacity-50"
                       >
                         <CalendarCheck className="w-4 h-4" />
                         {selected.tourStatus === 'confirmed' || selected.tourStatus === 'rescheduled'
@@ -734,7 +806,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                       <label className="block text-xs font-semibold text-emerald-900">
                         Cancel reason
                         <input
-                          className="mt-1 w-full border border-emerald-200 rounded-lg px-2 py-1.5 text-sm bg-white"
+                          className="mt-1 w-full min-w-0 min-h-[40px] border border-emerald-200 rounded-lg px-2 py-1.5 text-sm bg-white"
                           value={cancelReason}
                           onChange={(e) => setCancelReason(e.target.value)}
                           placeholder="Optional"
@@ -744,7 +816,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                         type="button"
                         disabled={saving}
                         onClick={cancelTour}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-rose-200 text-rose-700 text-sm font-semibold hover:bg-rose-50 disabled:opacity-50"
+                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg bg-white border border-rose-200 text-rose-700 text-sm font-semibold hover:bg-rose-50 disabled:opacity-50"
                       >
                         Cancel tour
                       </button>
@@ -775,13 +847,13 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 Received {formatDateTime(selected.createdAt)}
               </p>
             </div>
-            <div className="p-5 border-t border-slate-100 flex flex-wrap gap-2">
+            <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-5 border-t border-slate-100 flex flex-wrap gap-2 flex-shrink-0 bg-white [&>*]:flex-1 sm:[&>*]:flex-none">
               {selected.status !== 'read' && (
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => updateStatus(selected.id, 'read')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg bg-sky-600 text-white text-sm font-semibold hover:bg-sky-700 disabled:opacity-50"
                 >
                   <Eye className="w-4 h-4" />
                   Mark read
@@ -792,7 +864,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                   type="button"
                   disabled={saving}
                   onClick={() => updateStatus(selected.id, 'archived')}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold hover:bg-slate-200 disabled:opacity-50"
                 >
                   <Archive className="w-4 h-4" />
                   Archive
@@ -806,7 +878,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                       ? 'Re: Your tour request — Neela Capital'
                       : 'Re: Your inquiry to Neela Capital',
                 )}`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] rounded-lg border border-slate-200 text-slate-700 text-sm font-semibold hover:bg-slate-50"
               >
                 <Mail className="w-4 h-4" />
                 Reply by email
@@ -818,27 +890,27 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
 
       {confirmOpen && selected && (
         <div
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
+          className="fixed inset-0 z-[210] flex items-stretch sm:items-center justify-center bg-black/50 p-0 sm:p-4"
           onClick={() => setConfirmOpen(false)}
         >
           <div
-            className="bg-white w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="bg-white w-full sm:max-w-md rounded-none sm:rounded-2xl shadow-2xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-5 border-b border-slate-100 flex items-start justify-between gap-3">
-              <div>
+            <div className="px-4 py-3 sm:p-5 border-b border-slate-100 flex items-start justify-between gap-2 sm:gap-3 flex-shrink-0">
+              <div className="min-w-0">
                 <h3 className="text-lg font-bold text-slate-900">
                   {selected.tourStatus === 'confirmed' || selected.tourStatus === 'rescheduled'
                     ? 'Reschedule showing'
                     : 'Confirm showing'}
                 </h3>
-                <p className="text-sm text-slate-500 mt-0.5">{selected.propertyAddress || 'Property'}</p>
+                <p className="text-sm text-slate-500 mt-0.5 break-words">{selected.propertyAddress || 'Property'}</p>
               </div>
-              <button type="button" onClick={() => setConfirmOpen(false)} className="text-slate-400 hover:text-slate-700 p-1" aria-label="Close">
+              <button type="button" onClick={() => setConfirmOpen(false)} className="text-slate-400 hover:text-slate-700 p-1 inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-2 -mt-1 flex-shrink-0" aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-5 space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-3">
               <p className="text-sm text-slate-700">
                 <span className="font-semibold">
                   {`${selected.firstName} ${selected.lastName}`.trim() || selected.email}
@@ -849,7 +921,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               <label className="block text-xs font-semibold text-slate-600">
                 Tour type
                 <select
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                   value={confirmTourType}
                   onChange={(e) => setConfirmTourType(e.target.value as 'in_person' | 'virtual')}
                 >
@@ -861,7 +933,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 Start
                 <input
                   type="datetime-local"
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                   value={confirmStart}
                   onChange={(e) => {
                     setConfirmStart(e.target.value);
@@ -873,7 +945,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 End
                 <input
                   type="datetime-local"
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                   value={confirmEnd}
                   onChange={(e) => setConfirmEnd(e.target.value)}
                 />
@@ -881,7 +953,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
               <label className="block text-xs font-semibold text-slate-600">
                 Assigned property manager
                 <select
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm"
+                  className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm"
                   value={confirmAssignee}
                   onChange={(e) => setConfirmAssignee(e.target.value)}
                 >
@@ -899,7 +971,7 @@ const InquiriesView: React.FC<{ onUnreadCountChange?: (count: number) => void }>
                 Internal notes
                 <textarea
                   rows={3}
-                  className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm resize-y"
+                  className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm resize-y"
                   value={confirmNotes}
                   onChange={(e) => setConfirmNotes(e.target.value)}
                 />

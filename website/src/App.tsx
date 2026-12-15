@@ -1,3 +1,4 @@
+import { MotionConfig } from 'framer-motion'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import About from './components/About'
@@ -15,7 +16,8 @@ import SectionTransition from './components/ui/SectionTransition'
 
 export default function App() {
   return (
-    <div className="grain relative min-h-screen overflow-x-clip bg-chelsea-soft">
+    <MotionConfig reducedMotion="user">
+    <div className="grain relative min-h-[100dvh] overflow-x-clip bg-chelsea-soft">
       <ScrollProgress />
       <Navbar />
       <main>
@@ -54,5 +56,6 @@ export default function App() {
         <Footer />
       </SectionTransition>
     </div>
+    </MotionConfig>
   )
 }

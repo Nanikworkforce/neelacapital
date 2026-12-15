@@ -37,7 +37,7 @@ export default function CTA() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.7, ease }}
-                className="font-display text-3xl font-light text-white text-balance sm:text-4xl lg:text-5xl xl:text-6xl"
+                className="font-display text-[clamp(1.75rem,8vw,1.875rem)] font-light text-white text-balance sm:text-4xl lg:text-5xl xl:text-6xl"
               >
                 Interested in Partnering with Us
               </motion.h2>
@@ -55,7 +55,7 @@ export default function CTA() {
                 href="#contact"
                 whileHover={{ scale: 1.06 }}
                 whileTap={{ scale: 0.97 }}
-                className="btn-shine mt-8 inline-flex min-h-11 items-center justify-center rounded-full bg-gradient-to-r from-gold via-gold-light to-white px-8 py-3.5 text-sm font-bold tracking-wide text-charcoal shadow-xl glow-copper sm:mt-10 sm:px-11 sm:py-4"
+                className="btn-shine mt-8 inline-flex min-h-11 w-full items-center justify-center rounded-full sm:w-auto bg-gradient-to-r from-gold via-gold-light to-white px-8 py-3.5 text-sm font-bold tracking-wide text-charcoal shadow-xl glow-copper sm:mt-10 sm:px-11 sm:py-4"
               >
                 Get Started Today
               </motion.a>

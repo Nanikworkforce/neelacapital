@@ -621,3 +621,35 @@
     flex: 0 1 auto;
   }
 }
+
+/* ── App-wide responsive foundations ─────────────────────────────────────────────
+   Widths to keep working: 280px (Galaxy Z Fold folded), 320–430px phones, 600–900px
+   (unfolded foldables, small tablets), 1024px+ laptops. */
+/* In @layer base so Tailwind utilities still win (unlayered rules would override max-w-* etc.). */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* Admin bottom bar (phones/tablets): keep the last row of content above it. */
+@media (max-width: 1023px) {
+  .admin-bottom-nav-space {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .admin-bottom-nav {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* Very narrow screens (folded foldables): let dense rows wrap instead of overflowing. */
+@media (max-width: 359px) {
+  .table-scroll > table {
+    min-width: 560px;
+  }
+}
+

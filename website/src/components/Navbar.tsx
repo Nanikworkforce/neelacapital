@@ -30,30 +30,47 @@ export default function Navbar() {
   }, [])
 
   useEffect(() => {
-    document.body.style.overflow = menuOpen ? 'hidden' : ''
+    if (!menuOpen) return
+    const html = document.documentElement
+    const prevBody = document.body.style.overflow
+    const prevHtml = html.style.overflow
+    document.body.style.overflow = 'hidden'
+    html.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false)
+    }
+    // Close if the viewport grows to the desktop layout (rotate / unfold).
+    const mq = window.matchMedia('(min-width: 768px)')
+    const onMq = () => mq.matches && setMenuOpen(false)
+    window.addEventListener('keydown', onKey)
+    mq.addEventListener('change', onMq)
     return () => {
-      document.body.style.overflow = ''
+      document.body.style.overflow = prevBody
+      html.style.overflow = prevHtml
+      window.removeEventListener('keydown', onKey)
+      mq.removeEventListener('change', onMq)
     }
   }, [menuOpen])
 
   const closeMenu = () => setMenuOpen(false)
 
   return (
+    <>
     <motion.header
       initial={{ y: -100, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.9, ease }}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrolled ? 'glass-strong py-2 shadow-sm' : 'bg-transparent py-3 sm:py-4'
+        scrolled || menuOpen ? 'glass-strong pb-2 shadow-sm' : 'bg-transparent pb-3 sm:pb-4'
       }`}
-      style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+      style={{ paddingTop: `max(${scrolled || menuOpen ? '0.5rem' : '0.75rem'}, env(safe-area-inset-top))` }}
     >
-      <nav className="page-container flex items-center justify-between">
+      <nav className="page-container flex items-center justify-between gap-2">
         <motion.a
           href="#home"
           whileHover={{ scale: 1.04 }}
           onClick={closeMenu}
-          className="group flex shrink-0 items-center gap-3"
+          className="group flex min-h-11 shrink-0 items-center gap-3"
         >
           <img
             src="/images/logo.png"
@@ -94,11 +111,21 @@ export default function Navbar() {
           </li>
         </ul>
 
+        <div className="flex min-w-0 items-center gap-1.5 md:hidden">
+          <a
+            href="#contact"
+            onClick={closeMenu}
+            className="btn-shine inline-flex min-h-11 items-center whitespace-nowrap rounded-full bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-4 text-sm font-semibold text-white shadow-md shadow-chelsea/20"
+          >
+            Get Started
+          </a>
         <button
+          type="button"
           onClick={() => setMenuOpen(!menuOpen)}
-          className="relative z-50 flex h-11 w-11 flex-col items-center justify-center gap-1.5 md:hidden"
-          aria-label="Toggle menu"
+          className="relative z-50 flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-1.5 rounded-full"
+          aria-label={menuOpen ? 'Close menu' : 'Open menu'}
           aria-expanded={menuOpen}
+          aria-controls="mobile-menu"
         >
           {[0, 1, 2].map((i) => (
             <span
@@ -111,30 +138,43 @@ export default function Navbar() {
             />
           ))}
         </button>
+        </div>
       </nav>
+    </motion.header>
 
       <AnimatePresence>
         {menuOpen && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="glass-strong overflow-hidden border-t border-sand-line/50 md:hidden"
+            id="mobile-menu"
+            key="mobile-menu"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Site menu"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25, ease }}
+            className="fixed inset-0 z-40 flex h-[100dvh] flex-col overflow-y-auto overscroll-contain bg-white/95 backdrop-blur-xl md:hidden"
+            style={{
+              paddingTop: 'calc(4.25rem + env(safe-area-inset-top))',
+              paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+            }}
           >
-            <ul className="page-container flex flex-col gap-1 py-4">
+            <ul className="page-container flex flex-1 flex-col gap-1 py-4">
               {navLinks.map((link, i) => (
                 <motion.li
                   key={link.href}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: i * 0.06 }}
+                  transition={{ delay: 0.05 + i * 0.05 }}
                 >
                   <a
                     href={link.href}
                     onClick={closeMenu}
-                    className={`block min-h-11 rounded-xl px-4 py-3 text-base font-medium transition-colors sm:text-lg ${
+                    aria-current={activeSection === link.href ? 'page' : undefined}
+                    className={`flex min-h-14 items-center rounded-2xl px-4 py-3 font-display text-2xl transition-colors ${
                       activeSection === link.href
-                        ? 'bg-chelsea-pale/80 text-ink'
+                        ? 'bg-chelsea-pale text-ink'
                         : 'text-body hover:bg-sand-deep/60 hover:text-ink'
                     }`}
                   >
@@ -143,15 +183,15 @@ export default function Navbar() {
                 </motion.li>
               ))}
               <motion.li
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: navLinks.length * 0.06 }}
-                className="mt-2"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.05 + navLinks.length * 0.05 }}
+                className="mt-auto pt-6"
               >
                 <a
                   href="#contact"
                   onClick={closeMenu}
-                  className="btn-shine flex min-h-11 items-center justify-center rounded-xl bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-chelsea/20"
+                  className="btn-shine flex min-h-14 items-center justify-center rounded-2xl bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-6 py-3 text-base font-semibold text-white shadow-lg shadow-chelsea/20"
                 >
                   Get Started
                 </a>
@@ -160,6 +200,6 @@ export default function Navbar() {
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.header>
+    </>
   )
 }

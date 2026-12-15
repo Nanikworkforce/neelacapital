@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
+import PdfCanvasViewer from './PdfCanvasViewer';
 import { formatDateMMDDYYYY } from '../utils/date';
 import { buildLeaseDownloadFilename } from '../utils/leaseDocument';
 
@@ -43,6 +44,8 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
   const [signedLeasesError, setSignedLeasesError] = useState<string | null>(null);
   const [signedSearch, setSignedSearch] = useState('');
   const [openingLeaseId, setOpeningLeaseId] = useState<string | null>(null);
+  // URL of a preview pdf.js could not render (shows a download fallback instead).
+  const [pdfPreviewFailedUrl, setPdfPreviewFailedUrl] = useState<string | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{
     url: string;
     title: string;
@@ -555,16 +558,16 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
   // --- Renderers ---
 
   return (
-    <div className="space-y-6 h-full flex flex-col animate-fade-in">
-      <div className="flex items-center justify-between">
-        <div>
-           <h2 className="text-2xl font-bold text-slate-800">Legal Compliance Center</h2>
-           <p className="text-slate-500">Texas Property Code Sec. 24.005 Compliant Tools</p>
+    <div className="space-y-4 sm:space-y-6 h-full flex flex-col animate-fade-in min-w-0">
+      <div className="flex items-center justify-between min-w-0">
+        <div className="min-w-0">
+           <h2 className="text-xl sm:text-2xl font-bold text-slate-800 break-words">Legal Compliance Center</h2>
+           <p className="text-sm sm:text-base text-slate-500">Texas Property Code Sec. 24.005 Compliant Tools</p>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200 overflow-x-auto">
+      <div className="flex border-b border-slate-200 overflow-x-auto -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
          {[
            { id: 'signed-leases', label: 'Signed leases', icon: CheckCircle2 },
            { id: 'generate', label: 'Generate & Send', icon: FileSignature },
@@ -576,7 +579,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
               key={tab.id}
               onClick={() => setActiveTab(tab.id as any)}
               className={`
-                flex items-center px-6 py-4 text-sm font-medium border-b-2 transition-colors whitespace-nowrap
+                flex flex-shrink-0 items-center px-3 sm:px-6 py-3 sm:py-4 min-h-[44px] text-sm font-medium border-b-2 transition-colors whitespace-nowrap
                 ${activeTab === tab.id 
                   ? 'border-indigo-600 text-indigo-600 bg-indigo-50/50' 
                   : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'}
@@ -588,7 +591,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
          ))}
       </div>
 
-      <div className="flex-1">
+      <div className="flex-1 min-w-0">
 
         {activeTab === 'signed-leases' && (
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
@@ -603,7 +606,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                   value={signedSearch}
                   onChange={(e) => setSignedSearch(e.target.value)}
                   placeholder="Search tenant or unit…"
-                  className="w-full pl-10 pr-3 py-2.5 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 bg-white"
+                  className="w-full pl-10 pr-3 py-2.5 min-h-[44px] rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 bg-white"
                 />
               </div>
             </div>
@@ -638,9 +641,9 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                           : 'Lease';
                     return (
                       <div key={doc.id} className="p-4 space-y-3">
-                        <div>
-                          <p className="font-semibold text-slate-900">{tenantName}</p>
-                          <p className="text-sm text-slate-500 mt-0.5">{unit}</p>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-900 break-words">{tenantName}</p>
+                          <p className="text-sm text-slate-500 mt-0.5 break-words">{unit}</p>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                           <span>Signed {formatDateMMDDYYYY(doc.signedAt || doc.createdAt)}</span>
@@ -748,9 +751,9 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
 
         {/* 1. GENERATE TAB */}
         {activeTab === 'generate' && (
-           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-full">
+           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 h-full">
               {/* Config Panel */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-6 h-fit">
+              <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200 space-y-6 h-fit min-w-0">
                  <div className="bg-amber-50 border-l-4 border-amber-500 p-4 rounded-r">
                     <div className="flex">
                        <AlertTriangle className="h-5 w-5 text-amber-600 flex-shrink-0" />
@@ -764,7 +767,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                  <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Select Tenant</label>
                     <select
-                       className="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white text-slate-900"
+                       className="w-full min-w-0 p-2.5 min-h-[44px] border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 bg-white text-slate-900"
                        value={selectedTenantId}
                        onChange={(e) => setSelectedTenantId(e.target.value)}
                     >
@@ -815,33 +818,33 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
               </div>
 
               {/* Preview Panel */}
-              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-                 <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden min-w-0">
+                 <div className="p-3 sm:p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50">
                     <h3 className="font-bold text-slate-800">Document Preview</h3>
                     {generatedDoc && (
-                       <div className="flex gap-2">
-                          <button className="p-2 text-slate-500 hover:bg-slate-200 rounded" title="Print PDF">
+                       <div className="flex flex-wrap items-center gap-2">
+                          <button className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:bg-slate-200 rounded" title="Print PDF">
                              <Printer className="w-5 h-5" />
                           </button>
-                          <button onClick={() => handleSendNotice('Email')} className="p-2 text-slate-500 hover:bg-slate-200 rounded" title="Email Notice">
+                          <button onClick={() => handleSendNotice('Email')} className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-slate-500 hover:bg-slate-200 rounded" title="Email Notice">
                              <Mail className="w-5 h-5" />
                           </button>
                           <button 
                              onClick={() => handleSendNotice('Certified Mail')}
-                             className="px-4 py-1.5 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 flex items-center gap-2 shadow-sm"
+                             className="px-4 py-1.5 min-h-[44px] bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 flex items-center justify-center gap-2 shadow-sm"
                           >
                              <Send className="w-4 h-4" /> Send Official Notice
                           </button>
                        </div>
                     )}
                  </div>
-                 <div className="flex-1 bg-slate-100 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+                 <div className="flex-1 bg-slate-100 p-2 min-[360px]:p-4 sm:p-6 lg:p-8 overflow-y-auto">
                     {generatedDoc ? (
-                       <div className="bg-white shadow-lg min-h-[45vh] lg:min-h-[600px] p-5 sm:p-8 lg:p-12 max-w-[800px] mx-auto text-slate-900 font-serif leading-relaxed whitespace-pre-wrap">
+                       <div className="bg-white shadow-lg min-h-[45vh] lg:min-h-[600px] p-4 sm:p-8 lg:p-12 max-w-[800px] mx-auto text-slate-900 font-serif leading-relaxed whitespace-pre-wrap break-words">
                           {renderEditableDoc()}
                        </div>
                     ) : (
-                       <div className="h-full flex flex-col items-center justify-center text-slate-400">
+                       <div className="h-full min-h-[30vh] flex flex-col items-center justify-center text-center px-4 text-slate-400">
                           <FileText className="w-16 h-16 mb-4 opacity-20" />
                           <p className="font-medium">Configure and generate a notice to view preview.</p>
                        </div>
@@ -855,7 +858,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
         {activeTab === 'history' && (
            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
               <div className="p-4 sm:p-6 border-b border-slate-200 flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center bg-slate-50">
-                 <div>
+                 <div className="min-w-0">
                     <h3 className="font-bold text-slate-800 text-lg">Compliance Audit Log</h3>
                     <p className="text-sm text-slate-500">Track delivery status of all sent legal notices.</p>
                  </div>
@@ -866,7 +869,36 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                     <Download className="w-4 h-4 mr-2" /> Export CSV
                  </button>
               </div>
-             <div className="overflow-x-auto">
+             {/* Phones: cards */}
+             <div className="md:hidden divide-y divide-slate-100">
+                {history.map((doc) => (
+                   <div key={doc.id} className="p-4 space-y-1.5 min-w-0">
+                      <div className="flex items-start justify-between gap-2">
+                         <div className="min-w-0">
+                            <p className="font-semibold text-slate-800 break-words">{tenantsMap[doc.tenantId]?.name || 'Unknown'}</p>
+                            <p className="text-sm text-slate-700 break-words">{doc.type}</p>
+                         </div>
+                         <span className={`px-2.5 py-1 rounded-full text-xs font-bold flex items-center flex-shrink-0 gap-1
+                            ${doc.status === 'Delivered' ? 'bg-emerald-100 text-emerald-700' : 
+                              doc.status === 'Filed' ? 'bg-purple-100 text-purple-700' : 
+                              'bg-amber-100 text-amber-700'}`}>
+                            {doc.status === 'Delivered' && <CheckCircle2 className="w-3 h-3"/>}
+                            {doc.status}
+                         </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                         <span>{formatDateMMDDYYYY(doc.createdAt)}</span>
+                         <span className="inline-flex items-center gap-1">
+                            {doc.deliveryMethod === 'Certified Mail' && <Mail className="w-3 h-3" />}
+                            {doc.deliveryMethod === 'Email' && <Send className="w-3 h-3" />}
+                            {doc.deliveryMethod}
+                         </span>
+                         {doc.trackingNumber && <span className="font-mono break-all">#{doc.trackingNumber}</span>}
+                      </div>
+                   </div>
+                ))}
+             </div>
+             <div className="hidden md:block overflow-x-auto">
              <table className="w-full min-w-[760px] text-sm text-left">
                  <thead className="bg-white text-slate-500 border-b border-slate-100">
                     <tr>
@@ -914,15 +946,15 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
 
         {/* 3. TEMPLATES TAB */}
         {activeTab === 'templates' && (
-           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 min-h-[55vh] lg:min-h-[600px]">
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 min-h-[55vh] lg:min-h-[600px]">
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-w-0">
                  <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
                     <h3 className="font-bold text-slate-800">Saved Templates</h3>
-                    <button onClick={() => { setSelectedTemplateId(''); setEditingTemplateContent(''); }} className="p-1 hover:bg-slate-200 rounded">
+                    <button onClick={() => { setSelectedTemplateId(''); setEditingTemplateContent(''); }} className="p-1 min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center hover:bg-slate-200 rounded" aria-label="New template">
                        <Plus className="w-5 h-5 text-slate-600" />
                     </button>
                  </div>
-                 <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+                 <div className="flex-1 overflow-y-auto max-h-[40dvh] lg:max-h-none divide-y divide-slate-100">
                     {isLoadingTemplates && (
                       <div className="p-6 text-sm text-slate-500 flex items-center gap-2">
                         <Loader2 className="w-4 h-4 animate-spin" /> Loading templates…
@@ -937,35 +969,35 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                           onClick={() => { setSelectedTemplateId(t.id); setEditingTemplateContent(t.content); }}
                           className={`p-4 cursor-pointer hover:bg-slate-50 transition-colors ${selectedTemplateId === t.id ? 'bg-indigo-50 border-l-4 border-indigo-500' : ''}`}
                        >
-                          <p className="font-bold text-slate-800 text-sm">{t.name}</p>
+                          <p className="font-bold text-slate-800 text-sm break-words">{t.name}</p>
                           <p className="text-xs text-slate-500 mt-1">{t.type}</p>
                        </div>
                     ))}
                  </div>
               </div>
 
-              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
-                 <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-                    <div className="flex items-center gap-2 text-slate-700 font-bold">
+              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden min-w-0">
+                 <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50 flex flex-wrap justify-between items-center gap-2">
+                    <div className="flex items-center gap-2 text-slate-700 font-bold min-w-0">
                        <PenTool className="w-4 h-4" /> 
                        {selectedTemplateId ? 'Edit Template' : 'Create New Template'}
                     </div>
                     <button 
                        onClick={handleSaveTemplate}
-                       className="px-4 py-2 bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 flex items-center gap-2"
+                       className="px-4 py-2 min-h-[44px] sm:min-h-[36px] bg-indigo-600 text-white text-xs font-bold rounded-lg hover:bg-indigo-700 flex items-center gap-2"
                     >
                        <Save className="w-3 h-3" /> Save Template
                     </button>
                  </div>
-                 <div className="flex-1 bg-slate-50 p-4">
+                 <div className="flex-1 bg-slate-50 p-2 sm:p-4">
                     <textarea 
-                       className="w-full h-full p-6 border border-slate-200 rounded-xl shadow-inner font-mono text-sm resize-none focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white text-slate-900"
+                       className="w-full h-full min-h-[50dvh] lg:min-h-0 p-3 sm:p-6 border border-slate-200 rounded-xl shadow-inner font-mono text-sm resize-none focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white text-slate-900"
                        value={editingTemplateContent}
                        onChange={(e) => setEditingTemplateContent(e.target.value)}
                        placeholder="Enter template content here... Use {{Tenant Name}} for variables."
                     />
                  </div>
-                 <div className="p-2 bg-slate-100 border-t border-slate-200 text-xs text-slate-500 flex gap-2">
+                 <div className="p-2 bg-slate-100 border-t border-slate-200 text-xs text-slate-500 flex flex-wrap gap-2">
                     <span className="font-bold">Variables:</span>
                     <span className="bg-white px-1 rounded border">{'{{Tenant Name}}'}</span>
                     <span className="bg-white px-1 rounded border">{'{{Address}}'}</span>
@@ -990,7 +1022,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
       {pdfPreview && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-[80] flex items-stretch sm:items-center justify-center bg-slate-900/55 p-0 sm:p-4 md:p-6"
+            className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-slate-900/55 p-0 sm:p-4 md:p-6"
             role="dialog"
             aria-modal="true"
             aria-label={pdfPreview.title}
@@ -998,7 +1030,7 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
               if (e.target === e.currentTarget) closePdfPreview();
             }}
           >
-            <div className="flex h-[100dvh] sm:h-auto sm:max-h-[92vh] w-full sm:max-w-5xl flex-col bg-white sm:rounded-2xl shadow-2xl overflow-hidden">
+            <div className="flex h-[100dvh] sm:h-[92dvh] sm:max-h-[92vh] w-full sm:max-w-5xl flex-col bg-white sm:rounded-2xl shadow-2xl overflow-hidden">
               <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 bg-slate-50 safe-area-top">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm sm:text-base font-semibold text-slate-900 truncate">
@@ -1009,26 +1041,39 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
                 <a
                   href={pdfPreview.url}
                   download={pdfPreview.filename}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 min-h-[40px] shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 min-h-[44px] shrink-0"
                 >
                   <Download className="w-4 h-4" />
-                  <span>Download</span>
+                  <span className="hidden min-[360px]:inline">Download</span>
                 </a>
                 <button
                   type="button"
                   onClick={closePdfPreview}
-                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 min-h-[40px] min-w-[40px] shrink-0"
+                  className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 min-h-[44px] min-w-[44px] shrink-0"
                   aria-label="Close preview"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
               <div className="flex-1 min-h-0 bg-slate-100">
-                <iframe
-                  src={pdfPreview.url}
-                  title={pdfPreview.title}
-                  className="w-full h-full min-h-[70dvh] sm:min-h-[70vh] border-0 bg-white"
-                />
+                {pdfPreviewFailedUrl === pdfPreview.url ? (
+                  <div className="h-full flex flex-col items-center justify-center gap-3 p-6 text-center">
+                    <p className="text-sm text-slate-700 font-medium">Couldn’t preview this PDF in the app.</p>
+                    <a
+                      href={pdfPreview.url}
+                      download={pdfPreview.filename}
+                      className="inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+                    >
+                      <Download className="w-4 h-4" /> Download PDF
+                    </a>
+                  </div>
+                ) : (
+                  <PdfCanvasViewer
+                    src={pdfPreview.url}
+                    className="w-full h-full overflow-auto overscroll-contain"
+                    onError={() => setPdfPreviewFailedUrl(pdfPreview.url)}
+                  />
+                )}
               </div>
             </div>
           </div>

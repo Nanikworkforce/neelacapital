@@ -87,27 +87,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   return (
     <ViewportPortal>
     <div
-      className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
       style={{ position: 'fixed', inset: 0 }}
     >
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[min(92dvh,90vh)] overflow-y-auto animate-in fade-in zoom-in duration-200">
-        <div className="sticky top-0 bg-white z-10 p-6 border-b border-slate-100 flex justify-between items-center">
-          <div className="flex items-center">
+      <div className="bg-white rounded-none sm:rounded-xl shadow-2xl sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[92dvh] overflow-y-auto overscroll-contain animate-in fade-in zoom-in duration-200">
+        <div className="sticky top-0 bg-white z-10 px-3 sm:px-6 pb-3 sm:pb-6 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-6 border-b border-slate-100 flex justify-between items-center gap-2">
+          <div className="flex items-center min-w-0">
              {modalMethod && (
-                <button onClick={() => setModalMethod(null)} className="mr-3 text-slate-500 hover:text-slate-800 transition-colors">
+                <button onClick={() => setModalMethod(null)} aria-label="Back" className="mr-1 sm:mr-3 w-11 h-11 sm:w-auto sm:h-auto flex items-center justify-center shrink-0 text-slate-500 hover:text-slate-800 transition-colors">
                    <ArrowLeft className="w-5 h-5" />
                 </button>
              )}
-             <h3 className="text-lg font-bold text-slate-800">
+             <h3 className="text-base sm:text-lg font-bold text-slate-800 truncate">
                {modalMethod ? 'Payment Instructions' : (manualPaymentMode ? 'Report Manual Payment' : 'Make a Payment')}
              </h3>
           </div>
-          <button onClick={() => { setShowPaymentModal(false); setManualPaymentMode(false); }} className="text-slate-400 hover:text-slate-600 transition-colors">
+          <button onClick={() => { setShowPaymentModal(false); setManualPaymentMode(false); }} aria-label="Close" className="w-11 h-11 -mr-1 sm:mr-0 flex items-center justify-center shrink-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
         
-        <div className="p-6 space-y-6">
+        <div className="px-4 pt-4 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-6">
            {!modalMethod && (
                <div className="text-center">
                  <p className="text-sm text-slate-600">{amountHeading}</p>
@@ -121,8 +121,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
            {modalMethod ? (
                <div className="space-y-4">
-                   <div className="mb-4 p-3 bg-slate-50 rounded-lg flex items-center justify-between">
-                       <div className="flex items-center font-medium text-slate-800">
+                   <div className="mb-4 p-3 bg-slate-50 rounded-lg flex items-center justify-between gap-2">
+                       <div className="flex items-center font-medium text-slate-800 min-w-0 break-words">
                            {['Zelle', 'Venmo', 'CashApp', 'Apple Pay'].includes(modalMethod) ? <Smartphone className="w-4 h-4 mr-2 text-indigo-600"/> : 
                             modalMethod === 'Cash' ? <DollarSign className="w-4 h-4 mr-2 text-emerald-600"/> :
                             <CreditCard className="w-4 h-4 mr-2 text-indigo-600"/>}
@@ -199,12 +199,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-600 text-white px-2 py-0.5 rounded">Preferred</span>
                 </button>
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-3">Other digital</p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
                   {['Venmo', 'CashApp', 'Apple Pay'].map(method => (
                     <button 
                         key={method} 
                         onClick={() => setModalMethod(method)}
-                        className="flex items-center justify-center py-3 border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors font-medium text-sm text-slate-700"
+                        className="flex items-center justify-center min-h-[48px] py-3 border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors font-medium text-sm text-slate-700"
                     >
                       <Smartphone className="w-4 h-4 mr-2 text-slate-400" /> {method}
                     </button>
@@ -239,7 +239,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               <div className="pt-4 border-t border-slate-100">
                   <button 
                     onClick={() => setManualPaymentMode(true)}
-                    className="text-slate-600 text-sm font-medium hover:text-slate-800 flex items-center justify-center w-full transition-colors"
+                    className="min-h-[44px] text-slate-600 text-sm font-medium hover:text-slate-800 flex items-center justify-center w-full transition-colors"
                   >
                     I paid by Cash or Check
                   </button>
@@ -253,7 +253,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Payment Type</label>
                   <select 
-                    className="w-full p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+                    className="w-full min-h-[44px] p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
                     value={manualPaymentType}
                     onChange={(e) => setManualPaymentType(e.target.value)}
                   >
@@ -267,7 +267,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <label className="block text-sm font-medium text-slate-700 mb-1">Check Number / Reference</label>
                   <input 
                     type="text" 
-                    className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900" 
+                    className="w-full min-h-[44px] p-2 border border-slate-300 rounded-lg bg-white text-slate-900" 
                     placeholder="e.g. #1054" 
                     value={manualReference}
                     onChange={(e) => setManualReference(e.target.value)}
@@ -277,7 +277,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   <label className="block text-sm font-medium text-slate-700 mb-1">Date Handed Over</label>
                   <input 
                     type="date" 
-                    className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900" 
+                    className="w-full min-h-[44px] p-2 border border-slate-300 rounded-lg bg-white text-slate-900" 
                     value={manualDate}
                     onChange={(e) => setManualDate(e.target.value)}
                   />
@@ -335,7 +335,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 )}
                 <button 
                   onClick={() => setManualPaymentMode(false)}
-                  className="w-full py-2 text-slate-600 text-sm hover:text-slate-800"
+                  className="w-full min-h-[44px] py-2 text-slate-600 text-sm hover:text-slate-800"
                 >
                   Back to Digital Payment
                 </button>
@@ -389,7 +389,7 @@ export const renderPaymentInstructions = ({
                          </div>
                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
                             <span className="font-medium">Pay to name:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded border border-emerald-100">{zelleName}</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded border border-emerald-100 break-words">{zelleName}</span>
                          </div>
                       </div>
                    </div>
@@ -400,7 +400,7 @@ export const renderPaymentInstructions = ({
                 <ol className="list-decimal list-inside space-y-2 text-slate-700">
                    <li>Open your bank's mobile app or website and navigate to Zelle</li>
                    <li>Select "Send Money" or "Send with Zelle"</li>
-                   <li>Enter this Zelle email: <code className="bg-slate-100 px-1 rounded">{zelleEmail}</code></li>
+                   <li>Enter this Zelle email: <code className="bg-slate-100 px-1 rounded break-all">{zelleEmail}</code></li>
                    <li>Enter the payment amount (your current balance is ${amountLabel})</li>
                    <li>Confirm the recipient shows as {zelleName}</li>
                    <li>Add a memo/note: "{memoHint}"</li>
@@ -425,9 +425,9 @@ export const renderPaymentInstructions = ({
                    <div>
                       <p className="font-semibold text-green-900 mb-2">Property Manager CashApp Information</p>
                       <div className="space-y-2 text-sm text-green-800">
-                         <div className="flex items-center justify-between">
+                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <span className="font-medium">CashApp Tag:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">$PropertyRent</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded break-words">$PropertyRent</span>
                          </div>
                       </div>
                    </div>
@@ -438,7 +438,7 @@ export const renderPaymentInstructions = ({
                 <ol className="list-decimal list-inside space-y-2 text-slate-700">
                    <li>Open the Cash App on your mobile device</li>
                    <li>Tap the "$" icon or "Pay" button</li>
-                   <li>Enter the CashApp tag: <code className="bg-slate-100 px-1 rounded">$PropertyRent</code></li>
+                   <li>Enter the CashApp tag: <code className="bg-slate-100 px-1 rounded break-all">$PropertyRent</code></li>
                    <li>Enter the payment amount (${residentBalance}.00)</li>
                    <li>Tap "Pay" and enter your PIN or use Touch ID/Face ID</li>
                    <li>Add a note: "Rent - [Your Unit Number]"</li>
@@ -463,9 +463,9 @@ export const renderPaymentInstructions = ({
                    <div>
                       <p className="font-semibold text-blue-900 mb-2">Property Manager Venmo Information</p>
                       <div className="space-y-2 text-sm text-blue-800">
-                         <div className="flex items-center justify-between">
+                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <span className="font-medium">Venmo Username:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">@PropertyRent</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded break-words">@PropertyRent</span>
                          </div>
                       </div>
                    </div>
@@ -476,7 +476,7 @@ export const renderPaymentInstructions = ({
                 <ol className="list-decimal list-inside space-y-2 text-slate-700">
                    <li>Open the Venmo app on your mobile device</li>
                    <li>Tap the "Pay or Request" button</li>
-                   <li>Search for <code className="bg-slate-100 px-1 rounded">@PropertyRent</code> and select the verified account</li>
+                   <li>Search for <code className="bg-slate-100 px-1 rounded break-all">@PropertyRent</code> and select the verified account</li>
                    <li>Enter the payment amount (${residentBalance}.00)</li>
                    <li>Add a note: "Rent - [Your Unit Number]"</li>
                    <li>Select your payment method (bank account or card)</li>
@@ -533,17 +533,17 @@ export const renderPaymentInstructions = ({
                    <div>
                       <p className="font-semibold text-indigo-900 mb-2">ACH Bank Transfer Information</p>
                       <div className="space-y-2 text-sm text-indigo-800">
-                         <div className="flex items-center justify-between">
+                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <span className="font-medium">Bank Name:</span>
                             <span className="bg-white px-2 py-1 rounded">First National Bank</span>
                          </div>
-                         <div className="flex items-center justify-between">
+                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <span className="font-medium">Account Number:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">****1234</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded break-words">****1234</span>
                          </div>
-                         <div className="flex items-center justify-between">
+                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                             <span className="font-medium">Routing Number:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded">123456789</span>
+                            <span className="font-mono bg-white px-2 py-1 rounded break-words">123456789</span>
                          </div>
                       </div>
                    </div>

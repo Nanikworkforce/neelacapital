@@ -207,7 +207,7 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
   }, [pdfUrl, fileName, divId, onUnavailable]);
 
   return (
-    <div className={`relative w-full ${className}`}>
+    <div className={`relative w-full min-w-0 max-w-full ${className}`}>
       {status === 'loading' && (
         <LoadingProgressPanel
           overlay
@@ -224,7 +224,7 @@ const AdobePdfEmbedViewer: React.FC<AdobePdfEmbedViewerProps> = ({
       <div
         id={divId}
         ref={containerRef}
-        className="w-full min-h-[40vh] sm:min-h-[48vh] bg-slate-100 overflow-visible"
+        className="w-full max-w-full min-h-[40vh] min-h-[40dvh] sm:min-h-[48dvh] bg-slate-100 overflow-visible"
       />
     </div>
   );

@@ -142,8 +142,8 @@ const LandlordSignaturePanel: React.FC = () => {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
-      <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
+    <div className="max-w-3xl w-full min-w-0 space-y-6">
+      <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm min-w-0">
         <h3 className="text-lg font-semibold text-slate-800">Landlord Signature</h3>
         <p className="text-sm text-slate-500 mt-1">
           Save it once. When the landlord signs a lease it is filled in automatically, and it is stamped on every notice
@@ -168,7 +168,7 @@ const LandlordSignaturePanel: React.FC = () => {
                 {signerName && <p className="font-medium text-slate-700">{signerName}</p>}
                 {savedAt && <p>Saved {formatDateMMDDYYYY(savedAt)}</p>}
               </div>
-              <button onClick={remove} disabled={busy} className="ml-auto flex items-center gap-1.5 px-3 py-1.5 text-sm text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 disabled:opacity-50">
+              <button onClick={remove} disabled={busy} className="ml-auto flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 disabled:opacity-50">
                 <Trash2 className="w-4 h-4" /> Remove
               </button>
             </div>
@@ -180,14 +180,14 @@ const LandlordSignaturePanel: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
+      <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h4 className="font-semibold text-slate-800">{saved ? 'Replace signature' : 'Add signature'}</h4>
           <div className="flex gap-1">
-            <button onClick={() => { setMode('draw'); setDraft(''); }} className={`flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <button onClick={() => { setMode('draw'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
               <PenTool className="w-3.5 h-3.5" /> Draw
             </button>
-            <button onClick={() => { setMode('upload'); setDraft(''); }} className={`flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <button onClick={() => { setMode('upload'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
               <Upload className="w-3.5 h-3.5" /> Upload
             </button>
           </div>
@@ -203,7 +203,7 @@ const LandlordSignaturePanel: React.FC = () => {
             />
           </div>
         ) : (
-          <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-500 text-sm cursor-pointer hover:bg-slate-100" style={{ height: 170 }}>
+          <label className="flex flex-col items-center justify-center text-center px-3 gap-2 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-slate-500 text-sm cursor-pointer hover:bg-slate-100" style={{ height: 170 }}>
             {draft ? (
               <img src={draft} alt="Selected signature" className="max-h-28 object-contain" />
             ) : (
@@ -220,14 +220,14 @@ const LandlordSignaturePanel: React.FC = () => {
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-3 items-end">
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">Signer name (optional)</label>
-            <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="e.g. Neela Capital Investments" className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+            <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="e.g. Neela Capital Investments" className="w-full min-h-[44px] px-3 py-2 border border-slate-300 rounded-lg text-sm" />
           </div>
           {mode === 'draw' && (
-            <button onClick={clearCanvas} disabled={busy} className="px-4 py-2 text-sm border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50">
+            <button onClick={clearCanvas} disabled={busy} className="w-full sm:w-auto min-h-[44px] px-4 py-2 text-sm border border-slate-300 text-slate-600 rounded-lg hover:bg-slate-50">
               Clear
             </button>
           )}
-          <button onClick={save} disabled={busy || !draft} className="flex items-center justify-center gap-2 px-4 py-2 text-sm bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+          <button onClick={save} disabled={busy || !draft} className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 disabled:opacity-50">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Save signature
           </button>
         </div>

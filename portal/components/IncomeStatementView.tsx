@@ -803,16 +803,13 @@ function PropertyPnlDetail({
             role="presentation"
           >
             <div
-              className="w-full sm:max-w-2xl max-h-[min(94dvh,92vh)] sm:max-h-[min(90dvh,88vh)] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col min-h-0 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
+              className="w-full sm:max-w-2xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(90dvh,88vh)] bg-white rounded-none sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col min-h-0 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
               aria-label={`${MONTH_NAMES[selectedMonth - 1]} ${year} monthly breakdown`}
             >
-              <div className="sm:hidden flex justify-center pt-2 flex-shrink-0" aria-hidden>
-                <div className="w-10 h-1 rounded-full bg-slate-300" />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 px-3 sm:px-5 py-3 border-b border-slate-200 bg-slate-50 flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-2 px-3 sm:px-5 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:pt-3 border-b border-slate-200 bg-slate-50 flex-shrink-0">
                 <select
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(Number(e.target.value))}
@@ -837,7 +834,7 @@ function PropertyPnlDetail({
                 <button
                   type="button"
                   onClick={() => setSelectedMonth(null)}
-                  className="p-2 rounded-xl hover:bg-slate-200 text-slate-600 min-h-[40px] min-w-[40px] inline-flex items-center justify-center flex-shrink-0 touch-manipulation"
+                  className="p-2 rounded-xl hover:bg-slate-200 text-slate-600 min-h-11 min-w-11 inline-flex items-center justify-center flex-shrink-0 touch-manipulation"
                   aria-label="Close monthly breakdown"
                 >
                   <X className="w-5 h-5" />
@@ -1826,7 +1823,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
                 )}
               </button>
               {showExpenseBell && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(22rem,calc(100vw-2.5rem))] max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl z-50 text-left">
+                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(22rem,calc(100vw-2.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto overscroll-contain bg-white border border-slate-200 rounded-xl shadow-xl z-50 text-left">
                   <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-2 sticky top-0 bg-white">
                     <p className="font-semibold text-sm text-slate-800">Expenses</p>
                     {expenseNotifications.length > 0 && (
@@ -1951,7 +1948,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden min-w-0 p-4 sm:p-5">
             <h3 className="font-bold text-slate-900 text-base sm:text-lg mb-1">Monthly — income vs expenses</h3>
             <p className="text-xs sm:text-sm text-slate-500 mb-4">Green = income · Red = expenses</p>
-            <div className="h-64 sm:h-72 min-w-0">
+            <div className="h-52 min-[400px]:h-60 sm:h-72 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -1974,7 +1971,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden min-w-0 p-4 sm:p-5">
             <h3 className="font-bold text-slate-900 text-base sm:text-lg mb-1">Monthly NOI</h3>
             <p className="text-xs sm:text-sm text-slate-500 mb-4">Green = profit · Red = loss</p>
-            <div className="h-64 sm:h-72 min-w-0">
+            <div className="h-52 min-[400px]:h-60 sm:h-72 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyChartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -1994,7 +1991,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden min-w-0 p-4 sm:p-5 xl:col-span-2">
             <h3 className="font-bold text-slate-900 text-base sm:text-lg mb-1">Year {year} totals</h3>
             <p className="text-xs sm:text-sm text-slate-500 mb-4">Green = income / profit · Red = expenses / loss</p>
-            <div className="h-56 sm:h-64 min-w-0">
+            <div className="h-48 min-[400px]:h-56 sm:h-64 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={yearlyChartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -2156,7 +2153,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
           <table className="w-full min-w-[36rem] lg:min-w-[42rem] text-sm">
             <thead>
               <tr className="bg-amber-600 text-white">
-                <th className="text-left font-semibold px-3 lg:px-4 py-3 w-[28%] lg:w-[32%]">Property</th>
+                <th className="text-left font-semibold px-3 lg:px-4 py-3 w-[28%] lg:w-[32%] sticky left-0 z-10 bg-amber-600">Property</th>
                 <th className="text-right font-semibold px-2 lg:px-4 py-3">
                   <span className="lg:hidden">Income</span>
                   <span className="hidden lg:inline">Total Income</span>
@@ -2189,7 +2186,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
                         }`}
                       >
                         <td
-                          className="px-4 py-3 cursor-pointer"
+                          className={`px-3 lg:px-4 py-3 cursor-pointer sticky left-0 z-[1] max-w-[14rem] lg:max-w-none ${expanded ? 'bg-indigo-50' : 'bg-white'}`}
                           onClick={() => togglePropertyExpand(row)}
                         >
                           <div className="min-w-0">

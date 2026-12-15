@@ -145,10 +145,10 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
   };
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl space-y-4 sm:space-y-6 min-w-0">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+        <div className="min-w-0">
+          <h3 className="text-lg font-semibold text-slate-800 flex flex-wrap items-center gap-2">
             <UserCog className="w-5 h-5 text-indigo-600" />
             Property Managers
             {pendingCount > 0 && (
@@ -181,7 +181,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
       )}
 
       {showForm && (
-        <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 shadow-sm space-y-4">
+        <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-sm space-y-4 min-w-0">
           <h4 className="font-bold text-slate-800">New property manager (approved immediately)</h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -259,7 +259,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                 <p className="text-sm text-slate-500 col-span-full">No properties available yet.</p>
               ) : (
                 propertyGroups.map((g) => (
-                  <label key={g.groupKey} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <label key={g.groupKey} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer min-h-10 min-w-0">
                     <input
                       type="checkbox"
                       checked={groupChecked(form.propertyIds, g.groupKey)}
@@ -297,14 +297,14 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
       ) : (
         <div className="space-y-4">
           {managers.map((manager) => (
-            <div key={manager.id} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div>
+            <div key={manager.id} className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden min-w-0">
+              <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-bold text-slate-900 text-lg">{manager.userName || manager.userEmail}</p>
+                    <p className="font-bold text-slate-900 text-base sm:text-lg break-all min-w-0">{manager.userName || manager.userEmail}</p>
                     {statusBadge(manager.status)}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-slate-500 min-w-0 break-all">
                     <span className="inline-flex items-center gap-1.5">
                       <Mail className="w-3.5 h-3.5" />
                       {manager.userEmail}
@@ -323,7 +323,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                       type="button"
                       disabled={saving}
                       onClick={() => setStatus(manager.id, 'approved')}
-                      className="text-sm font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                      className="min-h-10 text-sm font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       Approve
                     </button>
@@ -333,7 +333,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                       type="button"
                       disabled={saving}
                       onClick={() => setStatus(manager.id, 'declined')}
-                      className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      className="min-h-10 text-sm font-semibold px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50"
                     >
                       Decline
                     </button>
@@ -343,7 +343,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                       type="button"
                       disabled={saving}
                       onClick={() => setStatus(manager.id, 'pending')}
-                      className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      className="min-h-10 text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Mark pending
                     </button>
@@ -353,7 +353,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                     onClick={() =>
                       editingId === manager.id ? setEditingId(null) : startEditAssignments(manager)
                     }
-                    className="text-sm font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-1.5"
+                    className="min-h-10 text-sm font-semibold text-indigo-600 hover:text-indigo-800 px-2 py-1.5"
                   >
                     {editingId === manager.id ? 'Cancel' : 'Assign properties'}
                   </button>
@@ -361,11 +361,11 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
               </div>
 
               {editingId === manager.id ? (
-                <div className="p-5 bg-slate-50 border-b border-slate-100 space-y-3">
+                <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-100 space-y-3">
                   <p className="text-sm font-semibold text-slate-700">Select properties</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
                     {propertyGroups.map((g) => (
-                      <label key={g.groupKey} className="flex items-center gap-2 text-sm cursor-pointer">
+                      <label key={g.groupKey} className="flex items-center gap-2 text-sm cursor-pointer min-h-10 min-w-0">
                         <input
                           type="checkbox"
                           checked={groupChecked(editPropertyIds, g.groupKey)}
@@ -387,7 +387,7 @@ const PropertyManagersPanel: React.FC<PropertyManagersPanelProps> = ({ propertie
                 </div>
               ) : null}
 
-              <div className="p-5">
+              <div className="p-4 sm:p-5">
                 <p className="text-xs font-semibold text-slate-500 uppercase mb-3 flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5" />
                   Assigned properties ({manager.assignedProperties.length})

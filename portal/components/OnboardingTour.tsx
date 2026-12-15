@@ -46,7 +46,12 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
   const updateTargetRect = useCallback(() => {
     if (!step) return;
-    const el = document.querySelector(step.targetSelector);
+    // Prefer the first visible match (e.g. the phone bottom tab bar vs the desktop tab strip).
+    const matches = Array.from(document.querySelectorAll(step.targetSelector));
+    const el = matches.find((m) => {
+      const r = m.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }) ?? matches[0];
     if (el) {
       const rect = el.getBoundingClientRect();
       setTargetRect(rect);
@@ -203,7 +208,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
 
       {/* Popup - full-width on mobile, centered on larger screens */}
       <div
-        className="absolute left-2 right-2 sm:left-[max(1rem,50%-200px)] sm:right-auto sm:w-[min(400px,calc(100%-2rem))] pointer-events-auto bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-gray-200 overflow-hidden max-w-[calc(100vw-1rem)]"
+        className="absolute left-2 right-2 sm:left-[max(1rem,50%-200px)] sm:right-auto sm:w-[min(400px,calc(100%-2rem))] pointer-events-auto bg-white rounded-xl sm:rounded-2xl shadow-2xl border border-gray-200 overflow-hidden max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-1rem)] overflow-y-auto"
         style={
           targetRect
             ? popupPosition === 'bottom'
@@ -221,7 +226,7 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
             <h3 className="font-bold text-gray-900 text-base sm:text-lg pr-8">{step.title}</h3>
             <button
               onClick={handleSkip}
-              className="absolute top-3 right-3 p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors -m-1"
+              className="absolute top-1.5 right-1.5 w-11 h-11 flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
               aria-label="Skip tour"
             >
               <X className="w-4 h-4" />
@@ -247,20 +252,20 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
             <button
               onClick={handlePrev}
               disabled={isFirst}
-              className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 hover:bg-gray-200"
+              className="flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 hover:bg-gray-200"
             >
               <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden sm:inline">Previous</span>
             </button>
             <button
               onClick={handleSkip}
-              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-gray-600 hover:bg-gray-200 transition-colors"
+              className="min-h-[44px] sm:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-gray-600 hover:bg-gray-200 transition-colors"
             >
               Skip
             </button>
             <button
               onClick={handleNext}
-              className="flex items-center gap-1 px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg text-xs sm:text-sm font-semibold hover:bg-blue-700 transition-colors"
+              className="flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg text-xs sm:text-sm font-semibold hover:bg-blue-700 transition-colors"
             >
               <span>{isLast ? 'Finish' : 'Next'}</span>
               <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />

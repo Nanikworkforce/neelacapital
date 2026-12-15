@@ -54,14 +54,14 @@ export default function Contact() {
   ]
 
   const inputClass =
-    'w-full rounded-xl border border-sand-line bg-white px-4 py-3.5 text-ink placeholder-gray-dark outline-none transition-colors focus:border-chelsea/50'
+    'block w-full min-w-0 rounded-xl border border-sand-line bg-white px-4 py-3.5 text-base text-ink placeholder-gray-dark outline-none transition-colors focus:border-chelsea/50'
 
   return (
     <section id="contact" className="section-pad !pt-12 relative bg-chelsea-pale lg:!pt-16">
       <div className="absolute inset-0 aurora-bg opacity-50" />
 
       <div className="page-container relative">
-        <div className="grid gap-8 sm:gap-12 lg:grid-cols-2">
+        <div className="grid gap-8 sm:gap-12 lg:grid-cols-2 [&>*]:min-w-0">
           <motion.div
             variants={staggerContainer}
             initial="hidden"
@@ -78,7 +78,7 @@ export default function Contact() {
               {contact.description}
             </motion.p>
 
-            <motion.div variants={staggerContainer} className="mt-10 space-y-5">
+            <motion.div variants={staggerContainer} className="mt-8 grid gap-4 sm:mt-10 sm:gap-5 md:grid-cols-2 lg:grid-cols-1">
               {[
                 { icon: '📍', title: 'Our Address', lines: [contact.address, contact.city] },
                 { icon: '📞', title: 'Phone', lines: [], phone: contact.phone, sub: contact.cta },
@@ -87,22 +87,22 @@ export default function Contact() {
                   key={item.title}
                   variants={fadeUp}
                   whileHover={{ x: 6 }}
-                  className="flex items-start gap-4 rounded-xl border border-chelsea/10 glass p-5"
+                  className="flex min-w-0 items-start gap-4 rounded-xl border border-chelsea/10 glass p-4 sm:p-5"
                 >
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-chelsea/10 to-gold/10 text-lg">
                     {item.icon}
                   </div>
-                  <div>
+                  <div className="min-w-0 break-words">
                     <p className="text-sm font-semibold text-ink">{item.title}</p>
                     {item.lines.map((line) => (
                       <p key={line} className="mt-1 text-body">{line}</p>
                     ))}
                     {item.phone && (
-                      <a href={`tel:${item.phone.replace(/\D/g, '')}`} className="mt-1 block font-medium text-chelsea">
+                      <a href={`tel:${item.phone.replace(/\D/g, '')}`} className="-my-1 flex min-h-11 items-center font-medium text-chelsea">
                         Tel: {item.phone}
                       </a>
                     )}
-                    {item.sub && <p className="mt-2 text-sm text-body">{item.sub}</p>}
+                    {item.sub && <p className="mt-1 text-base text-body sm:text-sm">{item.sub}</p>}
                   </div>
                 </motion.div>
               ))}
@@ -131,11 +131,11 @@ export default function Contact() {
                     <p className="mt-2 text-body">Thank you for reaching out. We'll be in touch shortly.</p>
                   </motion.div>
                 ) : (
-                  <form onSubmit={handleSubmit} className="space-y-6">
-                    <div className="grid gap-6 sm:grid-cols-2">
+                  <form onSubmit={handleSubmit} className="space-y-5 sm:space-y-6">
+                    <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
                       {fields.map((field) => (
                         <div key={field.id} className={field.half ? '' : 'sm:col-span-2'}>
-                          <label className="mb-2 block font-accent text-xs font-semibold tracking-wide text-gray-dark uppercase">
+                          <label htmlFor={`contact-${field.id}`} className="mb-2 block font-accent text-xs font-semibold tracking-wide text-gray-dark uppercase">
                             {field.label}
                           </label>
                           <motion.div
@@ -147,6 +147,9 @@ export default function Contact() {
                             }}
                           >
                             <input
+                              id={`contact-${field.id}`}
+                              name={field.id}
+                              autoComplete={field.id === 'first' ? 'given-name' : field.id === 'last' ? 'family-name' : 'email'}
                               type={field.type}
                               required
                               value={form[field.id]}
@@ -162,7 +165,7 @@ export default function Contact() {
                     </div>
 
                     <div>
-                      <label className="mb-2 block font-accent text-xs font-semibold tracking-wide text-gray-dark uppercase">
+                      <label htmlFor="contact-message" className="mb-2 block font-accent text-xs font-semibold tracking-wide text-gray-dark uppercase">
                         Message
                       </label>
                       <motion.div
@@ -174,6 +177,8 @@ export default function Contact() {
                         }}
                       >
                         <textarea
+                          id="contact-message"
+                          name="message"
                           required
                           rows={5}
                           value={form.message}
@@ -197,7 +202,7 @@ export default function Contact() {
                       disabled={sending}
                       whileHover={{ scale: sending ? 1 : 1.02 }}
                       whileTap={{ scale: sending ? 1 : 0.98 }}
-                      className="btn-shine w-full rounded-xl bg-gradient-to-r from-chelsea via-chelsea-mid to-gold py-4 text-sm font-semibold tracking-wide text-white shadow-lg shadow-chelsea/15 disabled:opacity-70"
+                      className="btn-shine min-h-12 w-full rounded-xl bg-gradient-to-r from-chelsea via-chelsea-mid to-gold py-4 text-base sm:text-sm font-semibold tracking-wide text-white shadow-lg shadow-chelsea/15 disabled:opacity-70"
                     >
                       {sending ? 'Sending...' : 'Submit'}
                     </motion.button>

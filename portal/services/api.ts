@@ -2,7 +2,7 @@ import { Tenant, Payment, MaintenanceRequest, Listing, Property, LeaseSigningMet
 import { getAuthHeader, clearInvalidTokens, refreshAccessToken, refreshTokenIfNeeded } from './auth';
 import { applyListingImages } from '../utils/listingImages';
 import { getApiOrigin } from '../utils/apiOrigin';
-import { browserFetch, isNetworkFailure } from '../utils/userFacingError';
+import { browserFetch, isNetworkFailure, isRequestTimeout } from '../utils/userFacingError';
 import { resolveLeaseDatesFromApplication } from '../utils/date';
 
 // In dev, use Vite proxy (/api → backend) unless VITE_API_URL is set explicitly.
@@ -54,8 +54,32 @@ let isRefreshing = false;
 let refreshPromise: Promise<void> | null = null;
 
 /** In-memory lease PDF blobs — reopen / View Signed Lease without re-downloading. */
-const _pdfBlobCache = new Map<string, { blob: Blob; at: number }>();
+/**
+ * Lease PDFs by document id. `version` is the lease's signing stage (status + signed date):
+ * the same document id gets new bytes each time a party signs, so a cached copy from an
+ * earlier stage must never be served once the stage changes.
+ */
+const _pdfBlobCache = new Map<string, { blob: Blob; at: number; version: string }>();
+/** Signing-stage key for a lease document, used to keep the PDF cache in step with signatures. */
+export const leasePdfVersion = (doc: any): string =>
+  doc
+    ? [
+        String(doc.status || ''),
+        String(doc.signedAt || doc.signed_at || ''),
+        String(doc.signedPdfUrl || doc.signed_pdf_url || ''),
+        String(doc.updatedAt || doc.updated_at || ''),
+      ].join('|')
+    : '';
 const _PDF_BLOB_CACHE_MS = 15 * 60 * 1000;
+const _pdfCacheHitUsable = (
+  hit: { at: number; version: string },
+  version: string | undefined,
+): boolean => {
+  if (Date.now() - hit.at >= _PDF_BLOB_CACHE_MS) return false;
+  if (version !== undefined) return hit.version === version;
+  // No version given: only a fully signed copy is safe to reuse.
+  return hit.version.toLowerCase().startsWith('signed|');
+};
 
 /**
  * Helper function to get headers with authentications.
@@ -123,7 +147,8 @@ const fetchWithAuth = async (
     response = await run();
   } catch (error) {
     // One retry for transient browser/network failures (common under connection pressure).
-    if (!isNetworkFetchError(error) || options.signal?.aborted) throw error;
+    // Not after a timeout: we already waited a full minute, and a second wait only doubles it.
+    if (!isNetworkFetchError(error) || isRequestTimeout(error) || options.signal?.aborted) throw error;
     await new Promise((r) => setTimeout(r, 600));
     if (wantsAuth) {
       await refreshTokenIfNeeded();
@@ -2530,10 +2555,15 @@ export const api = {
   },
 
   // Fetch lease/legal document PDF with auth (for viewing in portal without 401)
-  getLegalDocumentPdfAsBlob: async (documentId: string): Promise<Blob> => {
+  /**
+   * Pass `version` (see leasePdfVersion) whenever you know the lease's current state.
+   * A cached copy is reused only when its version matches; without a version only fully
+   * signed copies are reused, since earlier stages change with every signature.
+   */
+  getLegalDocumentPdfAsBlob: async (documentId: string, version?: string): Promise<Blob> => {
     const id = String(documentId);
     const hit = _pdfBlobCache.get(id);
-    if (hit && Date.now() - hit.at < _PDF_BLOB_CACHE_MS) {
+    if (hit && _pdfCacheHitUsable(hit, version)) {
       return hit.blob;
     }
     const response = await fetchWithAuth(`${API_URL}/legal-documents/${id}/pdf/`, {
@@ -2541,7 +2571,7 @@ export const api = {
     });
     if (!response.ok) throw new Error('Failed to load PDF');
     const blob = await response.blob();
-    _pdfBlobCache.set(id, { blob, at: Date.now() });
+    _pdfBlobCache.set(id, { blob, at: Date.now(), version: version ?? '' });
     // Cap cache size (branded leases are large)
     if (_pdfBlobCache.size > 8) {
       const oldest = [..._pdfBlobCache.entries()].sort((a, b) => a[1].at - b[1].at)[0];
@@ -2551,9 +2581,9 @@ export const api = {
   },
 
   /** Sync peek for UI — avoid "Loading PDF…" when we already have the bytes. */
-  peekLegalDocumentPdfBlob: (documentId: string): Blob | null => {
+  peekLegalDocumentPdfBlob: (documentId: string, version?: string): Blob | null => {
     const hit = _pdfBlobCache.get(String(documentId));
-    if (hit && Date.now() - hit.at < _PDF_BLOB_CACHE_MS) return hit.blob;
+    if (hit && _pdfCacheHitUsable(hit, version)) return hit.blob;
     return null;
   },
 
@@ -2985,7 +3015,7 @@ export const api = {
       check_out: checkOut,
       num_guests: String(numGuests),
     });
-    const timeoutMs = 20000;
+    const timeoutMs = 60000;
     const timeoutController = new AbortController();
     const timeoutId = setTimeout(() => timeoutController.abort(), timeoutMs);
     const onExternalAbort = () => timeoutController.abort();

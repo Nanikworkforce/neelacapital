@@ -222,29 +222,29 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
   const pageFields = fields.filter((f) => f.page_number === page);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[92vh] overflow-hidden flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-lg font-bold text-slate-900">{title}</h3>
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-0 sm:p-4">
+      <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full max-w-6xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[92vh] sm:max-h-[min(92dvh,92vh)] overflow-hidden flex flex-col">
+        <div className="px-3 sm:px-5 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:py-4 border-b border-slate-200 flex items-start sm:items-center justify-between gap-3 flex-shrink-0">
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 break-words">{title}</h3>
             <p className="text-xs text-slate-600">Suggested fields are a starting point. Move them if needed, then save before sending.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100 min-h-[40px]"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-100 min-h-11 min-w-11"
             aria-label="Close place fields"
           >
             <X className="w-4 h-4" />
-            Close
+            <span className="hidden min-[360px]:inline">Close</span>
           </button>
         </div>
 
-        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2 justify-between bg-slate-50">
+        <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-100 flex flex-wrap items-center gap-2 justify-between bg-slate-50 flex-shrink-0">
           <div className="flex items-center gap-2">
-            <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
-            <span className="text-sm font-semibold">Page {page} / {pageCount}</span>
-            <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
+            <button type="button" className="min-h-10 px-3 py-1 text-sm border rounded-lg bg-white disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
+            <span className="text-sm font-semibold whitespace-nowrap">Page {page} / {pageCount}</span>
+            <button type="button" className="min-h-10 px-3 py-1 text-sm border rounded-lg bg-white disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {(['signature', 'date', 'initials'] as FieldType[]).map((t) => (
@@ -252,7 +252,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
                 key={t}
                 type="button"
                 onClick={() => setPlaceMode((m) => (m === t ? null : t))}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-lg border ${
+                className={`min-h-10 px-2.5 py-1 text-xs font-semibold rounded-lg border capitalize ${
                   placeMode === t ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300'
                 }`}
               >
@@ -265,7 +265,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
             type="button"
             disabled={busy || fields.length === 0}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white disabled:opacity-50"
+            className="w-full min-[480px]:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white disabled:opacity-50"
           >
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Save fields
@@ -273,16 +273,16 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
         </div>
 
         {message && !error && (
-          <p className="mx-5 mt-3 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
-            <span>{message}</span>
-            <button type="button" onClick={() => setMessage(null)} className="text-emerald-800 font-semibold text-xs px-2 py-1 rounded hover:bg-emerald-100">
+          <p className="mx-3 sm:mx-5 mt-3 flex-shrink-0 text-sm text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+            <span className="min-w-0 break-words">{message}</span>
+            <button type="button" onClick={() => setMessage(null)} className="shrink-0 min-h-10 text-emerald-800 font-semibold text-xs px-2 py-1 rounded hover:bg-emerald-100">
               Dismiss
             </button>
           </p>
         )}
 
-        <div className="flex-1 overflow-auto p-4 bg-slate-100 grid grid-cols-1 xl:grid-cols-[1fr_240px] gap-4">
-          <div className="relative inline-block max-w-full mx-auto min-h-[280px] w-full">
+        <div className="flex-1 min-h-0 overflow-auto overscroll-contain p-2 sm:p-4 bg-slate-100 grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_240px] gap-3 sm:gap-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-4">
+          <div className="relative max-w-full mx-auto min-h-[280px] w-full min-w-0">
             {busy && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/50">
                 <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
@@ -297,9 +297,11 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
                 </p>
               </div>
             )}
+            {/* Shrink-wrap the canvas so field % positions match the canvas rect at any rendered width */}
+            <div className="relative mx-auto w-fit max-w-full">
             <canvas
               ref={canvasRef}
-              className={`max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''} ${!pdfDocRef.current && error ? 'hidden' : ''}`}
+              className={`block max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''} ${!pdfDocRef.current && error ? 'hidden' : ''}`}
               onClick={onCanvasClick}
             />
             {pageFields.map((f) => (
@@ -308,7 +310,7 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
                 onPointerDown={(e) => onFieldPointerDown(e, f.field_key)}
                 onPointerMove={onFieldPointerMove}
                 onPointerUp={() => { dragRef.current = null; }}
-                className={`absolute border-2 rounded-sm text-[10px] font-bold px-0.5 overflow-hidden select-none cursor-move ${
+                className={`absolute border-2 rounded-sm text-[10px] font-bold px-0.5 overflow-hidden select-none cursor-move touch-none ${
                   selectedKey === f.field_key ? 'border-indigo-600 bg-indigo-500/25' : 'border-amber-500 bg-amber-400/20'
                 }`}
                 style={{
@@ -321,19 +323,21 @@ const DocumentFieldPlacer: React.FC<DocumentFieldPlacerProps> = ({
                 {f.label}
               </div>
             ))}
+            </div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2 h-fit">
+          <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-2 h-fit min-w-0">
             <h4 className="text-sm font-bold text-slate-900">Fields ({fields.length})</h4>
             {fields.length === 0 && <p className="text-xs text-slate-500">Click a place button, then click the PDF.</p>}
             {fields.map((f) => (
               <div key={f.field_key} className="flex items-start justify-between gap-2 text-xs border border-slate-100 rounded-lg p-2">
-                <button type="button" className="text-left flex-1" onClick={() => { setSelectedKey(f.field_key); setPage(f.page_number); }}>
+                <button type="button" className="text-left flex-1 min-w-0 min-h-10 break-words" onClick={() => { setSelectedKey(f.field_key); setPage(f.page_number); }}>
                   <div className="font-semibold text-slate-800">{f.label}</div>
                   <div className="text-slate-500">{f.signer_role} · p{f.page_number}</div>
                 </button>
                 <button
                   type="button"
-                  className="p-1 text-red-500 hover:bg-red-50 rounded"
+                  className="shrink-0 p-2.5 text-red-500 hover:bg-red-50 rounded"
+                  aria-label="Remove field"
                   onClick={() => setFields((prev) => prev.filter((x) => x.field_key !== f.field_key))}
                 >
                   <Trash2 className="w-3.5 h-3.5" />

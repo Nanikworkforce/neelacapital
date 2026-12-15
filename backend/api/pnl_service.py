@@ -604,6 +604,32 @@ def compute_property_pnl(
     seed_map = build_sheet_seed_map(properties, year)
     sheet_ids = sheet_pnl_property_ids(properties)
 
+    if summary_only and sheet_ids:
+        # Sheet properties in scope: the summary totals come only from the sheet, so skip
+        # loading every tenant, rent row and expense below (same result, far fewer queries).
+        total_rent = Decimal('0')
+        total_expenses = Decimal('0')
+        for p in properties:
+            if p.id in sheet_ids:
+                inc, exp, _net = sheet_year_totals(p.id, year, seed_map)
+                total_rent += inc
+                total_expenses += exp
+        return {
+            'year': year,
+            'is_admin_view': admin_view,
+            'portfolio': {
+                'rent_income': float(total_rent),
+                'short_stay_income': 0.0,
+                'total_income': float(total_rent),
+                'total_expenses': float(total_expenses),
+                'net_income': float(total_rent - total_expenses),
+            },
+            'by_property': [],
+            'by_unit': [],
+            'expenses_by_category': {},
+            'monthly': [],
+        }
+
     tenant_prop_map, props_by_id = build_full_tenant_property_map(properties)
 
     def rolls_to_sheet(pid):

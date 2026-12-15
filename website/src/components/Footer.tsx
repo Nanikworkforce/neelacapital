@@ -16,13 +16,13 @@ export default function Footer() {
         transition={{ duration: 6, repeat: Infinity }}
       />
 
-      <div className="page-container relative py-10 sm:py-12 lg:py-14">
+      <div className="page-container relative pt-10 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pt-12 sm:pb-[max(3rem,env(safe-area-inset-bottom))] lg:pt-14 lg:pb-14">
         <motion.div
           variants={staggerContainer}
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
-          className="grid gap-8 sm:gap-10 lg:grid-cols-2 lg:gap-16"
+          className="grid gap-8 sm:grid-cols-2 sm:gap-10 lg:gap-16 [&>*]:min-w-0"
         >
           <motion.div variants={fadeUp}>
             <img
@@ -31,18 +31,18 @@ export default function Footer() {
               className="h-16 w-16 object-contain opacity-90"
             />
             <h3 className="font-display mt-5 text-xl text-white">About us</h3>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-white/70">
+            <p className="mt-3 max-w-md text-base leading-relaxed text-white/70 lg:text-sm">
               {footer.description}
             </p>
           </motion.div>
 
           <motion.div variants={fadeUp}>
             <h3 className="font-display text-xl text-white">Our Address</h3>
-            <p className="mt-3 text-sm text-white/70">{footer.address}</p>
+            <p className="mt-3 break-words text-base text-white/70 lg:text-sm">{footer.address}</p>
             <motion.a
               href="#contact"
               whileHover={{ x: 4 }}
-              className="mt-5 inline-flex text-sm font-semibold text-gold-light"
+              className="mt-3 inline-flex min-h-11 items-center text-base font-semibold text-gold-light lg:text-sm"
             >
               Contact Us →
             </motion.a>
@@ -57,15 +57,15 @@ export default function Footer() {
           className="mt-8 flex flex-col gap-5 border-t border-white/15 pt-6 sm:mt-10 sm:gap-6 sm:pt-8 lg:flex-row lg:items-center lg:justify-between"
         >
           <nav aria-label="Footer menu">
-            <ul className="flex flex-wrap items-center gap-x-1 gap-y-3 sm:gap-x-2">
+            <ul className="grid grid-cols-2 gap-x-4 min-[400px]:flex min-[400px]:flex-wrap min-[400px]:items-center min-[400px]:gap-x-1 sm:gap-x-2">
               {navLinks.map((link, index) => (
                 <li key={link.href} className="flex items-center">
                   {index > 0 && (
-                    <span className="mx-3 hidden h-3 w-px bg-white/25 sm:inline-block" aria-hidden />
+                    <span className="mx-2 hidden h-3 w-px bg-white/25 sm:inline-block" aria-hidden />
                   )}
                   <a
                     href={link.href}
-                    className="font-accent text-sm font-medium tracking-wide text-white/75 transition-colors hover:text-gold-light"
+                    className="inline-flex min-h-11 items-center px-1 font-accent text-base font-medium tracking-wide text-white/75 transition-colors hover:text-gold-light sm:text-sm"
                   >
                     {link.label}
                   </a>
@@ -82,7 +82,7 @@ export default function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 whileHover={{ y: -3, scale: 1.05 }}
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white/80 backdrop-blur-sm transition-colors hover:border-gold/40 hover:bg-white/15 hover:text-white"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white/80 backdrop-blur-sm transition-colors hover:border-gold/40 hover:bg-white/15 hover:text-white"
                 aria-label={`Neela Capital on ${social.platform}`}
               >
                 <SocialIcon name={social.platform} className="h-[18px] w-[18px]" />
@@ -91,22 +91,22 @@ export default function Footer() {
           </div>
         </motion.div>
 
-        <div className="mt-8 flex flex-col items-center justify-between gap-3 sm:flex-row">
+        <div className="mt-6 flex flex-col items-center justify-between gap-2 sm:mt-8 sm:flex-row sm:gap-3">
           <div className="flex flex-col items-center gap-2 sm:items-start">
-            <p className="max-w-prose text-center text-[11px] leading-relaxed text-white/50 sm:text-left sm:text-xs">
+            <p className="max-w-prose text-center text-xs leading-relaxed text-white/60 sm:text-left">
               Copyright © 2026 Neela Capital Investments | Powered by Neela Capital Investments
             </p>
-            <nav aria-label="Portal login" className="flex items-center gap-x-3 text-[11px] sm:text-xs">
+            <nav aria-label="Portal login" className="flex flex-wrap items-center justify-center gap-x-1 text-xs sm:justify-start">
               {[
                 { label: 'Admin', href: '/admin' },
                 { label: 'Manager', href: '/manager/login' },
                 { label: 'Tenant', href: '/portal/tenant' },
               ].map((item, index) => (
-                <span key={item.href} className="flex items-center gap-x-3">
+                <span key={item.href} className="flex items-center gap-x-1">
                   {index > 0 && <span className="text-white/25" aria-hidden>·</span>}
                   <a
                     href={item.href}
-                    className="font-accent tracking-wide text-white/45 transition-colors hover:text-gold-light"
+                    className="inline-flex min-h-11 items-center px-2 font-accent tracking-wide text-white/60 transition-colors hover:text-gold-light"
                   >
                     {item.label}
                   </a>

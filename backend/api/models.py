@@ -15,7 +15,7 @@ class Tenant(models.Model):
     ]
 
     name = models.CharField(max_length=255)
-    email = models.EmailField()
+    email = models.EmailField(db_index=True)  # tenant portal looks tenants up by email on every request
     phone = models.CharField(max_length=50)
     status = models.CharField(max_length=50, choices=STATUS_CHOICES, default='Applicant')
     property_unit = models.CharField(max_length=255)
@@ -273,6 +273,18 @@ class Payment(models.Model):
     )
     rejection_reason = models.CharField(max_length=500, blank=True, default='')
 
+
+    class Meta:
+        indexes = [
+            # Balance / reconcile lookups filter on tenant + status on nearly every request.
+            models.Index(fields=['tenant', 'status'], name='payment_tenant_status_idx'),
+            # Income statement: Paid rent by type within a year.
+            models.Index(fields=['status', 'type', 'date'], name='payment_status_type_date_idx'),
+            # Payments list order.
+            models.Index(fields=['-date', '-id'], name='payment_date_id_desc_idx'),
+            # reference__startswith (Excel import rows).
+            models.Index(fields=['reference'], name='payment_reference_idx'),
+        ]
     def collected_amount(self):
         """Amount that counts toward tenant paid balance when status is Paid."""
         if self.status != 'Paid':
@@ -1232,7 +1244,7 @@ class Inquiry(models.Model):
     # Message-ID of the source email (Zillow), used to avoid importing twice
     external_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
     source = models.CharField(max_length=30, choices=SOURCE_CHOICES, default='website')
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='new')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='new', db_index=True)  # unread-count polling
     stage = models.CharField(max_length=30, choices=STAGE_CHOICES, default='new')
     lead_category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='rental')
     assigned_to = models.ForeignKey(

@@ -117,6 +117,8 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+    # Compress JSON (tenant, payment and property lists shrink ~5-10x) — big win on phone data.
+    'django.middleware.gzip.GZipMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -200,7 +202,7 @@ else:
     import pymysql
     pymysql.install_as_MySQLdb()
     DATABASES = {
-        "default": dj_database_url.config(default=_db_url, conn_max_age=60)
+        "default": dj_database_url.config(default=_db_url, conn_max_age=300)  # reuse connections: each new one to remote MySQL costs a slow handshake
     }
     DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 

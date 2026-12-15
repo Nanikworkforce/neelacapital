@@ -76,19 +76,19 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-900 via-blue-900 to-indigo-900 text-white relative overflow-hidden flex flex-col items-center justify-center p-4">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-indigo-900 via-blue-900 to-indigo-900 text-white relative overflow-hidden flex flex-col items-center justify-center px-3 py-[max(1rem,env(safe-area-inset-top))] sm:p-4">
       <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80')] opacity-20 bg-cover bg-center" aria-hidden />
       <div className="absolute inset-0 bg-gradient-to-br from-indigo-900/80 via-blue-900/80 to-indigo-900/80" aria-hidden />
       <div className="relative z-10 w-full max-w-md">
         <Link
           to="/portal"
-          className="inline-flex items-center gap-2 text-white/90 hover:text-white font-medium mb-8 transition-colors"
+          className="inline-flex items-center gap-2 min-h-[44px] text-white/90 hover:text-white font-medium mb-3 sm:mb-8 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Home
         </Link>
         <div className="bg-white rounded-2xl sm:rounded-3xl shadow-xl shadow-slate-500/10 border border-slate-200/60 overflow-hidden">
-          <div className="p-6 sm:p-8 border-b border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
+          <div className="p-5 sm:p-8 border-b border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
             <div className="flex flex-col items-center text-center gap-3 sm:gap-4 max-w-sm mx-auto">
               <NeelaLogo variant="full" size="lg" showGlow={false} />
               <div className="space-y-1 w-full">
@@ -155,7 +155,7 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-700"
+                  className="absolute inset-y-0 right-0 w-12 justify-center flex items-center text-slate-400 hover:text-slate-700"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}

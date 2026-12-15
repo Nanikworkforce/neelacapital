@@ -51,15 +51,15 @@ const PropertyManagerSignupPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-900 via-emerald-900 to-cyan-900 text-white relative overflow-hidden flex flex-col items-center justify-center p-4">
+    <div className="min-h-[100dvh] bg-gradient-to-br from-teal-900 via-emerald-900 to-cyan-900 text-white relative overflow-hidden flex flex-col items-center justify-center px-3 py-[max(1rem,env(safe-area-inset-top))] sm:p-4">
       <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=2000&q=80')] opacity-20 bg-cover bg-center" aria-hidden />
       <div className="relative z-10 w-full max-w-lg">
-        <Link to="/manager/login" className="inline-flex items-center gap-2 text-white/90 hover:text-white font-medium mb-6 transition-colors">
+        <Link to="/manager/login" className="inline-flex items-center gap-2 min-h-[44px] text-white/90 hover:text-white font-medium mb-3 sm:mb-6 transition-colors">
           <ArrowLeft className="w-4 h-4" />
           Back to Sign In
         </Link>
         <div className="bg-white rounded-2xl sm:rounded-3xl shadow-xl shadow-slate-500/10 border border-slate-200/60 overflow-hidden">
-          <div className="p-6 sm:p-8 border-b border-slate-100 bg-gradient-to-b from-emerald-50/90 to-white">
+          <div className="p-5 sm:p-8 border-b border-slate-100 bg-gradient-to-b from-emerald-50/90 to-white">
             <div className="flex flex-col items-center text-center gap-3 max-w-sm mx-auto">
               <NeelaLogo variant="full" size="lg" showGlow={false} />
               <div className="space-y-1 w-full">
@@ -92,7 +92,7 @@ const PropertyManagerSignupPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-4">
+            <form onSubmit={handleSubmit} className="p-4 min-[360px]:p-5 sm:p-8 space-y-4">
               {error && (
                 <div className="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm flex gap-2">
                   <AlertCircle className="w-5 h-5 flex-shrink-0" />

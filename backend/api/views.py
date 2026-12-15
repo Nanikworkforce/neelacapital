@@ -9,6 +9,7 @@ from .email_service import *
 from accounts.user_service import *
 from django.utils import timezone
 from datetime import timedelta
+import threading
 import time
 from django.conf import settings
 import logging
@@ -1403,9 +1404,13 @@ class TenantViewSet(viewsets.ModelViewSet):
                 )
             # Fast path for dashboard: refresh balance without full ledger reconcile
             # (reconcile still runs on payment confirm / admin updates).
+            # Write only when it changed, and via .update() so a tenant opening the portal
+            # does not fire the change signal that makes every admin dashboard refetch.
             try:
-                tenant.balance = tenant.calculate_balance()
-                tenant.save(update_fields=['balance'])
+                new_balance = tenant.calculate_balance()
+                if new_balance != tenant.balance:
+                    Tenant.objects.filter(pk=tenant.pk).update(balance=new_balance)
+                    tenant.balance = new_balance
             except Exception:
                 pass
             if not tenant.lease_end or not tenant.lease_start:
@@ -1906,22 +1911,52 @@ class PaymentViewSet(viewsets.ModelViewSet):
             return PaymentListSerializer
         return PaymentSerializer
 
+    # Ledger cleanup used to run inside every list request (~25 queries per tenant, up to 40
+    # tenants, against remote MySQL), which made the payments list one of the slowest calls.
+    # It now runs in the background, at most once every few minutes per server process.
+    # Reconcile still also runs on payment confirm and balance updates.
+    _reconcile_lock = threading.Lock()
+    _reconcile_last_run = 0.0
+    _RECONCILE_EVERY_SECONDS = 300
+
+    @classmethod
+    def _schedule_background_reconcile(cls, tenant_ids):
+        with cls._reconcile_lock:
+            now = time.monotonic()
+            if now - cls._reconcile_last_run < cls._RECONCILE_EVERY_SECONDS:
+                return
+            cls._reconcile_last_run = now
+
+        def _work():
+            from django.db import close_old_connections
+            from .models import Tenant
+            from .payment_reconcile import reconcile_tenant_payments
+            close_old_connections()
+            try:
+                for tenant in Tenant.objects.filter(pk__in=tenant_ids):
+                    try:
+                        if reconcile_tenant_payments(tenant):
+                            tenant.balance = tenant.calculate_balance()
+                            tenant.save(update_fields=['balance'])
+                    except Exception as e:  # one bad ledger must not stop the rest
+                        logger.warning('payment reconcile failed for tenant %s: %s', tenant.pk, e)
+            finally:
+                close_old_connections()
+
+        threading.Thread(target=_work, daemon=True, name='payment-reconcile').start()
+
     def list(self, request, *args, **kwargs):
         # Opportunistically clear duplicate open invoices already covered by Paid rows
         # so the ledger/overview stop showing false "Submitted" move-in charges.
         if is_staff_portal_user(request.user):
             try:
-                from .models import Tenant
-                from .payment_reconcile import reconcile_tenant_payments
                 qs = self.filter_queryset(self.get_queryset())
-                tenant_ids = list(qs.values_list('tenant_id', flat=True).distinct()[:40])
-                for tid in tenant_ids:
-                    tenant = Tenant.objects.filter(pk=tid).first()
-                    if not tenant:
-                        continue
-                    if reconcile_tenant_payments(tenant):
-                        tenant.balance = tenant.calculate_balance()
-                        tenant.save(update_fields=['balance'])
+                # .order_by() first: otherwise the -date/-id ordering leaks into DISTINCT.
+                tenant_ids = list(
+                    qs.order_by().values_list('tenant_id', flat=True).distinct()[:40]
+                )
+                if tenant_ids:
+                    self._schedule_background_reconcile(tenant_ids)
             except Exception as e:
                 logger.warning('payment list reconcile skipped: %s', e)
         return super().list(request, *args, **kwargs)
@@ -2983,7 +3018,8 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
     serializer_class = MaintenanceRequestSerializer
     
     def get_queryset(self):
-        qs = MaintenanceRequest.objects.all()
+        # vendor is read per row by the serializer (vendor_name): preload it in the same query.
+        qs = MaintenanceRequest.objects.select_related('vendor').order_by('-created_at')
         if self.action != 'create':
             qs = filter_maintenance_for_user(qs, self.request.user)
         return qs
@@ -3628,7 +3664,8 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         return context
     
     def get_queryset(self):
-        queryset = LegalDocument.objects.select_related('tenant').all()
+        # template_version is read per row by the serializer (template_id): preload it.
+        queryset = LegalDocument.objects.select_related('tenant', 'template_version').all()
         queryset = filter_legal_documents_for_user(queryset, self.request.user)
         tenant_id = self.request.query_params.get('tenant')
         if tenant_id:

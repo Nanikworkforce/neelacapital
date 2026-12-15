@@ -129,7 +129,7 @@ const CompleteProfilePage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 px-4">
+    <div className="min-h-[100dvh] bg-slate-50 py-6 sm:py-8 px-3 sm:px-4 overflow-x-clip">
       <div className="max-w-2xl mx-auto">
         <div className="flex justify-center mb-6"><NeelaLogo /></div>
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-8">
@@ -151,7 +151,7 @@ const CompleteProfilePage: React.FC = () => {
               <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
                 {hasApplicationPrefill ? 'Finish your resident profile' : 'Finish your resident profile'}
               </h1>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-slate-500 mt-1 break-words">
                 {info.name} · {info.property_unit}
               </p>
               {hasApplicationPrefill && (
@@ -184,7 +184,7 @@ const CompleteProfilePage: React.FC = () => {
                         {existingIds.map((file, i) => (
                           <li key={`${file.filename || file.path || i}`} className="flex items-center gap-2 text-sm text-emerald-900">
                             <FileText className="w-4 h-4 text-emerald-600 shrink-0" />
-                            <span className="truncate">{file.filename || 'Photo ID'}</span>
+                            <span className="truncate min-w-0">{file.filename || 'Photo ID'}</span>
                             {file.url ? (
                               <a href={file.url} target="_blank" rel="noreferrer" className="ml-auto text-xs font-medium text-emerald-700 underline shrink-0">
                                 View
@@ -195,7 +195,7 @@ const CompleteProfilePage: React.FC = () => {
                       </ul>
                     </div>
                   )}
-                  <label className="flex items-center justify-center gap-2 px-4 py-3 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer hover:border-indigo-400 text-sm text-slate-600">
+                  <label className="flex items-center justify-center text-center gap-2 min-h-[48px] px-4 py-3 border-2 border-dashed border-slate-300 rounded-lg cursor-pointer hover:border-indigo-400 text-sm text-slate-600">
                     <Upload className="w-4 h-4" />
                     {existingIds.length > 0 ? 'Upload a replacement / additional ID (optional)' : "Upload driver's license or ID"}
                     <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" className="hidden"
@@ -205,9 +205,9 @@ const CompleteProfilePage: React.FC = () => {
                     <ul className="mt-2 space-y-1.5">
                       {idFiles.map((file, i) => (
                         <li key={`${file.name}-${i}`} className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 text-sm">
-                          <FileText className="w-4 h-4 text-indigo-500" />
-                          <span className="flex-1 truncate">{file.name}</span>
-                          <button type="button" onClick={() => setIdFiles(prev => prev.filter((_, j) => j !== i))} className="text-slate-400 hover:text-rose-600" aria-label="Remove file"><X className="w-4 h-4" /></button>
+                          <FileText className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="flex-1 min-w-0 truncate">{file.name}</span>
+                          <button type="button" onClick={() => setIdFiles(prev => prev.filter((_, j) => j !== i))} className="w-11 h-11 -my-2 -mr-2 flex items-center justify-center shrink-0 text-slate-400 hover:text-rose-600" aria-label="Remove file"><X className="w-4 h-4" /></button>
                         </li>
                       ))}
                     </ul>
@@ -237,13 +237,13 @@ const CompleteProfilePage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Row label="Other people living with you (name & age)" full><input className={inputCls} value={d.otherOccupants} onChange={e => set('otherOccupants', e.target.value)} /></Row>
                     <Row label="Pets">
-                      <label className="flex items-center gap-2 text-sm text-slate-700 py-2.5">
+                      <label className="flex items-center gap-2 min-h-[44px] text-sm text-slate-700 py-2.5">
                         <input type="checkbox" className="w-4 h-4 accent-indigo-600" checked={d.hasPets} onChange={e => set('hasPets', e.target.checked)} /> I have pets
                       </label>
                     </Row>
                     {d.hasPets ? (
                       <Row label="How many / which pets"><input className={inputCls} value={d.petsWhich} onChange={e => set('petsWhich', e.target.value)} /></Row>
-                    ) : <div />}
+                    ) : <div className="hidden sm:block" />}
                     <Row label="Vehicles (make, model, plate)" hint="optional" full>
                       <input className={inputCls} value={d.vehicles} onChange={e => set('vehicles', e.target.value)} />
                     </Row>
@@ -253,7 +253,7 @@ const CompleteProfilePage: React.FC = () => {
               </div>
 
               <button onClick={submit} disabled={saving}
-                className="mt-8 w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2">
+                className="mt-8 w-full min-h-[48px] py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-2">
                 {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : 'Save my details'}
               </button>
             </>

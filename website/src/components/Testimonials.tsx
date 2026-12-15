@@ -67,7 +67,7 @@ export default function Testimonials() {
                     {testimonials[current].name.charAt(0)}
                   </motion.div>
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-ink sm:whitespace-normal">{testimonials[current].name}</p>
+                    <p className="font-semibold text-ink">{testimonials[current].name}</p>
                     <p className="text-sm text-gray-dark">{testimonials[current].role}</p>
                   </div>
                 </div>
@@ -76,21 +76,27 @@ export default function Testimonials() {
           </AnimatePresence>
 
           <div className="mt-6 flex flex-col gap-4 sm:mt-8 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex justify-center gap-2 sm:justify-start">
+            <div className="flex flex-wrap justify-center sm:justify-start">
               {testimonials.map((_, i) => (
                 <button
                   key={i}
                   onClick={() => setCurrent(i)}
-                  className="relative h-2.5 overflow-hidden rounded-full bg-sand-line transition-all"
-                  style={{ width: i === current ? 40 : 10 }}
+                  type="button"
+                  className="flex h-11 min-w-7 items-center justify-center px-1"
                   aria-label={`Go to testimonial ${i + 1}`}
+                  aria-current={i === current ? 'true' : undefined}
                 >
-                  {i === current && (
-                    <motion.div
-                      layoutId="testimonialProgress"
-                      className="absolute inset-0 rounded-full bg-gradient-to-r from-chelsea to-gold"
-                    />
-                  )}
+                  <span
+                    className="relative block h-2.5 overflow-hidden rounded-full bg-sand-line transition-all"
+                    style={{ width: i === current ? 40 : 10 }}
+                  >
+                    {i === current && (
+                      <motion.span
+                        layoutId="testimonialProgress"
+                        className="absolute inset-0 rounded-full bg-gradient-to-r from-chelsea to-gold"
+                      />
+                    )}
+                  </span>
                 </button>
               ))}
             </div>
@@ -102,6 +108,7 @@ export default function Testimonials() {
               ].map(({ action, label, icon }) => (
                 <motion.button
                   key={label}
+                  type="button"
                   onClick={action}
                   whileHover={{ scale: 1.08 }}
                   whileTap={{ scale: 0.95 }}
@@ -119,17 +126,18 @@ export default function Testimonials() {
           {testimonials.map((t, i) => (
             <motion.button
               key={t.name}
+              type="button"
               onClick={() => setCurrent(i)}
               whileHover={{ y: -4 }}
-              className={`rounded-xl p-4 text-left transition-all duration-300 sm:p-5 ${
+              className={`min-w-0 rounded-xl p-4 text-left transition-all duration-300 sm:p-5 ${
                 current === i
                   ? 'glass glow-teal border-chelsea/20'
                   : 'border border-sand-line hover:bg-chelsea-pale/50'
               }`}
             >
               <p className="text-sm text-body line-clamp-3 sm:line-clamp-2">"{t.quote}"</p>
-              <p className="mt-3 text-xs font-semibold text-ink">{t.name}</p>
-              <p className="text-[10px] text-gray-dark">{t.role}</p>
+              <p className="mt-3 text-sm font-semibold text-ink">{t.name}</p>
+              <p className="text-xs text-gray-dark">{t.role}</p>
             </motion.button>
           ))}
         </div>

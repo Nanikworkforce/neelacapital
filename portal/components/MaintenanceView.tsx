@@ -8,6 +8,7 @@ import {
   Clock, ArrowRight, FileText
 } from 'lucide-react';
 import Modal from './Modal';
+import ViewportPortal from './ViewportPortal';
 import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
 
 interface MaintenanceProps {
@@ -22,6 +23,17 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [selectedTicket, setSelectedTicket] = useState<MaintenanceRequest | null>(null);
+  // Below lg the ticket details open as a full-screen sheet (portaled so it sits above the app shell).
+  const [isBelowLg, setIsBelowLg] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const onChange = () => setIsBelowLg(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const [newRequestDesc, setNewRequestDesc] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   
@@ -290,12 +302,12 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
   };
 
   return (
-    <div className="space-y-6 h-full flex flex-col">
+    <div className="space-y-4 sm:space-y-6 h-full flex flex-col min-w-0">
       {/* Error Message */}
       {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-rose-800 text-sm flex items-center justify-between">
-          <span>{errorMessage}</span>
-          <button onClick={() => setErrorMessage(null)} className="text-rose-600 hover:text-rose-800">
+        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-rose-800 text-sm flex items-center justify-between gap-2">
+          <span className="min-w-0 break-words">{errorMessage}</span>
+          <button onClick={() => setErrorMessage(null)} className="text-rose-600 hover:text-rose-800 inline-flex items-center justify-center min-h-[40px] min-w-[40px] -my-2 -mr-2 flex-shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -304,7 +316,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
       {/* Header & Actions */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 sm:gap-4">
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Maintenance Hub</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-800 break-words">Maintenance Hub</h2>
           <p className="text-slate-500 text-sm sm:text-base">Track repairs, assign vendors, and manage tenant requests.</p>
         </div>
         <div className="flex gap-2 w-full md:w-auto">
@@ -329,10 +341,10 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
           <Filter className="w-4 h-4 text-slate-400 shrink-0" />
           <select 
-            className="flex-1 p-2.5 border border-slate-300 rounded-lg bg-white text-sm font-medium text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
+            className="flex-1 min-w-0 basis-36 md:basis-auto p-2.5 border border-slate-300 rounded-lg bg-white text-sm font-medium text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 min-h-[44px]"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -348,7 +360,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
             <option value="Closed">Closed</option>
           </select>
           <select 
-            className="p-2 border border-slate-300 rounded-lg bg-white text-sm font-medium text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500"
+            className="flex-1 md:flex-none min-w-0 basis-36 md:basis-auto p-2.5 min-h-[44px] border border-slate-300 rounded-lg bg-white text-sm font-medium text-slate-700 outline-none focus:ring-2 focus:ring-indigo-500"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
           >
@@ -362,10 +374,10 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
       </div>
 
       {/* Main Content Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 flex-1 min-h-0 lg:overflow-hidden">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 flex-1 min-h-0 lg:overflow-hidden">
         
         {/* Ticket List */}
-        <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col min-h-0 lg:overflow-hidden">
+        <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col min-h-0 min-w-0 lg:overflow-hidden">
           <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
             <h3 className="font-bold text-slate-800">Active Tickets ({filteredRequests.length})</h3>
           </div>
@@ -375,33 +387,33 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                 key={req.id} 
                 onClick={() => setSelectedTicket(req)}
                 className={`
-                  p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md
+                  p-3 sm:p-4 rounded-lg border transition-all cursor-pointer hover:shadow-md min-w-0
                   ${selectedTicket?.id === req.id 
                     ? 'bg-indigo-50 border-indigo-500 ring-1 ring-indigo-500' 
                     : 'bg-white border-slate-200 hover:border-indigo-300'}
                 `}
               >
-                <div className="flex justify-between items-start mb-2">
-                   <div className="flex items-center gap-2">
+                <div className="flex justify-between items-start gap-2 mb-2">
+                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                       <span className="font-mono text-xs text-slate-500">#{req.id}</span>
                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide border ${getPriorityColor(req.priority)}`}>
                         {req.priority}
                       </span>
-                      <span className="text-sm font-bold text-slate-800">{req.category}</span>
+                      <span className="text-sm font-bold text-slate-800 break-words min-w-0">{req.category}</span>
                    </div>
-                   <span className={`text-xs font-bold px-2 py-1 rounded-full ${getStatusColor(req.status)}`}>
+                   <span className={`text-xs font-bold px-2 py-1 rounded-full flex-shrink-0 whitespace-nowrap ${getStatusColor(req.status)}`}>
                       {req.status}
                    </span>
                 </div>
-                <p className="text-sm text-slate-600 line-clamp-2 mb-3">{req.description}</p>
-                <div className="flex items-center justify-between text-xs text-slate-500">
-                   <div className="flex items-center gap-2">
-                      <User className="w-3 h-3" />
-                      <span>{tenantsMap[req.tenantId]?.name}</span>
+                <p className="text-sm text-slate-600 line-clamp-2 mb-3 break-words">{req.description}</p>
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
+                   <div className="flex items-center gap-2 min-w-0">
+                      <User className="w-3 h-3 flex-shrink-0" />
+                      <span className="truncate">{tenantsMap[req.tenantId]?.name}</span>
                       <span className="text-slate-300">|</span>
-                      <span>{tenantsMap[req.tenantId]?.propertyUnit}</span>
+                      <span className="truncate">{tenantsMap[req.tenantId]?.propertyUnit}</span>
                    </div>
-                   <div className="flex items-center gap-2">
+                   <div className="flex items-center gap-2 flex-shrink-0">
                       <Clock className="w-3 h-3" />
                       <span>{formatDateTime(req.createdAt)}</span>
                    </div>
@@ -415,29 +427,35 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
         </div>
 
         {/* Ticket Details Panel */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col overflow-hidden">
+        {(() => {
+        const detailsPanel = (
+        <div className={`bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden min-w-0 ${
+          selectedTicket
+            ? 'flex max-lg:fixed max-lg:inset-0 max-lg:z-[200] max-lg:h-[100dvh] max-lg:rounded-none max-lg:border-0 max-lg:shadow-2xl'
+            : 'hidden lg:flex'
+        }`}>
           {selectedTicket ? (
              <>
-               <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
-                 <div>
-                   <h3 className="font-bold text-slate-800 flex items-center gap-2">
+               <div className="px-4 py-2 sm:p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center gap-2 flex-shrink-0">
+                 <div className="min-w-0">
+                   <h3 className="font-bold text-slate-800 flex flex-wrap items-center gap-x-2">
                      Ticket Details <span className="text-slate-500 font-normal text-sm">#{selectedTicket.id}</span>
                    </h3>
                  </div>
-                 <button onClick={() => setSelectedTicket(null)} className="text-slate-400 hover:text-slate-600">
+                 <button onClick={() => setSelectedTicket(null)} className="text-slate-400 hover:text-slate-600 inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-2 flex-shrink-0" aria-label="Close ticket details">
                     <X className="w-5 h-5" />
                  </button>
                </div>
                
-               <div className="flex-1 overflow-y-auto p-6 space-y-6">
+               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-6">
                   {/* Status Control */}
                   <div className="space-y-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
-                     <div className="flex items-center justify-between gap-2">
+                     <div className="flex flex-wrap items-center justify-between gap-2">
                        <span className="text-sm font-medium text-slate-700">Current Status</span>
                        <select 
                          value={selectedTicket.status}
                          onChange={(e) => updateTicketStatus(selectedTicket.id, e.target.value as MaintenanceStatus)}
-                         className={`text-sm font-bold border-none rounded focus:ring-0 cursor-pointer bg-transparent ${getStatusColor(selectedTicket.status)}`}
+                         className={`text-sm font-bold border-none rounded focus:ring-0 cursor-pointer bg-transparent min-h-[40px] ${getStatusColor(selectedTicket.status)}`}
                        >
                           <option value={MaintenanceStatus.OPEN}>Open</option>
                           <option value={MaintenanceStatus.UNDER_REVIEW}>Under Review</option>
@@ -461,7 +479,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                              ? `Visit scheduled for ${formatVisitLabel(selectedTicket.scheduledFor)}.`
                              : 'Marked scheduled.',
                          )}
-                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40"
+                         className="min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40"
                        >
                          Confirm scheduled
                        </button>
@@ -469,7 +487,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                          type="button"
                          disabled={isSaving}
                          onClick={() => setWorkflowStatus(selectedTicket.id, MaintenanceStatus.IN_PROGRESS, 'Work started on site.')}
-                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:opacity-40"
+                         className="min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 disabled:opacity-40"
                        >
                          Start work
                        </button>
@@ -477,7 +495,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                          type="button"
                          disabled={isSaving}
                          onClick={() => setWorkflowStatus(selectedTicket.id, MaintenanceStatus.COMPLETED, 'Work completed.')}
-                         className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
+                         className="min-h-[40px] px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
                        >
                          Mark completed
                        </button>
@@ -488,7 +506,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                   {/* Description */}
                   <div>
                      <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Issue Description</h4>
-                     <p className="text-sm text-slate-800 leading-relaxed bg-slate-50 p-3 rounded border border-slate-100">
+                     <p className="text-sm text-slate-800 leading-relaxed bg-slate-50 p-3 rounded border border-slate-100 break-words whitespace-pre-wrap">
                         {selectedTicket.description}
                      </p>
                   </div>
@@ -500,7 +518,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                         <label className="text-xs font-semibold text-slate-500">
                           WO #
                           <input
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
                             defaultValue={selectedTicket.workOrderNumber || ''}
                             onBlur={async (e) => {
                               const val = e.target.value.trim();
@@ -520,7 +538,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                           Scheduled
                           <input
                             type="datetime-local"
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
                             defaultValue={selectedTicket.scheduledFor ? selectedTicket.scheduledFor.slice(0, 16) : ''}
                             onBlur={async (e) => {
                               const val = e.target.value ? new Date(e.target.value).toISOString() : '';
@@ -554,7 +572,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                           <input
                             type="number"
                             step="0.01"
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
                             defaultValue={selectedTicket.estimatedCost ?? ''}
                             onBlur={async (e) => {
                               const n = e.target.value === '' ? null : Number(e.target.value);
@@ -575,7 +593,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                           <input
                             type="number"
                             step="0.01"
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
                             defaultValue={selectedTicket.actualCost ?? ''}
                             onBlur={async (e) => {
                               const n = e.target.value === '' ? null : Number(e.target.value);
@@ -594,7 +612,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                         <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
                           Vendor directory
                           <select
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
                             value={selectedTicket.vendorId || ''}
                             onChange={async (e) => {
                               const vendorId = e.target.value || null;
@@ -647,7 +665,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                         <label className="text-xs font-semibold text-slate-500 sm:col-span-2">
                           Scope of work
                           <textarea
-                            className="mt-1 w-full border rounded-lg px-2 py-1.5 text-sm bg-white min-h-[64px]"
+                            className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white min-h-[64px]"
                             defaultValue={selectedTicket.scopeOfWork || ''}
                             onBlur={async (e) => {
                               const val = e.target.value;
@@ -670,33 +688,33 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                   <div>
                      <h4 className="text-xs font-bold text-slate-500 uppercase mb-2">Assignment</h4>
                      {selectedTicket.assignedTo ? (
-                        <div className="flex items-center justify-between p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
-                           <div className="flex items-center gap-2">
-                              <div className="w-8 h-8 bg-indigo-200 rounded-full flex items-center justify-center text-indigo-700 text-xs font-bold">
+                        <div className="flex items-center justify-between gap-2 p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
+                           <div className="flex items-center gap-2 min-w-0">
+                              <div className="w-8 h-8 flex-shrink-0 bg-indigo-200 rounded-full flex items-center justify-center text-indigo-700 text-xs font-bold">
                                  {selectedTicket.assignedTo.charAt(0)}
                               </div>
-                              <div>
-                                 <p className="text-sm font-bold text-indigo-900">{selectedTicket.assignedTo}</p>
+                              <div className="min-w-0">
+                                 <p className="text-sm font-bold text-indigo-900 break-words">{selectedTicket.assignedTo}</p>
                                  <p className="text-xs text-indigo-600">
                                    {selectedTicket.vendorName ? 'Directory vendor' : 'Assigned Vendor'}
                                  </p>
                               </div>
                            </div>
-                           <button onClick={() => updateTicketStatus(selectedTicket.id, MaintenanceStatus.OPEN)} className="text-xs text-indigo-500 hover:text-indigo-700">Reassign</button>
+                           <button onClick={() => updateTicketStatus(selectedTicket.id, MaintenanceStatus.OPEN)} className="text-xs text-indigo-500 hover:text-indigo-700 min-h-[40px] px-2 flex-shrink-0">Reassign</button>
                         </div>
                      ) : (
                         <div className="flex gap-2">
                            <input 
                              type="text" 
                              placeholder="Enter vendor name..." 
-                             className="flex-1 p-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-900 placeholder-slate-500"
+                             className="flex-1 min-w-0 p-2 min-h-[44px] border border-slate-300 rounded-lg text-sm bg-white text-slate-900 placeholder-slate-500"
                              value={assigneeName}
                              onChange={(e) => setAssigneeName(e.target.value)}
                            />
                            <button 
                              onClick={() => assignTicket(selectedTicket.id)}
                              disabled={!assigneeName}
-                             className="px-3 py-2 bg-slate-800 text-white text-sm font-medium rounded-lg hover:bg-slate-900 disabled:opacity-50"
+                             className="px-3 py-2 min-h-[44px] flex-shrink-0 bg-slate-800 text-white text-sm font-medium rounded-lg hover:bg-slate-900 disabled:opacity-50"
                            >
                               Assign
                            </button>
@@ -717,8 +735,8 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                                     <MessageSquare className="w-4 h-4 text-slate-400" />
                                  )}
                               </div>
-                              <div>
-                                 <p className="text-slate-800"><span className="font-bold text-slate-700">{u.author}:</span> {u.message}</p>
+                              <div className="min-w-0">
+                                 <p className="text-slate-800 break-words"><span className="font-bold text-slate-700">{u.author}:</span> {u.message}</p>
                                  <p className="text-xs text-slate-500">{formatDateTime(u.date)}</p>
                               </div>
                            </div>
@@ -732,7 +750,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                         <input 
                           type="text"
                           placeholder="Add an internal note or update..."
-                          className="flex-1 p-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-900 placeholder-slate-500"
+                          className="flex-1 min-w-0 p-2 min-h-[44px] border border-slate-300 rounded-lg text-sm bg-white text-slate-900 placeholder-slate-500"
                           value={commentText}
                           onChange={(e) => setCommentText(e.target.value)}
                           onKeyDown={(e) => {
@@ -749,7 +767,8 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                                 setCommentText('');
                              }
                           }}
-                          className="p-2 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200"
+                          className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center flex-shrink-0 bg-slate-100 text-slate-600 rounded-lg hover:bg-slate-200"
+                          aria-label="Add update"
                         >
                            <Send className="w-4 h-4" />
                         </button>
@@ -791,7 +810,7 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                               type="button"
                               onClick={handleAttachFile}
                               disabled={isSaving}
-                              className="w-full py-2 border border-dashed border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2 disabled:opacity-50"
+                              className="w-full py-2 min-h-[44px] border border-dashed border-emerald-300 text-emerald-700 rounded-lg text-sm font-medium hover:bg-emerald-100 flex items-center justify-center gap-2 disabled:opacity-50"
                            >
                               <Paperclip className="w-4 h-4" /> {isSaving ? 'Uploading…' : 'Attach Photo / PDF'}
                            </button>
@@ -808,20 +827,23 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
              </div>
           )}
         </div>
+        );
+        return isBelowLg && selectedTicket ? <ViewportPortal>{detailsPanel}</ViewportPortal> : detailsPanel;
+        })()}
       </div>
       
       {/* Quick Add (Preserved for Manager usage) */}
-      <div className="bg-slate-50 border-t border-slate-200 pt-4 px-4 pb-2 -mx-4 -mb-4 md:hidden">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 md:hidden">
          <p className="text-xs font-bold text-slate-500 uppercase mb-2">Quick Add Ticket</p>
          <div className="flex gap-2">
             <input 
                type="text"
                placeholder="Describe issue..."
-               className="flex-1 p-2 border border-slate-300 rounded-lg text-sm bg-white text-slate-900"
+               className="flex-1 min-w-0 p-2 min-h-[44px] border border-slate-300 rounded-lg text-sm bg-white text-slate-900"
                value={newRequestDesc}
                onChange={(e) => setNewRequestDesc(e.target.value)}
             />
-            <button onClick={handleAnalyze} className="p-2 bg-indigo-600 text-white rounded-lg">
+            <button onClick={handleAnalyze} className="p-2 min-h-[44px] min-w-[44px] inline-flex items-center justify-center flex-shrink-0 bg-indigo-600 text-white rounded-lg" aria-label="Add ticket">
                {isAnalyzing ? <Loader2 className="w-4 h-4 animate-spin"/> : <ArrowRight className="w-4 h-4"/>}
             </button>
          </div>

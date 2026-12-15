@@ -4,7 +4,7 @@ import {
   Building2, Users, CreditCard, Receipt, LogOut, Menu, X, Home, Plus,
   MapPin, Wallet, Calendar, FileText, Tag, Wrench, ChevronRight, ChevronDown, ChevronUp,
   AlertCircle, TrendingUp, Mail, Loader2, CheckCircle, XCircle, MessageSquare, DollarSign,
-  ArrowUpRight, Zap, CalendarDays, MessageSquareText, Gavel, Settings, ClipboardList,
+  ArrowUpRight, Zap, CalendarDays, MessageSquareText, Gavel, Settings, ClipboardList, MoreHorizontal,
 } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
 import MaintenanceView from './MaintenanceView';
@@ -612,7 +612,7 @@ const PropertyManagerView: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen flex bg-slate-50 overflow-x-hidden">
-        <aside className="hidden md:flex md:w-64 lg:w-72 flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white border-r border-slate-800/50">
+        <aside className="hidden lg:flex lg:w-72 flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white border-r border-slate-800/50">
           <div className="flex flex-col items-center justify-center min-h-[4.75rem] px-4 py-5 border-b border-white/5">
             <NeelaLogo variant="full" size="sm" showGlow className="shrink-0" />
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-300/90 mt-3">
@@ -1725,6 +1725,20 @@ const PropertyManagerView: React.FC = () => {
   };
 
   const activeNavLabel = navItems.find((n) => n.id === activeTab)?.label ?? 'Overview';
+  // Phones & tablets: main sections one tap away in a bottom bar; the rest live in the drawer ("More").
+  const bottomNavIds: Tab[] = ['overview', 'properties', 'applications', 'payments'];
+  const bottomNavShort: Partial<Record<Tab, string>> = {
+    overview: 'Overview',
+    properties: 'Properties',
+    applications: 'Tenants',
+    payments: 'Payments',
+  };
+  const moreIsActive = !bottomNavIds.includes(activeTab);
+  const goToTab = (id: Tab) => {
+    setActiveTab(id);
+    setMobileOpen(false);
+    window.scrollTo({ top: 0 });
+  };
 
   return (
     <div className="min-h-screen flex bg-slate-50 overflow-x-hidden">
@@ -1732,13 +1746,13 @@ const PropertyManagerView: React.FC = () => {
         <button
           type="button"
           aria-label="Close menu"
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 md:hidden touch-manipulation"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 lg:hidden touch-manipulation"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[min(88vw,18rem)] flex flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white shadow-2xl shadow-black/30 border-r border-slate-800/50 transform transition-transform duration-300 ease-out md:translate-x-0 md:static md:inset-auto md:w-64 lg:w-72 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[min(88vw,18rem)] flex flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white shadow-2xl shadow-black/30 border-r border-slate-800/50 transform transition-transform duration-300 ease-out lg:translate-x-0 lg:static lg:inset-auto lg:w-72 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
@@ -1758,7 +1772,7 @@ const PropertyManagerView: React.FC = () => {
               <button
                 key={id}
                 type="button"
-                onClick={() => { setActiveTab(id); setMobileOpen(false); window.scrollTo({ top: 0 }); }}
+                onClick={() => goToTab(id)}
                 className={`w-full flex items-center gap-3 px-4 py-3.5 sm:py-3 rounded-xl text-sm font-semibold transition-all duration-200 touch-manipulation min-h-[2.75rem] ${
                   isActive
                     ? 'bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 text-white shadow-lg shadow-emerald-500/25'
@@ -1791,7 +1805,7 @@ const PropertyManagerView: React.FC = () => {
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col manager-content-wrap">
-        <header className="manager-mobile-header md:hidden sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/70 px-3 py-2.5 sm:px-4 shadow-sm shadow-slate-200/40 safe-area-top">
+        <header className="manager-mobile-header lg:hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/70 px-2 py-2 sm:px-4 sm:py-2.5 shadow-sm shadow-slate-200/40 safe-area-top">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -1801,16 +1815,20 @@ const PropertyManagerView: React.FC = () => {
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
-            <NeelaLogo variant="full" size="sm" className="shrink-0 min-w-0 max-w-[42vw]" />
-            <div className="min-w-0 flex-1 text-right">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 truncate">
+            {/* Where am I: current section name first, so phones never show just a logo */}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-tight">
                 {activeNavLabel}
+              </h1>
+              <p className="hidden min-[360px]:block text-[10px] font-bold uppercase tracking-wider text-emerald-700 truncate">
+                Property Manager
               </p>
             </div>
+            <NeelaLogo variant="mark" size="xs" className="shrink-0 hidden min-[360px]:inline-flex" />
           </div>
         </header>
 
-        <main className="flex-1 p-3 sm:p-6 lg:p-8 pb-[max(1.25rem,env(safe-area-inset-bottom))] max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-[max(2rem,env(safe-area-inset-bottom))] max-w-7xl w-full mx-auto min-w-0 overflow-x-hidden">
           {noticeFeedback && activeTab !== 'expenses' && activeTab !== 'payments' && (
             <div
               className={`mb-4 rounded-xl border px-3 sm:px-4 py-3 text-sm font-medium flex items-start sm:items-center gap-2 break-words ${
@@ -1831,6 +1849,56 @@ const PropertyManagerView: React.FC = () => {
         </main>
       </div>
 
+      <nav
+        className="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/70 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+        aria-label="Main sections"
+      >
+        <div className="mx-auto max-w-2xl grid grid-cols-5">
+          {bottomNavIds.map((id) => {
+            const item = navItems.find((n) => n.id === id);
+            if (!item) return null;
+            const Icon = item.icon;
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => goToTab(id)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[3.5rem] min-w-0 px-1 text-[10px] min-[380px]:text-[11px] font-semibold touch-manipulation ${
+                  active ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                aria-current={active ? 'page' : undefined}
+              >
+                <span className={`flex items-center justify-center h-7 w-12 max-w-full rounded-full ${active ? 'bg-indigo-50' : ''}`}>
+                  <Icon className="w-5 h-5" />
+                </span>
+                <span className="truncate max-w-full">{bottomNavShort[id] || item.label}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[3.5rem] min-w-0 px-1 text-[10px] min-[380px]:text-[11px] font-semibold touch-manipulation ${
+              moreIsActive ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'
+            }`}
+            aria-label={moreIsActive ? `More sections (current: ${activeNavLabel})` : 'More sections'}
+            aria-expanded={mobileOpen}
+          >
+            <span className={`flex items-center justify-center h-7 w-12 max-w-full rounded-full ${moreIsActive ? 'bg-indigo-50' : ''}`}>
+              <MoreHorizontal className="w-5 h-5" />
+            </span>
+            <span className="truncate max-w-full">More</span>
+            {inquiryUnreadCount > 0 && (
+              <span className="absolute top-1.5 left-1/2 ml-2 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold flex items-center justify-center">
+                {inquiryUnreadCount > 99 ? '99+' : inquiryUnreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+      </nav>
+
         {messageTenant && (
         <ViewportPortal>
         <div
@@ -1847,15 +1915,15 @@ const PropertyManagerView: React.FC = () => {
               placeholder="Move-in instructions, parking, keys, rent follow-up..."
               className="mt-4 w-full rounded-xl border border-slate-200 p-3 text-sm text-slate-900"
             />
-            <div className="flex gap-2 mt-4 justify-end">
-              <button type="button" onClick={() => setMessageTenant(null)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
+            <div className="flex flex-wrap gap-2 mt-4 justify-end">
+              <button type="button" onClick={() => setMessageTenant(null)} className="min-h-11 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={!messageText.trim() || !!actionLoading}
                 onClick={handleSendTenantMessage}
-                className="px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
+                className="min-h-11 px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
               >
                 {actionLoading === `msg-${messageTenant.id}` ? 'Sending…' : 'Send message'}
               </button>
@@ -1892,15 +1960,15 @@ const PropertyManagerView: React.FC = () => {
               placeholder="Check #, Zelle memo..."
               className="mt-1 w-full rounded-xl border border-slate-200 p-2.5 text-sm"
             />
-            <div className="flex gap-2 mt-4 justify-end">
-              <button type="button" onClick={() => setMarkPaidTarget(null)} className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
+            <div className="flex flex-wrap gap-2 mt-4 justify-end">
+              <button type="button" onClick={() => setMarkPaidTarget(null)} className="min-h-11 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={!!actionLoading}
                 onClick={handleMarkPaid}
-                className="px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
+                className="min-h-11 px-4 py-2 text-sm font-semibold bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 disabled:opacity-50"
               >
                 Confirm paid
               </button>

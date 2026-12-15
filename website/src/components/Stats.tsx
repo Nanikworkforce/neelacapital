@@ -17,15 +17,15 @@ function StatCard({ value, label, index }: { value: string; label: string; index
       variants={fadeUp}
       transition={{ duration: 0.7, ease, delay: index * 0.12 }}
       whileHover={{ y: -8, scale: 1.02 }}
-      className="group relative overflow-hidden rounded-2xl border border-chelsea/10 glass p-6 text-center transition-shadow hover:glow-teal sm:p-7"
+      className="group relative min-w-0 overflow-hidden rounded-2xl border border-chelsea/10 glass p-6 text-center transition-shadow hover:glow-teal sm:p-5 lg:p-7"
     >
       <div className="absolute inset-0 bg-gradient-to-br from-chelsea/8 via-transparent to-gold/8 opacity-0 transition-opacity group-hover:opacity-100" />
-      <div className="relative font-display text-4xl font-light min-[400px]:text-5xl sm:text-6xl">
+      <div className="relative font-display text-[clamp(2.25rem,13vw,3rem)] font-light leading-none whitespace-nowrap sm:text-[clamp(1.75rem,5.2vw,3.75rem)]">
         <span className="text-ink">{prefix}</span>
         <span className="text-shimmer">{count}</span>
         <span className="text-ink">{suffix}</span>
       </div>
-      <p className="relative mt-3 font-accent text-[10px] font-semibold tracking-[0.15em] uppercase text-gray-dark sm:mt-4 sm:text-xs sm:tracking-[0.2em]">
+      <p className="relative mt-3 font-accent text-xs font-semibold tracking-[0.15em] uppercase text-gray-dark text-balance sm:mt-4 lg:tracking-[0.2em]">
         {label}
       </p>
     </motion.div>
@@ -47,7 +47,7 @@ export default function Stats() {
           <span className="section-eyebrow">
             Expertise
           </span>
-          <h2 className="section-title mt-4 text-3xl sm:text-4xl">
+          <h2 className="section-title mt-4">
             Numbers That Speak
           </h2>
         </Reveal>

@@ -1,17 +1,28 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useParams } from 'react-router-dom';
 import './index.css';
 import App from './App';
-import TenantLoginPage from './components/TenantLoginPage';
-import AdminLoginPage from './components/AdminLoginPage';
-import PropertyManagerLoginPage from './components/PropertyManagerLoginPage';
-import PropertyManagerSignupPage from './components/PropertyManagerSignupPage';
-import PropertyManagerView from './components/PropertyManagerView';
-import LeaseSigningPage from './components/LeaseSigningPage';
-import ShortStaysPublicPage from './components/ShortStaysPublicPage';
-import CompleteProfilePage from './components/CompleteProfilePage';
 import { isAuthenticated, getCurrentUser } from './services/auth';
+
+// Route pages load only when visited, so the public site and portal do not download the
+// manager dashboard, lease signing (pdf.js) and so on up front. Matters most on phones.
+const TenantLoginPage = lazy(() => import('./components/TenantLoginPage'));
+const AdminLoginPage = lazy(() => import('./components/AdminLoginPage'));
+const PropertyManagerLoginPage = lazy(() => import('./components/PropertyManagerLoginPage'));
+const PropertyManagerSignupPage = lazy(() => import('./components/PropertyManagerSignupPage'));
+const PropertyManagerView = lazy(() => import('./components/PropertyManagerView'));
+const LeaseSigningPage = lazy(() => import('./components/LeaseSigningPage'));
+const ShortStaysPublicPage = lazy(() => import('./components/ShortStaysPublicPage'));
+const CompleteProfilePage = lazy(() => import('./components/CompleteProfilePage'));
+
+function RouteFallback() {
+  return (
+    <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50" role="status" aria-label="Loading">
+      <div className="h-8 w-8 rounded-full border-2 border-indigo-200 border-t-indigo-600 animate-spin" />
+    </div>
+  );
+}
 
 // Baked into the main chunk so each CI deploy gets a fresh hashed filename.
 // Needed when Hostinger CDN has cached a bad HTML body under a prior .js URL.
@@ -67,6 +78,7 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     <BrowserRouter>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* Site-root staff URLs (not under /portal) */}
         <Route path="/admin" element={<AdminEntry />} />
@@ -95,6 +107,7 @@ root.render(
         {/* Default: send bare app hits to portal */}
         <Route path="*" element={<Navigate to="/portal" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   </React.StrictMode>
 );

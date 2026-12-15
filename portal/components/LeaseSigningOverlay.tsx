@@ -1,6 +1,7 @@
 import React, { useCallback, useRef, useState, useEffect } from 'react';
 import { LeaseSigningField, LeaseSigningMetadata } from '../types';
 import { api } from '../services/api';
+import PdfCanvasViewer from './PdfCanvasViewer';
 
 export type LeaseFormValues = Record<string, string | boolean>;
 
@@ -165,27 +166,27 @@ const SignaturePad: React.FC<SignaturePadProps> = ({
       ref={boxRef}
       className={`flex flex-col w-full h-full rounded border border-slate-300 bg-white overflow-hidden ${className}`}
     >
-      <div className="flex items-center justify-between gap-1 px-1 py-0.5 border-b border-slate-200 bg-slate-50 shrink-0">
-        <span className="text-[10px] md:text-xs font-medium text-slate-700 truncate">
+      <div className="flex flex-wrap items-center justify-between gap-1 px-1 py-1 sm:py-0.5 border-b border-slate-200 bg-slate-50 shrink-0">
+        <span className="text-xs font-medium text-slate-700 truncate min-w-0">
           {label}
           {required ? ' *' : ''}
         </span>
-        <div className="flex items-center gap-0.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-1 sm:gap-0.5 shrink-0">
           <button
             type="button"
             onClick={() => setMode(UPLOAD)}
-            className={`px-1.5 py-0.5 text-[10px] font-medium rounded ${mode === UPLOAD ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+            className={`min-h-[36px] sm:min-h-0 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 text-xs sm:text-[10px] font-medium rounded ${mode === UPLOAD ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
           >
             Upload
           </button>
           <button
             type="button"
             onClick={() => setMode(DRAW)}
-            className={`px-1.5 py-0.5 text-[10px] font-medium rounded ${mode === DRAW ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+            className={`min-h-[36px] sm:min-h-0 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 text-xs sm:text-[10px] font-medium rounded ${mode === DRAW ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
           >
             Draw
           </button>
-          <label className={`px-1.5 py-0.5 text-[10px] font-medium rounded cursor-pointer ${mode === UPLOAD ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
+          <label className={`inline-flex items-center min-h-[36px] sm:min-h-0 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 text-xs sm:text-[10px] font-medium rounded cursor-pointer ${mode === UPLOAD ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}`}>
             Choose file
             <input
               type="file"
@@ -196,7 +197,7 @@ const SignaturePad: React.FC<SignaturePadProps> = ({
             />
           </label>
           {value && (
-            <button type="button" onClick={clear} className="px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-200 text-slate-600 hover:bg-slate-300">
+            <button type="button" onClick={clear} className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 text-xs sm:text-[10px] font-medium rounded bg-slate-200 text-slate-600 hover:bg-slate-300">
               Clear
             </button>
           )}
@@ -223,7 +224,7 @@ const SignaturePad: React.FC<SignaturePadProps> = ({
             {value ? (
               <div className="absolute inset-0 flex items-center justify-center bg-slate-50">
                 <img src={value} alt="" className="max-w-full max-h-full object-contain" />
-                <label className="absolute bottom-1 right-1 px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-200 text-slate-600 cursor-pointer hover:bg-slate-300">
+                <label className="absolute bottom-1 right-1 px-2.5 sm:px-1.5 py-1.5 sm:py-0.5 text-xs sm:text-[10px] font-medium rounded bg-slate-200 text-slate-600 cursor-pointer hover:bg-slate-300">
                   Replace
                   <input
                     type="file"
@@ -236,7 +237,7 @@ const SignaturePad: React.FC<SignaturePadProps> = ({
               </div>
             ) : (
               <label className="absolute inset-0 flex items-center justify-center cursor-pointer bg-slate-50 hover:bg-slate-100 border-2 border-dashed border-slate-300 rounded">
-                <span className="text-[10px] md:text-xs text-slate-500 px-2 text-center">PNG or JPEG</span>
+                <span className="text-xs text-slate-500 px-2 text-center">PNG or JPEG</span>
                 <input
                   type="file"
                   accept="image/png,image/jpeg,image/jpg"
@@ -282,6 +283,8 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
   const pdfUrl = (pdfUrlOverride != null && pdfUrlOverride !== '') ? pdfUrlOverride : metadata.pdfUrl;
   const [values, setValues] = useState<LeaseFormValues>(() => getInitialValues(fields));
   const [submitting, setSubmitting] = useState(false);
+  const [pdfViewFailed, setPdfViewFailed] = useState(false);
+  useEffect(() => { setPdfViewFailed(false); }, [pdfUrl]);
   const [submitMessage, setSubmitMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const update = useCallback(
@@ -337,39 +340,45 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
   const signatureFields = fields.filter((f) => f.type === 'signature');
 
   return (
-    <div className="w-full flex flex-col lg:flex-row gap-0 min-h-[80vh]">
+    <div className="w-full min-w-0 flex flex-col lg:flex-row gap-0 lg:min-h-[80dvh]">
 
       {/* LEFT — PDF viewer (read-only, full scroll) */}
       <div className="flex-1 min-w-0 border-b lg:border-b-0 lg:border-r border-slate-200">
-        <div className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 px-4 py-2">
+        <div className="lg:sticky top-0 z-10 bg-slate-100 border-b border-slate-200 px-4 py-2">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Lease Document — Read carefully before signing</p>
         </div>
-        <object
-          data={pdfUrl}
-          type="application/pdf"
-          className="w-full block"
-          style={{ height: 'calc(100vh - 120px)', minHeight: '500px' }}
-        >
-          <iframe
+        {pdfViewFailed ? (
+          <div className="flex flex-col items-center justify-center gap-3 px-4 py-10 text-center bg-slate-100 min-h-[240px]">
+            <p className="text-sm text-slate-600">The lease preview could not be shown here.</p>
+            <a
+              href={pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700"
+            >
+              Open lease PDF
+            </a>
+          </div>
+        ) : (
+          <PdfCanvasViewer
+            key={pdfUrl}
             src={pdfUrl}
-            title="Lease PDF"
-            className="w-full block"
-            style={{ height: 'calc(100vh - 120px)', minHeight: '500px' }}
+            className="w-full h-[70dvh] lg:h-[calc(100dvh-120px)] lg:min-h-[500px] overflow-auto"
+            onError={() => setPdfViewFailed(true)}
           />
-        </object>
+        )}
       </div>
 
       {/* RIGHT — Signing form (fixed panel, its own scroll) */}
       <div
-        className="w-full lg:w-96 flex-shrink-0 flex flex-col bg-white"
-        style={{ maxHeight: 'calc(100vh - 120px)', overflowY: 'auto' }}
+        className="w-full lg:w-96 flex-shrink-0 flex flex-col bg-white lg:max-h-[calc(100dvh-120px)] lg:overflow-y-auto"
       >
-        <div className="sticky top-0 z-10 bg-indigo-600 px-5 py-3">
+        <div className="lg:sticky top-0 z-10 bg-indigo-600 px-4 sm:px-5 py-3">
           <p className="text-sm font-bold text-white">Sign Your Lease</p>
           <p className="text-xs text-indigo-200 mt-0.5">Complete all fields marked with *</p>
         </div>
 
-        <div className="flex flex-col gap-5 p-5">
+        <div className="flex flex-col gap-5 p-4 sm:p-5">
 
           {/* Checkboxes */}
           {checkboxFields.length > 0 && (
@@ -388,9 +397,9 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
                     type="checkbox"
                     checked={!!values[field.id]}
                     onChange={(e) => update(field.id, e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500 shrink-0"
+                    className="mt-0.5 w-5 h-5 sm:w-4 sm:h-4 rounded border-slate-400 text-indigo-600 focus:ring-indigo-500 shrink-0"
                   />
-                  <span className="text-sm text-slate-700">
+                  <span className="text-sm text-slate-700 min-w-0 break-words">
                     {field.label}
                     {field.required && <span className="text-red-500 ml-1">*</span>}
                   </span>
@@ -414,7 +423,7 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
                     value={(values[field.id] as string) ?? ''}
                     onChange={(e) => update(field.id, e.target.value)}
                     placeholder={field.id.includes('date') ? 'MM/DD/YYYY' : field.label}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                   />
                 </div>
               ))}
@@ -431,7 +440,7 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
                     {field.label}
                     {field.required && <span className="text-red-500 ml-1">*</span>}
                   </label>
-                  <div className="h-28 rounded-lg border border-slate-300 overflow-hidden">
+                  <div className="h-44 sm:h-32 lg:h-28 rounded-lg border border-slate-300 overflow-hidden">
                     <SignaturePad
                       fieldId={field.id}
                       label={field.label}
@@ -463,7 +472,7 @@ const LeaseSigningOverlay: React.FC<LeaseSigningOverlayProps> = ({
               type="button"
               onClick={handleSubmit}
               disabled={submitting}
-              className="w-full py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
+              className="w-full min-h-[48px] py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
             >
               {submitting ? 'Submitting…' : 'Complete & Sign Lease'}
             </button>

@@ -739,7 +739,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full lg:w-auto lg:flex-shrink-0">
           <button 
             onClick={onReviewApplications}
-            className={`relative px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-bold text-sm transition-all focus:outline-none focus:ring-4 focus:ring-indigo-500/30 ${
+            className={`relative min-h-[44px] px-4 sm:px-5 py-2.5 sm:py-3 rounded-xl font-bold text-sm transition-all focus:outline-none focus:ring-4 focus:ring-indigo-500/30 ${
               newApplications > 0 
                 ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-xl shadow-blue-500/30 hover:shadow-2xl group' 
                 : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -791,7 +791,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                       {pnlSummary.portfolio.netIncome >= 0 ? '' : '−'}
                       ${Math.abs(pnlSummary.portfolio.netIncome).toLocaleString()} NOI
                     </p>
-                    <p className="text-xs text-stone-500 mt-0.5">
+                    <p className="text-xs text-stone-500 mt-0.5 break-words">
                       Income ${pnlSummary.portfolio.totalIncome.toLocaleString()} · Expenses ${pnlSummary.portfolio.totalExpenses.toLocaleString()}
                     </p>
                   </>
@@ -845,8 +845,8 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       {managerExpenses.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
           <div className="flex items-center justify-between gap-3 mb-3">
-            <div className="flex items-center gap-2">
-              <div className="dash-stat-icon dash-stat-icon--amber">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="dash-stat-icon dash-stat-icon--amber flex-shrink-0">
                 <Receipt className="w-4 h-4" />
               </div>
               <h3 className="font-bold text-slate-900 text-sm sm:text-base">Recent Expenses</h3>
@@ -855,7 +855,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               <button
                 type="button"
                 onClick={onNavigateToIncomeStatement}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
+                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 min-h-[40px] flex-shrink-0"
               >
                 View all <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -875,7 +875,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                     {e.createdByName ? ` · ${e.createdByName}` : ''}
                   </p>
                 </div>
-                <p className="text-sm font-bold text-rose-700 flex-shrink-0">${(e.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
+                <p className="text-sm font-bold text-rose-700 flex-shrink-0 tabular-nums">${(e.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</p>
               </div>
             ))}
           </div>
@@ -902,7 +902,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                 window.location.hash = action.href.replace('#', '');
               }
             }}
-            className="group bg-white/95 backdrop-blur-sm p-4 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl border-2 border-slate-200 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 transform hover:-translate-y-1 sm:hover:-translate-y-1.5 focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
+            className="group min-w-0 bg-white/95 backdrop-blur-sm p-3 min-[360px]:p-4 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl border-2 border-slate-200 hover:border-indigo-300 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 transform hover:-translate-y-1 sm:hover:-translate-y-1.5 focus:outline-none focus:ring-4 focus:ring-indigo-500/20"
             aria-label={`Quick action: ${action.label}`}
           >
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
@@ -920,46 +920,46 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       </div>
 
       {/* Main Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
-        <div className="bg-gradient-to-br from-white via-emerald-50/30 to-white p-5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-emerald-500/5 hover:shadow-xl hover:shadow-emerald-500/10 hover:border-emerald-200 transition-all duration-300 group">
-          <div className="flex items-start justify-between mb-4 sm:mb-5">
-            <div className="p-3 sm:p-3.5 lg:p-4 bg-gradient-to-br from-emerald-100 to-emerald-200 rounded-xl sm:rounded-2xl shadow-md">
-              <DollarSign className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-emerald-700" />
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5">
+        <div className="bg-gradient-to-br from-white via-emerald-50/30 to-white p-3.5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-emerald-500/5 hover:shadow-xl hover:shadow-emerald-500/10 hover:border-emerald-200 transition-all duration-300 group min-w-0">
+          <div className="flex items-start justify-between gap-2 mb-3 sm:mb-5">
+            <div className="p-2 sm:p-3.5 lg:p-4 flex-shrink-0 bg-gradient-to-br from-emerald-100 to-emerald-200 rounded-xl sm:rounded-2xl shadow-md">
+              <DollarSign className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-emerald-700" />
             </div>
-            <span className="text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 bg-emerald-100 text-emerald-700 rounded-full border border-emerald-200">
+            <span className="text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 bg-emerald-100 text-emerald-700 rounded-full border border-emerald-200">
               +12.5%
             </span>
           </div>
-          <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight">${totalRevenue.toLocaleString()}</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">${totalRevenue.toLocaleString()}</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Monthly Revenue</p>
-          <div className="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center text-xs text-slate-600 font-medium">
+          <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center text-xs text-slate-600 font-medium">
             <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2 text-emerald-600 flex-shrink-0" />
             <span className="truncate">On track for monthly target</span>
           </div>
         </div>
 
-        <div className="relative bg-gradient-to-br from-white via-rose-50/30 to-white p-5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-rose-500/5 hover:shadow-xl hover:shadow-rose-500/10 hover:border-rose-300 transition-all duration-300 group">
+        <div className="relative bg-gradient-to-br from-white via-rose-50/30 to-white p-3.5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-rose-500/5 hover:shadow-xl hover:shadow-rose-500/10 hover:border-rose-300 transition-all duration-300 group min-w-0">
           {overdueAmount > 0 && (
             <div className="absolute -top-3 -right-3 bg-red-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-lg animate-pulse flex items-center gap-1 z-10">
               <Clock className="w-3 h-3" />
               HURRY!
             </div>
           )}
-          <div className="flex items-start justify-between mb-4 sm:mb-5">
-            <div className="p-3 sm:p-3.5 lg:p-4 bg-gradient-to-br from-rose-100 to-rose-200 rounded-xl sm:rounded-2xl shadow-md group-hover:scale-110 transition-transform duration-300">
-              <AlertCircle className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-rose-700" />
+          <div className="flex items-start justify-between gap-2 mb-3 sm:mb-5">
+            <div className="p-2 sm:p-3.5 lg:p-4 flex-shrink-0 bg-gradient-to-br from-rose-100 to-rose-200 rounded-xl sm:rounded-2xl shadow-md group-hover:scale-110 transition-transform duration-300">
+              <AlertCircle className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-rose-700" />
             </div>
-            <span className="text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 bg-rose-100 text-rose-700 rounded-full border border-rose-200 group-hover:bg-rose-200 group-hover:border-rose-300 transition-colors">
+            <span className="text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 bg-rose-100 text-rose-700 rounded-full border border-rose-200 group-hover:bg-rose-200 group-hover:border-rose-300 transition-colors">
               <span className="hidden sm:inline">Needs Attention</span>
               <span className="sm:hidden">Attention</span>
             </span>
           </div>
-          <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight">${overdueAmount.toLocaleString()}</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">${overdueAmount.toLocaleString()}</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Outstanding Rent</p>
-          <div className="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100">
+          <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100">
             <button 
               onClick={() => setShowSendRemindersModal(true)}
-              className="relative text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center group-hover:gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-rose-500/30 rounded px-1"
+              className="relative min-h-[40px] text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center group-hover:gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-rose-500/30 rounded px-1"
             >
               <span className="hidden sm:inline">Send Reminders</span>
               <span className="sm:hidden">Reminders</span>
@@ -968,18 +968,18 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-white via-blue-50/30 to-white p-5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-blue-500/5 hover:shadow-xl hover:shadow-blue-500/10 hover:border-blue-200 transition-all duration-300 group">
-          <div className="flex items-start justify-between mb-4 sm:mb-5">
-            <div className="p-3 sm:p-3.5 lg:p-4 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl sm:rounded-2xl shadow-md">
-              <Users className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-blue-700" />
+        <div className="bg-gradient-to-br from-white via-blue-50/30 to-white p-3.5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-blue-500/5 hover:shadow-xl hover:shadow-blue-500/10 hover:border-blue-200 transition-all duration-300 group min-w-0">
+          <div className="flex items-start justify-between gap-2 mb-3 sm:mb-5">
+            <div className="p-2 sm:p-3.5 lg:p-4 flex-shrink-0 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl sm:rounded-2xl shadow-md">
+              <Users className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-blue-700" />
             </div>
-            <span className="text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 bg-blue-100 text-blue-700 rounded-full border border-blue-200">
+            <span className="text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 bg-blue-100 text-blue-700 rounded-full border border-blue-200">
               Optimal
             </span>
           </div>
-          <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight">{occupancyRate}%</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">{occupancyRate}%</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Occupancy Rate</p>
-          <div className="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center gap-2 sm:gap-3">
+          <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center gap-2 sm:gap-3">
             <div className="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden shadow-inner">
               <div 
                 className="bg-gradient-to-r from-blue-500 to-blue-600 h-full rounded-full transition-all duration-700 shadow-sm"
@@ -990,26 +990,26 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
           </div>
         </div>
 
-        <div className="relative bg-gradient-to-br from-white via-amber-50/30 to-white p-5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-amber-500/5 hover:shadow-xl hover:shadow-amber-500/10 hover:border-amber-300 transition-all duration-300 group">
+        <div className="relative bg-gradient-to-br from-white via-amber-50/30 to-white p-3.5 sm:p-6 lg:p-7 rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-lg shadow-amber-500/5 hover:shadow-xl hover:shadow-amber-500/10 hover:border-amber-300 transition-all duration-300 group min-w-0">
           {openTickets > 0 && (
             <div className="absolute -top-3 -right-3 bg-orange-500 text-white text-[10px] font-bold px-2.5 py-1 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200 shadow-lg animate-pulse flex items-center gap-1 z-10">
               <Zap className="w-3 h-3" />
               HURRY!
             </div>
           )}
-          <div className="flex items-start justify-between mb-4 sm:mb-5">
-            <div className="p-3 sm:p-3.5 lg:p-4 bg-gradient-to-br from-amber-100 to-amber-200 rounded-xl sm:rounded-2xl shadow-md group-hover:scale-110 transition-transform duration-300">
-              <CheckCircle2 className="w-6 h-6 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-amber-700" />
+          <div className="flex items-start justify-between gap-2 mb-3 sm:mb-5">
+            <div className="p-2 sm:p-3.5 lg:p-4 flex-shrink-0 bg-gradient-to-br from-amber-100 to-amber-200 rounded-xl sm:rounded-2xl shadow-md group-hover:scale-110 transition-transform duration-300">
+              <CheckCircle2 className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-amber-700" />
             </div>
-            <span className={`text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border transition-colors ${
+            <span className={`text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 rounded-full border transition-colors ${
               openTickets > 3 ? 'bg-rose-100 text-rose-700 border-rose-200 group-hover:bg-rose-200 group-hover:border-rose-300' : 'bg-amber-100 text-amber-700 border-amber-200 group-hover:bg-amber-200 group-hover:border-amber-300'
             }`}>
               {openTickets > 3 ? 'High' : 'Normal'}
             </span>
           </div>
-          <h3 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight">{openTickets}</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">{openTickets}</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Open Tickets</p>
-          <div className="mt-4 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100">
+          <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100">
             <button 
               onClick={() => {
                 if (onNavigateToMaintenance) {
@@ -1019,7 +1019,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                   window.dispatchEvent(new HashChangeEvent('hashchange'));
                 }
               }}
-              className="text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center group-hover:gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/30 rounded px-1"
+              className="min-h-[40px] text-xs font-bold text-amber-600 hover:text-amber-700 flex items-center group-hover:gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/30 rounded px-1"
             >
               <span className="hidden sm:inline">View All Tickets</span>
               <span className="sm:hidden">View All</span>
@@ -1045,7 +1045,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               </div>
             </div>
           </div>
-          <div className="h-56 sm:h-64 xl:h-72 w-full min-w-0">
+          <div className="h-48 sm:h-64 xl:h-72 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={revenueData} margin={{ top: 12, right: screenSize.isSmall ? 4 : 12, left: screenSize.isSmall ? -8 : 0, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -1053,12 +1053,15 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                   dataKey="name" 
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#64748b', fontSize: 12 }}
+                  tick={{ fill: '#64748b', fontSize: screenSize.isSmall ? 10 : 12 }}
+                  interval={screenSize.isSmall ? 'preserveStartEnd' : 0}
+                  minTickGap={screenSize.isSmall ? 4 : 8}
                 />
                 <YAxis 
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fill: '#64748b', fontSize: 12 }}
+                  width={screenSize.isSmall ? 40 : 56}
+                  tick={{ fill: '#64748b', fontSize: screenSize.isSmall ? 10 : 12 }}
                   tickFormatter={(value) => `$${value / 1000}k`}
                 />
                 <Tooltip 
@@ -1099,7 +1102,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               Total: {maintenance.length}
             </div>
           </div>
-          <div className="h-56 sm:h-64 xl:h-72 relative w-full min-w-0">
+          <div className="h-52 sm:h-64 xl:h-72 relative w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
@@ -1171,7 +1174,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                 window.dispatchEvent(new HashChangeEvent('hashchange'));
               }
             }}
-            className="group flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors text-sm sm:text-base"
+            className="group flex items-center gap-2 min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors text-sm sm:text-base"
           >
             <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span className="hidden sm:inline">Manage Properties</span>
@@ -1186,7 +1189,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <select
               value={filterBedrooms === '' ? '' : String(filterBedrooms)}
               onChange={e => setFilterBedrooms(e.target.value === '' ? '' : Number(e.target.value))}
-              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
+              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 min-h-[40px] text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
             >
               <option value="">Bedrooms: Any</option>
               {[1, 2, 3, 4, 5].map(n => (
@@ -1196,7 +1199,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <select
               value={filterBathrooms === '' ? '' : String(filterBathrooms)}
               onChange={e => setFilterBathrooms(e.target.value === '' ? '' : Number(e.target.value))}
-              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
+              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 min-h-[40px] text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
             >
               <option value="">Bathrooms: Any</option>
               {[1, 2, 3, 4].map(n => (
@@ -1206,7 +1209,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <select
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value as '' | 'occupied' | 'vacant' | 'coming_soon')}
-              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
+              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 min-h-[40px] text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[8.5rem]"
             >
               <option value="">Status: Any</option>
               <option value="vacant">Vacant</option>
@@ -1216,7 +1219,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <select
               value={filterArea}
               onChange={e => setFilterArea(e.target.value)}
-              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[9rem]"
+              className="text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 min-h-[40px] text-slate-800 min-w-0 flex-1 sm:flex-none sm:min-w-[9rem]"
             >
               <option value="">Area: Any</option>
               {dashboardAreaOptions.map(area => (
@@ -1226,7 +1229,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             <button
               type="button"
               onClick={applyDashboardFilters}
-              className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg"
+              className="px-3 py-1.5 min-h-[40px] bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg"
             >
               Apply
             </button>
@@ -1234,7 +1237,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               <button
                 type="button"
                 onClick={clearDashboardFilters}
-                className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-medium rounded-lg"
+                className="px-3 py-1.5 min-h-[40px] bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-medium rounded-lg"
               >
                 Clear filters
               </button>
@@ -1340,7 +1343,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                 <button
                   type="button"
                   onClick={() => setDashboardPropertiesToShow(prev => Math.min(prev + DASHBOARD_PROPERTIES_PAGE_SIZE, filteredDashboardProperties.length))}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors font-medium"
+                  className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-2.5 bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100 transition-colors font-medium"
                 >
                   Load more ({filteredDashboardProperties.length - dashboardPropertiesToShow} remaining)
                   <ChevronRight className="w-4 h-4" />
@@ -1349,7 +1352,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                   <button
                     type="button"
                     onClick={onNavigateToSettings}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm"
+                    className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-2.5 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm"
                   >
                     View all in Settings
                   </button>
@@ -1407,7 +1410,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                       setSelectedTenantId(t.id);
                       setShowSendRemindersModal(true);
                     }}
-                    className="w-full sm:w-auto opacity-100 sm:opacity-0 sm:group-hover:opacity-100 px-3 py-1.5 bg-white border border-rose-200 text-rose-700 rounded-lg hover:bg-rose-50 hover:border-rose-300 hover:shadow-md text-xs sm:text-sm font-medium transition-all"
+                    className="w-full sm:w-auto opacity-100 sm:opacity-0 sm:group-hover:opacity-100 px-3 py-1.5 min-h-[40px] bg-white border border-rose-200 text-rose-700 rounded-lg hover:bg-rose-50 hover:border-rose-300 hover:shadow-md text-xs sm:text-sm font-medium transition-all"
                   >
                     Send Notice
                   </button>
@@ -1483,24 +1486,24 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       {showActivityLog && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+            className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm"
             style={{ position: 'fixed', inset: 0 }}
             onClick={() => setShowActivityLog(false)}
           >
             <div
-              className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[min(88dvh,90vh)] overflow-hidden flex flex-col"
+              className="bg-white rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-2xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(88dvh,90vh)] overflow-hidden flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-                <div>
+              <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 flex-shrink-0">
+                <div className="min-w-0">
                   <h3 className="text-lg font-bold text-slate-800">Activity Log</h3>
                   <p className="text-xs text-slate-500">Recent staff actions across the portal</p>
                 </div>
-                <button type="button" onClick={() => setShowActivityLog(false)} className="text-slate-400 hover:text-slate-700 text-sm font-medium">
+                <button type="button" onClick={() => setShowActivityLog(false)} className="text-slate-400 hover:text-slate-700 text-sm font-medium min-h-[44px] px-3 -mr-2 flex-shrink-0">
                   Close
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-2">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-2">
                 {activityLogLoading && (
                   <p className="text-sm text-slate-500 text-center py-8">Loading activity…</p>
                 )}
@@ -1512,8 +1515,8 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                 )}
                 {activityLogRows.map((row) => (
                   <div key={row.id} className="rounded-lg border border-slate-100 bg-slate-50/80 px-3 py-2.5">
-                    <p className="text-sm font-medium text-slate-800">{row.summary || row.action}</p>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-sm font-medium text-slate-800 break-words">{row.summary || row.action}</p>
+                    <p className="text-xs text-slate-500 mt-0.5 break-words">
                       {row.actor_label || 'System'}
                       {row.tenant_name ? ` · ${row.tenant_name}` : ''}
                       {row.created_at ? ` · ${formatRelativeTimeAgo(row.created_at)}` : ''}
@@ -1530,22 +1533,22 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       {showPropertyModal && selectedProperty && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
           style={{ position: 'fixed', inset: 0 }}
           onClick={() => setShowPropertyModal(false)}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[min(92dvh,90vh)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
+            className="bg-white rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-2xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-hidden animate-in zoom-in-95 duration-200 flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-4 sm:p-6 border-b border-slate-200 bg-gradient-to-r from-indigo-50 to-white">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
+            <div className="flex items-center justify-between gap-2 p-4 sm:p-6 border-b border-slate-200 bg-gradient-to-r from-indigo-50 to-white flex-shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 bg-indigo-100 text-indigo-600 rounded-lg flex-shrink-0">
                   <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
                 </div>
-                <div>
-                  <h3 className="text-lg sm:text-xl font-bold text-slate-800">{selectedProperty.name}</h3>
+                <div className="min-w-0">
+                  <h3 className="text-lg sm:text-xl font-bold text-slate-800 break-words">{selectedProperty.name}</h3>
                   <p className="text-xs sm:text-sm text-slate-500">Property Details</p>
                   <span className={`inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full ${selectedProperty.status === 'occupied' ? 'bg-rose-100 text-rose-700' : selectedProperty.status === 'coming_soon' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
                     {selectedProperty.status === 'occupied' ? 'Occupied' : selectedProperty.status === 'coming_soon' ? 'Coming Soon' : 'Vacant'}
@@ -1554,7 +1557,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               </div>
               <button
                 onClick={() => setShowPropertyModal(false)}
-                className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"
+                className="text-slate-400 hover:text-slate-600 hover:bg-slate-100 p-1.5 rounded-lg transition-colors flex-shrink-0 inline-flex items-center justify-center min-h-[44px] min-w-[44px]"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
@@ -1562,7 +1565,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <div className="space-y-6">
                 {/* Property Image */}
                 {selectedProperty.image && (
@@ -1584,7 +1587,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-semibold text-slate-500 uppercase mb-1">Location</p>
-                      <p className="text-sm sm:text-base font-medium text-slate-800">
+                      <p className="text-sm sm:text-base font-medium text-slate-800 break-words">
                         {selectedProperty.address}
                       </p>
                       <p className="text-sm text-slate-600">
@@ -1688,7 +1691,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
             </div>
 
             {/* Footer */}
-            <div className="flex gap-3 p-4 sm:p-6 border-t border-slate-200 bg-slate-50">
+            <div className="flex flex-wrap gap-3 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 border-t border-slate-200 bg-slate-50 flex-shrink-0">
               <button
                 onClick={() => {
                   setShowPropertyModal(false);
@@ -1699,14 +1702,14 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                     window.dispatchEvent(new HashChangeEvent('hashchange'));
                   }
                 }}
-                className="flex-1 px-4 py-2.5 sm:py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium transition-colors text-sm sm:text-base flex items-center justify-center gap-2"
+                className="flex-1 min-h-[44px] px-4 py-2.5 sm:py-3 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium transition-colors text-sm sm:text-base flex items-center justify-center gap-2"
               >
                 <Settings className="w-4 h-4" />
                 Manage Property
               </button>
               <button
                 onClick={() => setShowPropertyModal(false)}
-                className="px-4 py-2.5 sm:py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 font-medium transition-colors text-sm sm:text-base"
+                className="min-h-[44px] px-4 py-2.5 sm:py-3 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 font-medium transition-colors text-sm sm:text-base"
               >
                 Close
               </button>
@@ -1720,10 +1723,10 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
       {showSendRemindersModal && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center backdrop-blur-sm"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
           style={{ position: 'fixed', inset: 0 }}
         >
-          <div className="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-in zoom-in-95">
+          <div className="bg-white p-4 sm:p-6 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain animate-in zoom-in-95">
             <h3 className="text-xl font-bold text-slate-800 mb-4">
               {selectedTenantId ? 'Send Legal Notice' : 'Send Reminder Notice'}
             </h3>
@@ -1776,14 +1779,14 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               )}
             </div>
 
-            <div className="flex gap-3 mt-6">
+            <div className="flex flex-wrap gap-3 mt-6">
               <button 
                 onClick={() => { 
                   setShowSendRemindersModal(false); 
                   setSelectedTenantId(''); 
                   setSelectedNoticeType('Notice of Late Rent'); 
                 }}
-                className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+                className="flex-1 min-h-[44px] px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
                 disabled={isSendingNotice}
               >
                 Cancel
@@ -1791,7 +1794,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               <button 
                 onClick={handleSendNotice}
                 disabled={isSendingNotice || !selectedTenantId}
-                className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 font-medium disabled:bg-slate-400 disabled:cursor-not-allowed"
+                className="flex-1 min-h-[44px] px-4 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 font-medium disabled:bg-slate-400 disabled:cursor-not-allowed"
               >
                 {isSendingNotice ? 'Sending...' : 'Send Notice'}
               </button>

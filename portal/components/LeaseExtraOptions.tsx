@@ -8,13 +8,13 @@ interface Props {
   depositAmount?: number;
 }
 
-const inputCls = 'w-full p-2 border border-slate-300 rounded-lg text-sm';
+const inputCls = 'w-full min-w-0 min-h-[44px] sm:min-h-[38px] p-2 border border-slate-300 rounded-lg text-sm';
 const labelCls = 'block text-xs font-medium text-slate-600 mb-1';
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="sm:col-span-2 pt-3 border-t border-slate-200">
     <h5 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">{title}</h5>
-    <div className="grid sm:grid-cols-2 gap-3">{children}</div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">{children}</div>
   </div>
 );
 
@@ -26,7 +26,7 @@ const Text: React.FC<{
   type?: string;
   wide?: boolean;
 }> = ({ label, value, onChange, placeholder, type = 'text', wide }) => (
-  <div className={wide ? 'sm:col-span-2' : undefined}>
+  <div className={wide ? 'sm:col-span-2 min-w-0' : 'min-w-0'}>
     <label className={labelCls}>{label}</label>
     <input type={type} className={inputCls} value={value} placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)} />
@@ -41,7 +41,7 @@ const YesNo: React.FC<{
   no?: string;
   allowDefault?: string;
 }> = ({ label, value, onChange, yes = 'Yes', no = 'No', allowDefault }) => (
-  <div>
+  <div className="min-w-0">
     <label className={labelCls}>{label}</label>
     <select className={inputCls}
       value={value === null ? '' : value ? 'yes' : 'no'}
@@ -54,7 +54,7 @@ const YesNo: React.FC<{
 );
 
 const Tick: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void }> = ({ label, checked, onChange }) => (
-  <label className="flex items-center gap-2 text-sm cursor-pointer">
+  <label className="flex items-center gap-2 text-sm cursor-pointer min-h-[40px]">
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     {label}
   </label>
@@ -160,7 +160,7 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
       </Section>
 
       <Section title="Utilities included">
-        <div className="sm:col-span-2 flex flex-wrap gap-4">
+        <div className="sm:col-span-2 flex flex-wrap gap-x-4 gap-y-1">
           <Tick label="Water" checked={o.utilitiesIncluded.water} onChange={(v) => setUtil({ water: v })} />
           <Tick label="Electricity" checked={o.utilitiesIncluded.electricity} onChange={(v) => setUtil({ electricity: v })} />
           <Tick label="Gas" checked={o.utilitiesIncluded.gas} onChange={(v) => setUtil({ gas: v })} />
@@ -184,7 +184,7 @@ const LeaseExtraOptions: React.FC<Props> = ({ leaseOptions: o, setLeaseOptions, 
       </Section>
 
       <Section title="Payment methods">
-        <div className="sm:col-span-2 flex flex-wrap gap-4">
+        <div className="sm:col-span-2 flex flex-wrap gap-x-4 gap-y-1">
           <Tick label="Zelle" checked={o.payZelle} onChange={(v) => set({ payZelle: v })} />
           <Tick label="ACH" checked={o.payAch} onChange={(v) => set({ payAch: v })} />
           <Tick label="Cash" checked={o.payCash} onChange={(v) => set({ payCash: v })} />

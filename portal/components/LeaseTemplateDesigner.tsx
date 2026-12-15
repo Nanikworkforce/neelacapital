@@ -346,11 +346,11 @@ const LeaseTemplateDesigner: React.FC = () => {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+    <div className="space-y-4 min-w-0">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 min-w-0">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+          <div className="min-w-0">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
               <FileText className="w-5 h-5 text-indigo-600" />
               Lease PDF Templates
             </h2>
@@ -359,7 +359,7 @@ const LeaseTemplateDesigner: React.FC = () => {
               New leases freeze that published version so older signed docs stay unchanged.
             </p>
           </div>
-          <label className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer ${
+          <label className={`inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-xl text-sm font-semibold cursor-pointer w-full min-[480px]:w-auto ${
             busy || !templateId ? 'bg-slate-200 text-slate-500' : 'bg-indigo-600 text-white hover:bg-indigo-700'
           }`}>
             <Upload className="w-4 h-4" />
@@ -375,10 +375,10 @@ const LeaseTemplateDesigner: React.FC = () => {
         </div>
 
         <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <label className="text-sm">
+          <label className="text-sm min-w-0">
             <span className="font-semibold text-slate-700">Template</span>
             <select
-              className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="mt-1 w-full max-w-full min-h-11 border border-slate-300 rounded-lg px-3 py-2"
               value={templateId ?? ''}
               onChange={(e) => setTemplateId(Number(e.target.value))}
             >
@@ -387,10 +387,10 @@ const LeaseTemplateDesigner: React.FC = () => {
               ))}
             </select>
           </label>
-          <label className="text-sm">
+          <label className="text-sm min-w-0">
             <span className="font-semibold text-slate-700">Version</span>
             <select
-              className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"
+              className="mt-1 w-full max-w-full min-h-11 border border-slate-300 rounded-lg px-3 py-2"
               value={versionId ?? ''}
               onChange={(e) => setVersionId(Number(e.target.value))}
             >
@@ -402,12 +402,12 @@ const LeaseTemplateDesigner: React.FC = () => {
               ))}
             </select>
           </label>
-          <div className="flex items-end gap-2">
+          <div className="flex flex-wrap items-end gap-2">
             <button
               type="button"
               disabled={!isDraft || busy}
               onClick={handleSave}
-              className="px-4 py-2 rounded-xl text-sm font-semibold border border-slate-300 disabled:opacity-50"
+              className="flex-1 md:flex-none min-h-11 px-4 py-2 rounded-xl text-sm font-semibold border border-slate-300 disabled:opacity-50"
             >
               Save fields
             </button>
@@ -415,7 +415,7 @@ const LeaseTemplateDesigner: React.FC = () => {
               type="button"
               disabled={!isDraft || busy}
               onClick={handlePublish}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white disabled:opacity-50"
+              className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl text-sm font-semibold bg-emerald-600 text-white disabled:opacity-50"
             >
               <Check className="w-4 h-4" /> Publish
             </button>
@@ -423,8 +423,8 @@ const LeaseTemplateDesigner: React.FC = () => {
         </div>
 
         {error && (
-          <div className="mt-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-4 py-3 flex items-start justify-between gap-3">
-            <div>
+          <div className="mt-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-xl px-3 sm:px-4 py-3 flex items-start justify-between gap-3">
+            <div className="min-w-0 break-words">
               <p className="font-semibold">Could not show the lease PDF</p>
               <p className="mt-1 text-red-700/90">{error}</p>
               <p className="mt-2 text-xs text-red-600/80">
@@ -434,7 +434,7 @@ const LeaseTemplateDesigner: React.FC = () => {
             <button
               type="button"
               onClick={() => setError(null)}
-              className="shrink-0 text-xs font-semibold text-red-700 hover:text-red-900 px-2 py-1 rounded-lg hover:bg-red-100"
+              className="shrink-0 min-h-10 text-xs font-semibold text-red-700 hover:text-red-900 px-2 py-1 rounded-lg hover:bg-red-100"
             >
               Dismiss
             </button>
@@ -448,13 +448,13 @@ const LeaseTemplateDesigner: React.FC = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_280px] gap-4">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center gap-2 justify-between bg-slate-50">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_280px] gap-4 min-w-0">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden min-w-0">
+          <div className="px-3 sm:px-4 py-3 border-b border-slate-200 flex flex-wrap items-center gap-2 justify-between bg-slate-50">
             <div className="flex items-center gap-2">
-              <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
-              <span className="text-sm font-semibold text-slate-700">Page {page} / {pageCount}</span>
-              <button type="button" className="px-2 py-1 text-sm border rounded-lg disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
+              <button type="button" className="min-h-10 px-3 py-1 text-sm border rounded-lg bg-white disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
+              <span className="text-sm font-semibold text-slate-700 whitespace-nowrap">Page {page} / {pageCount}</span>
+              <button type="button" className="min-h-10 px-3 py-1 text-sm border rounded-lg bg-white disabled:opacity-40" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(['signature', 'date', 'initials', 'checkbox'] as FieldType[]).map((t) => (
@@ -463,7 +463,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                   type="button"
                   disabled={!isDraft}
                   onClick={() => setPlaceMode((m) => (m === t ? null : t))}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg border ${
+                  className={`min-h-10 px-2.5 py-1 text-xs font-semibold rounded-lg border capitalize ${
                     placeMode === t ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-300'
                   } disabled:opacity-40`}
                 >
@@ -480,11 +480,11 @@ const LeaseTemplateDesigner: React.FC = () => {
                 value={customKey}
                 onChange={(e) => setCustomKey(e.target.value)}
                 placeholder="optional field_key"
-                className="border border-indigo-200 rounded px-2 py-1 text-xs bg-white"
+                className="min-w-0 max-w-full border border-indigo-200 rounded px-2 py-1 text-xs bg-white"
               />
             </div>
           )}
-          <div ref={wrapRef} className="relative overflow-auto bg-slate-100 p-3 max-h-[75vh]">
+          <div ref={wrapRef} className="relative overflow-auto overscroll-contain bg-slate-100 p-2 sm:p-3 max-h-[70vh] max-h-[70dvh] sm:max-h-[75vh]">
             {(busy || !versionId) && (
               <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/60 text-sm text-slate-600">
                 {busy ? <Loader2 className="w-6 h-6 animate-spin text-indigo-600" /> : 'Select or upload a version'}
@@ -493,7 +493,7 @@ const LeaseTemplateDesigner: React.FC = () => {
             <div className="relative inline-block max-w-full">
               <canvas
                 ref={canvasRef}
-                className={`max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''}`}
+                className={`block max-w-full h-auto shadow-md bg-white ${placeMode ? 'cursor-crosshair' : ''}`}
                 onClick={onCanvasClick}
               />
               {pageFields.map((f) => (
@@ -502,7 +502,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                   onPointerDown={(e) => onFieldPointerDown(e, f.field_key)}
                   onPointerMove={onFieldPointerMove}
                   onPointerUp={onFieldPointerUp}
-                  className={`absolute border-2 rounded-sm text-[10px] font-bold px-0.5 overflow-hidden select-none ${
+                  className={`absolute border-2 rounded-sm text-[10px] font-bold px-0.5 overflow-hidden select-none touch-none ${
                     selectedKey === f.field_key ? 'border-indigo-600 bg-indigo-500/25' : 'border-amber-500 bg-amber-400/20'
                   } ${isDraft ? 'cursor-move' : 'pointer-events-none'}`}
                   style={{
@@ -520,7 +520,7 @@ const LeaseTemplateDesigner: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-3 max-h-[75vh] overflow-y-auto">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-4 space-y-3 min-w-0 max-h-[60vh] max-h-[60dvh] xl:max-h-[75vh] overflow-y-auto overscroll-contain">
           <h3 className="text-sm font-bold text-slate-900">Fields ({fields.length})</h3>
           {fields.length === 0 && <p className="text-xs text-slate-500">No fields yet. Use the place buttons, then click the PDF.</p>}
           {fields.map((f) => (
@@ -537,7 +537,8 @@ const LeaseTemplateDesigner: React.FC = () => {
                 {isDraft && (
                   <button
                     type="button"
-                    className="text-red-600 p-1"
+                    className="text-red-600 p-2 -m-1 shrink-0 rounded-lg hover:bg-red-50"
+                    aria-label="Remove field"
                     onClick={(e) => {
                       e.stopPropagation();
                       setFields((prev) => prev.filter((x) => x.field_key !== f.field_key));
@@ -553,7 +554,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                   <label className="col-span-2">
                     Label
                     <input
-                      className="w-full border rounded px-1.5 py-1 mt-0.5"
+                      className="w-full min-w-0 border rounded px-1.5 py-1.5 mt-0.5"
                       value={f.label}
                       onChange={(e) => setFields((prev) => prev.map((x) => x.field_key === f.field_key ? { ...x, label: e.target.value } : x))}
                     />
@@ -561,7 +562,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                   <label>
                     Role
                     <select
-                      className="w-full border rounded px-1.5 py-1 mt-0.5"
+                      className="w-full min-w-0 border rounded px-1.5 py-1.5 mt-0.5"
                       value={f.signer_role}
                       onChange={(e) => setFields((prev) => prev.map((x) => x.field_key === f.field_key ? { ...x, signer_role: e.target.value as SignerRole } : x))}
                     >
@@ -570,7 +571,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                       <option value="either">either</option>
                     </select>
                   </label>
-                  <label className="flex items-center gap-1.5 mt-4">
+                  <label className="flex items-center gap-1.5 mt-4 min-h-10">
                     <input
                       type="checkbox"
                       checked={f.stamp}
@@ -578,7 +579,7 @@ const LeaseTemplateDesigner: React.FC = () => {
                     />
                     Stamp on PDF
                   </label>
-                  <label className="flex items-center gap-1.5">
+                  <label className="flex items-center gap-1.5 min-h-10">
                     <input
                       type="checkbox"
                       checked={f.required}

@@ -61,7 +61,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
 
   return (
     <div className="w-full py-4 sm:py-6">
-      <div className="flex items-start justify-between gap-1 sm:gap-2 relative overflow-x-auto pb-1 -mx-1 px-1">
+      <div className="flex items-start justify-between gap-1 sm:gap-2 relative overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="absolute left-3 right-3 top-5 sm:top-6 h-1 bg-slate-200 -z-10 rounded-full" />
         {TIMELINE_STEPS.map((step) => {
           const state = timelineStepState(step.id, stage.timelineCurrent, {
@@ -167,7 +167,7 @@ export const ApplicantStatusCard: React.FC<ApplicantStatusCardProps> = ({
               : CheckCircle;
 
   return (
-    <div className={`rounded-xl border p-6 sm:p-8 ${colors.wrap} ${className}`}>
+    <div className={`rounded-xl border p-4 min-[360px]:p-5 sm:p-8 ${colors.wrap} ${className}`}>
       <div className="flex flex-col items-center text-center">
         <Icon className={`w-12 h-12 mb-4 ${colors.icon}`} />
         <h3 className={`text-xl sm:text-2xl font-bold mb-2 ${colors.title}`}>{stage.headline}</h3>
@@ -186,7 +186,7 @@ export const ApplicantStatusCard: React.FC<ApplicantStatusCardProps> = ({
         </div>
       )}
 
-      {primaryAction && <div className="mt-5 flex justify-center">{primaryAction}</div>}
+      {primaryAction && <div className="mt-5 flex justify-center w-full">{primaryAction}</div>}
 
       {stage.showContact && (
         <div className={`mt-5 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-sm ${colors.body}`}>
@@ -249,7 +249,7 @@ export const ApplicantPortalStatus: React.FC<ApplicantPortalStatusProps> = ({
     <button
       type="button"
       onClick={onSignLease}
-      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/30"
+      className="inline-flex w-full sm:w-auto justify-center items-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 focus:outline-none focus:ring-4 focus:ring-emerald-500/30"
     >
       <PenLine className="w-5 h-5" />
       Sign your lease
@@ -259,7 +259,7 @@ export const ApplicantPortalStatus: React.FC<ApplicantPortalStatusProps> = ({
       <button
         type="button"
         disabled
-        className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-emerald-400 text-white font-bold cursor-not-allowed"
+        className="inline-flex w-full sm:w-auto justify-center items-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-emerald-400 text-white font-bold cursor-not-allowed"
       >
         <Loader2 className="w-5 h-5 animate-spin" />
         Lease being prepared
@@ -269,7 +269,7 @@ export const ApplicantPortalStatus: React.FC<ApplicantPortalStatusProps> = ({
     <button
       type="button"
       onClick={onUpdateApplication}
-      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 focus:outline-none focus:ring-4 focus:ring-amber-500/30"
+      className="inline-flex w-full sm:w-auto justify-center items-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-amber-600 text-white font-bold hover:bg-amber-700 focus:outline-none focus:ring-4 focus:ring-amber-500/30"
     >
       <Upload className="w-5 h-5" />
       Update application
@@ -369,8 +369,8 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-4xl mx-auto px-4 md:px-8 py-8 sm:py-12">
+    <div className="min-h-[100dvh] bg-slate-50">
+      <div className="max-w-4xl mx-auto px-2 min-[360px]:px-4 md:px-8 py-4 sm:py-12">
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -378,7 +378,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                 type="button"
                 onClick={() => setView('check_status')}
                 aria-label="Back to check status"
-                className="flex items-center justify-center w-10 h-10 sm:w-auto sm:h-auto sm:py-2 sm:px-0 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus-visible:ring-2 transition-colors duration-200 flex-shrink-0"
+                className="flex items-center justify-center w-11 h-11 sm:w-auto sm:h-auto sm:py-2 sm:px-0 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus-visible:ring-2 transition-colors duration-200 flex-shrink-0"
               >
                 <ArrowLeft className="w-5 h-5" aria-hidden />
               </button>
@@ -395,13 +395,13 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
             </button>
           </div>
 
-          <div className="p-5 sm:p-8 space-y-6 sm:space-y-8">
-            <div className="bg-slate-50 rounded-lg p-5 sm:p-6">
+          <div className="p-3 min-[360px]:p-5 sm:p-8 space-y-6 sm:space-y-8">
+            <div className="bg-slate-50 rounded-lg p-4 sm:p-6">
               <h3 className="text-base sm:text-lg font-semibold text-slate-800 mb-4">Applicant Information</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm text-slate-500">Name</p>
-                  <p className="font-medium text-slate-800">{tenant.name}</p>
+                  <p className="font-medium text-slate-800 break-words">{tenant.name}</p>
                 </div>
                 <div>
                   <p className="text-sm text-slate-500">Email</p>
@@ -428,7 +428,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                 {tenant.propertyUnit && (
                   <div className="md:col-span-2">
                     <p className="text-sm text-slate-500">Unit applied for</p>
-                    <p className="font-medium text-slate-800">{tenant.propertyUnit}</p>
+                    <p className="font-medium text-slate-800 break-words">{tenant.propertyUnit}</p>
                   </div>
                 )}
               </div>
@@ -450,7 +450,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
             />
 
             {stage.showResubmitForm && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 sm:p-8 space-y-4 text-left">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 min-[360px]:p-5 sm:p-8 space-y-4 text-left">
                 <div className="text-center sm:text-left">
                   <h3 className="text-lg font-bold text-amber-950 mb-1">Upload updates</h3>
                   <p className="text-sm text-amber-900">
@@ -464,7 +464,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                       type="text"
                       value={monthlyIncome}
                       onChange={(e) => setMonthlyIncome(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      className="w-full min-h-[44px] border border-slate-300 rounded-lg px-3 py-2 text-sm"
                       placeholder="e.g. 5000"
                     />
                   </div>
@@ -474,7 +474,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                       type="text"
                       value={employer}
                       onChange={(e) => setEmployer(e.target.value)}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      className="w-full min-h-[44px] border border-slate-300 rounded-lg px-3 py-2 text-sm"
                     />
                   </div>
                   <div>
@@ -483,7 +483,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
                       rows={2}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                      className="w-full min-h-[44px] border border-slate-300 rounded-lg px-3 py-2 text-sm"
                       placeholder="e.g. Adding co-applicant paycheck from…"
                     />
                   </div>
@@ -504,7 +504,7 @@ export const StatusTrackerView: React.FC<StatusTrackerViewProps> = ({ tempTenant
                     type="button"
                     onClick={handleResubmit}
                     disabled={saving}
-                    className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50"
+                    className="w-full inline-flex items-center justify-center gap-2 min-h-[48px] py-2.5 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 disabled:opacity-50"
                   >
                     {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
                     Submit updates

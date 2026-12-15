@@ -21,30 +21,33 @@ export default function Services() {
               Our Services
             </h2>
           </div>
-          <p className="max-w-md text-sm text-body sm:text-base">
+          <p className="max-w-md text-base text-body">
             Comprehensive investment services designed to align with your financial goals — delivering
             sustainable growth and lasting value.
           </p>
         </Reveal>
 
         <div className="mt-8 grid gap-5 sm:mt-12 sm:gap-6 lg:grid-cols-12">
-          <div className="flex flex-col gap-2 lg:col-span-4">
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 md:grid-cols-3 lg:col-span-4 lg:flex lg:flex-col" role="tablist" aria-label="Services">
             {services.map((service, i) => (
               <motion.button
                 key={service.title}
+                type="button"
+                role="tab"
+                aria-selected={active === i}
                 onClick={() => setActive(i)}
                 whileHover={{ x: 6 }}
                 whileTap={{ scale: 0.98 }}
-                className={`group relative overflow-hidden rounded-xl px-4 py-4 text-left transition-all duration-300 sm:px-6 sm:py-5 ${
+                className={`group relative min-h-11 min-w-0 overflow-hidden rounded-xl px-4 py-3 text-left transition-all duration-300 sm:px-5 lg:px-6 lg:py-5 ${
                   active === i
                     ? 'glass glow-teal border-chelsea/20'
-                    : 'hover:bg-white/50'
+                    : 'bg-white/40 hover:bg-white/60 lg:bg-transparent lg:hover:bg-white/50'
                 }`}
               >
                 <span className={`text-sm font-bold tracking-widest ${active === i ? 'text-chelsea' : 'text-gray-dark'}`}>
                   {String(i + 1).padStart(2, '0')}
                 </span>
-                <h3 className={`mt-1 font-display text-lg sm:text-xl ${active === i ? 'text-ink' : 'text-body'}`}>
+                <h3 className={`mt-0.5 font-display text-lg leading-snug lg:mt-1 lg:text-xl ${active === i ? 'text-ink' : 'text-body'}`}>
                   {service.title}
                 </h3>
                 {active === i && (
@@ -58,7 +61,7 @@ export default function Services() {
             ))}
           </div>
 
-          <div className="relative overflow-hidden rounded-2xl shadow-2xl shadow-ocean/15 lg:col-span-8">
+          <div className="relative min-w-0 overflow-hidden rounded-2xl shadow-2xl shadow-ocean/15 lg:col-span-8" role="tabpanel">
             <AnimatePresence mode="wait">
               <motion.div
                 key={active}
@@ -100,7 +103,7 @@ export default function Services() {
                     initial={{ opacity: 0, y: 24 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.3 }}
-                    className="mt-3 max-w-xl text-sm leading-relaxed text-white/90 sm:mt-4 sm:text-base"
+                    className="mt-3 max-w-xl text-base leading-relaxed text-white/90 sm:mt-4"
                   >
                     {services[active].description}
                   </motion.p>
@@ -110,7 +113,7 @@ export default function Services() {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.38 }}
                     whileHover={{ scale: 1.04 }}
-                    className="btn-shine mt-8 inline-flex w-fit items-center gap-2 rounded-full bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-7 py-3 text-sm font-semibold text-white"
+                    className="btn-shine mt-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full sm:mt-8 sm:w-fit bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-7 py-3 text-sm font-semibold text-white"
                   >
                     Explore <span>→</span>
                   </motion.a>

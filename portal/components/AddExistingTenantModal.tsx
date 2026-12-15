@@ -286,29 +286,29 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
 
   return (
     <ViewportPortal>
-      <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 backdrop-blur-sm p-3 sm:p-4" style={{ position: 'fixed', inset: 0 }}>
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[min(94dvh,92vh)] overflow-hidden flex flex-col">
-          <div className="p-4 sm:p-6 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-            <div>
+      <div className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-black/50 backdrop-blur-sm p-0 sm:p-4" style={{ position: 'fixed', inset: 0 }}>
+        <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-4xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(94dvh,92vh)] overflow-hidden flex flex-col">
+          <div className="px-4 py-3 sm:p-6 border-b border-slate-200 flex justify-between items-center gap-2 bg-slate-50 flex-shrink-0">
+            <div className="min-w-0">
               <h3 className="text-lg sm:text-xl font-bold text-slate-800">Add Existing Tenant</h3>
               <p className="text-xs text-slate-500 mt-0.5">For someone already living in a unit. They are added as an Active tenant.</p>
             </div>
-            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full" aria-label="Close">
+            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-full inline-flex items-center justify-center min-h-[44px] min-w-[44px] flex-shrink-0" aria-label="Close">
               <X className="w-6 h-6" />
             </button>
           </div>
 
           {done ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-10 text-center">
+            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center">
               <CheckCircle2 className="w-14 h-14 text-emerald-500 mb-4" />
               <p className="text-slate-800 font-medium max-w-md">{done}</p>
-              <button onClick={onClose} className="mt-6 px-5 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700">
+              <button onClick={onClose} className="mt-6 min-h-[44px] px-5 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700">
                 Close
               </button>
             </div>
           ) : (
             <>
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 bg-slate-50/60">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-6 space-y-4 sm:space-y-5 bg-slate-50/60">
                 {error && (
                   <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-rose-800 text-sm">{error}</div>
                 )}
@@ -500,11 +500,11 @@ const AddExistingTenantModal: React.FC<Props> = ({ onClose, onSaved }) => {
                 </label>
               </div>
 
-              <div className="p-4 sm:p-6 border-t border-slate-200 bg-slate-50 flex justify-end gap-3">
-                <button onClick={onClose} disabled={saving} className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium">
+              <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-3 flex-shrink-0">
+                <button onClick={onClose} disabled={saving} className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium">
                   Cancel
                 </button>
-                <button onClick={handleSave} disabled={saving} className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium flex items-center gap-2 disabled:opacity-50">
+                <button onClick={handleSave} disabled={saving} className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium flex items-center justify-center gap-2 disabled:opacity-50">
                   {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : <><Save className="w-4 h-4" /> Add Tenant</>}
                 </button>
               </div>

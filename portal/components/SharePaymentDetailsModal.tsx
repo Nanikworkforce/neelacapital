@@ -87,16 +87,16 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
 
   return (
     <ViewportPortal>
-      <div className="fixed inset-0 z-[220] bg-black/50 flex items-center justify-center p-2 sm:p-4" style={{ position: 'fixed', inset: 0 }}>
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-            <div>
+      <div className="fixed inset-0 z-[220] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4" style={{ position: 'fixed', inset: 0 }}>
+        <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-5xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[94dvh] flex flex-col overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-200 flex-shrink-0">
+            <div className="min-w-0">
               <h3 className="text-lg font-bold text-slate-800">Preview payment details</h3>
               <p className="text-xs text-slate-500">
                 Check and edit before sending{sentTo ? ` to ${sentTo}` : ''}. Nothing is sent until you click Send.
               </p>
             </div>
-            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+            <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 inline-flex items-center justify-center min-h-[44px] min-w-[44px] flex-shrink-0" aria-label="Close">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -106,8 +106,8 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
               {error ? <p className="text-sm text-rose-700">{error}</p> : <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />}
             </div>
           ) : (
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 lg:grid-cols-2">
-              <div className="p-5 space-y-3 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/60">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain grid grid-cols-1 lg:grid-cols-2">
+              <div className="p-4 sm:p-5 space-y-3 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/60 min-w-0">
                 <Field label="Email subject" value={draft.subject} onChange={set('subject')} />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field label="Tenant name" value={draft.tenant_name} onChange={set('tenant_name')} />
@@ -125,13 +125,13 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
                 <p className="text-[11px] text-slate-400">Leave a field empty to remove that line from the email.</p>
               </div>
 
-              <div className="p-5">
+              <div className="p-4 sm:p-5 min-w-0">
                 <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">What the tenant will see</p>
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                  <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-600 break-words">
                     <span className="font-semibold">Subject:</span> {draft.subject}
                   </div>
-                  <div className="p-5 text-sm text-slate-900 space-y-3">
+                  <div className="p-3 sm:p-5 text-sm text-slate-900 space-y-3 break-words">
                     <h2 className="text-lg font-bold">Payment details for your lease</h2>
                     <p>Hello {draft.tenant_name},</p>
                     <p>
@@ -165,25 +165,25 @@ const SharePaymentDetailsModal: React.FC<Props> = ({ tenantId, onClose, onSent }
             </div>
           )}
 
-          <div className="px-5 py-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="px-4 sm:px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center gap-3 flex-shrink-0">
             {error && draft && <p className="text-sm text-rose-700 flex-1">{error}</p>}
-            <div className="flex gap-2 sm:ml-auto">
+            <div className="flex flex-wrap gap-2 sm:ml-auto">
               <button
                 type="button"
                 onClick={() => original && setDraft(original)}
                 disabled={!draft || sending}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-sm text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 py-2 text-sm text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50"
               >
                 <RotateCcw className="w-4 h-4" /> Reset
               </button>
-              <button type="button" onClick={onClose} disabled={sending} className="px-4 py-2 text-sm text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50">
+              <button type="button" onClick={onClose} disabled={sending} className="flex-1 sm:flex-none min-h-[44px] px-4 py-2 text-sm text-slate-600 border border-slate-300 rounded-lg hover:bg-slate-50">
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void send()}
                 disabled={!draft || sending}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
+                className="basis-full min-[360px]:basis-auto flex-1 sm:flex-none inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg disabled:opacity-50"
               >
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                 {sending ? 'Sending…' : 'Send to tenant'}

@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import PasswordReset from './components/PasswordReset';
-import { Menu, Loader2 } from 'lucide-react';
+import { Menu, Loader2, MoreHorizontal } from 'lucide-react';
+import { ADMIN_MENU_ITEMS } from './components/Sidebar';
 import NeelaLogo from './components/NeelaLogo';
 import { api } from './services/api';
 import { isAuthenticated, getCurrentUser, logout } from './services/auth';
@@ -105,6 +106,15 @@ async function loadPortalProperties(): Promise<Property[]> {
   }
   return propertiesData;
 }
+
+/** Sections in the phone/tablet bottom bar (the rest live under More). */
+const BOTTOM_NAV_IDS = ['dashboard', 'tenants', 'payments', 'inquiries'];
+const BOTTOM_NAV_SHORT: Record<string, string> = {
+  dashboard: 'Overview',
+  tenants: 'Tenants',
+  payments: 'Payments',
+  inquiries: 'Inquiries',
+};
 
 const AdminLoadingFallback = () => (
   <div className="flex items-center justify-center min-h-[40vh]">
@@ -547,6 +557,11 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
   // Hooks must run unconditionally — never after the password-reset early return
   // (that caused React #310 when navigating to /portal after set-password).
   const isPublic = activeTab === 'public-portal';
+  const currentSectionLabel =
+    ADMIN_MENU_ITEMS.find((m) => m.id === activeTab)?.label
+    || (activeTab === 'documents' ? 'Lease Templates' : 'Admin');
+  const moreIsActive = !isPublic && !BOTTOM_NAV_IDS.includes(activeTab);
+  const closeMobileMenu = useCallback(() => setIsMobileMenuOpen(false), []);
   usePageMeta(
     resetPasswordMatch
       ? { title: 'Set Password', description: 'Set your Neela Capital portal password.', robots: 'noindex, nofollow' }
@@ -612,6 +627,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
             activeTab={activeTab}
             setActiveTab={handleSidebarNavigation}
             isMobileMenuOpen={isMobileMenuOpen}
+            onClose={closeMobileMenu}
             onLogout={handleLogout}
             inquiryUnreadCount={inquiryUnreadCount}
           />
@@ -621,22 +637,28 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
       <main className="flex-1 flex flex-col min-w-0 w-full min-h-0 h-[100dvh] overflow-hidden">
         {/* Top Bar — tablets & small laptops use drawer; sidebar fixed from lg up */}
         {!isPublic && (
-          <div className="admin-mobile-header lg:hidden bg-white/95 backdrop-blur-md border-b border-slate-200/60 px-3 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2 sticky top-0 z-30 shadow-sm shadow-slate-500/5 safe-area-top">
-            <div className="flex items-center min-w-0 flex-1 overflow-visible">
-              <NeelaLogo variant="full" size="sm" className="shrink-0" />
-            </div>
+          <div className="admin-mobile-header lg:hidden bg-white/95 backdrop-blur-md border-b border-slate-200/60 px-2 py-2 sm:px-4 sm:py-2.5 flex items-center gap-2 sticky top-0 z-30 shadow-sm shadow-slate-500/5 safe-area-top">
             <button 
               onClick={() => setIsMobileMenuOpen(true)} 
-              className="p-2.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
-              aria-label="Open mobile menu"
+              className="p-2.5 -ml-0.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 shrink-0"
+              aria-label="Open menu"
               aria-expanded={isMobileMenuOpen}
             >
               <Menu className="w-6 h-6" />
             </button>
+            {/* Where am I: current section name, so phones never show just a logo */}
+            <h1 className="flex-1 min-w-0 truncate text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              {currentSectionLabel}
+            </h1>
+            <NeelaLogo variant="mark" size="xs" className="shrink-0 hidden min-[360px]:inline-flex" />
           </div>
         )}
 
-        <div ref={appScrollRef} data-app-scroll className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <div
+          ref={appScrollRef}
+          data-app-scroll
+          className={`flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${!isPublic ? 'admin-bottom-nav-space' : ''}`}
+        >
           {isPublic ? (
             <Suspense fallback={<AdminLoadingFallback />}>
               <PublicPortal 
@@ -655,6 +677,57 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
             </div>
           )}
         </div>
+
+        {/* Phones & tablets: the main sections one tap away; everything else under More. */}
+        {!isPublic && (
+          <nav
+            className="admin-bottom-nav lg:hidden fixed inset-x-0 bottom-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/70 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+            aria-label="Main sections"
+          >
+            <div className="mx-auto max-w-2xl grid grid-cols-5">
+              {BOTTOM_NAV_IDS.map((id) => {
+                const item = ADMIN_MENU_ITEMS.find((m) => m.id === id)!;
+                const Icon = item.icon;
+                const active = activeTab === id;
+                const badge = id === 'inquiries' ? inquiryUnreadCount : 0;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSidebarNavigation(id)}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[3.5rem] px-1 text-[10px] min-[380px]:text-[11px] font-semibold ${
+                      active ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <span className={`flex items-center justify-center h-7 w-12 rounded-full ${active ? 'bg-indigo-50' : ''}`}>
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="truncate max-w-full">{BOTTOM_NAV_SHORT[id] || item.label}</span>
+                    {badge > 0 && (
+                      <span className="absolute top-1.5 left-1/2 ml-2 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-amber-400 text-slate-900 text-[10px] font-bold flex items-center justify-center">
+                        {badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(true)}
+                className={`flex flex-col items-center justify-center gap-0.5 min-h-[3.5rem] px-1 text-[10px] min-[380px]:text-[11px] font-semibold ${
+                  moreIsActive ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-800'
+                }`}
+                aria-label={moreIsActive ? `More sections (current: ${currentSectionLabel})` : 'More sections'}
+              >
+                <span className={`flex items-center justify-center h-7 w-12 rounded-full ${moreIsActive ? 'bg-indigo-50' : ''}`}>
+                  <MoreHorizontal className="w-5 h-5" />
+                </span>
+                <span>More</span>
+              </button>
+            </div>
+          </nav>
+        )}
       </main>
     </div>
   );

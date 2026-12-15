@@ -21,8 +21,8 @@ export default function Rentals() {
           viewport={{ once: true, amount: 0.2 }}
           className="mx-auto max-w-3xl text-center"
         >
-          <motion.div variants={fadeUp} className="inline-flex items-center gap-2 rounded-full border border-chelsea/15 bg-white/70 px-3 py-1.5 backdrop-blur-sm">
-            <span className="relative flex h-2 w-2">
+          <motion.div variants={fadeUp} className="inline-flex max-w-full items-center gap-2 rounded-full border border-chelsea/15 bg-white/70 px-3 py-1.5 backdrop-blur-sm">
+            <span className="relative flex h-2 w-2 shrink-0">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-chelsea opacity-60" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-chelsea" />
             </span>
@@ -32,7 +32,7 @@ export default function Rentals() {
           <motion.h2 variants={fadeUp} className="section-title mt-5">
             {title}
           </motion.h2>
-          <motion.p variants={fadeUp} className="mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-body sm:text-base">
+          <motion.p variants={fadeUp} className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-body">
             {rentalsMessage}
           </motion.p>
         </motion.div>
@@ -42,7 +42,7 @@ export default function Rentals() {
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.25 }}
           transition={{ duration: 0.8, ease }}
-          className="mt-8 flex flex-col items-center gap-2 sm:mt-10 sm:gap-3"
+          className="mt-8 flex flex-col items-center gap-4 sm:mt-10"
         >
           <ReelViewer reels={propertyReels} />
           <motion.a
@@ -50,7 +50,7 @@ export default function Rentals() {
             whileHover={{ scale: 1.04, y: -2 }}
             whileTap={{ scale: 0.98 }}
             transition={{ ease }}
-            className="btn-shine inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-chelsea/20 bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-7 py-3.5 text-sm font-semibold tracking-wide text-white shadow-lg shadow-chelsea/20 sm:px-9 sm:py-4"
+            className="btn-shine inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full text-center sm:w-auto border border-chelsea/20 bg-gradient-to-r from-chelsea via-chelsea-mid to-gold px-7 py-3.5 text-sm font-semibold tracking-wide text-white shadow-lg shadow-chelsea/20 sm:px-9 sm:py-4"
           >
             Browse Available Rentals
             <span aria-hidden className="text-white/90">

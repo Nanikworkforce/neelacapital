@@ -38,7 +38,7 @@ export default function About() {
                     type="button"
                     onClick={toggleMute}
                     aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
-                    className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-colors hover:bg-black/65"
+                    className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md transition-colors hover:bg-black/65"
                   >
                     <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                       <path d="M11 5 6 9H2v6h4l5 4V5z" />
@@ -50,15 +50,18 @@ export default function About() {
                     </svg>
                   </button>
                   {brandReels.length > 1 && (
-                    <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+                    <div className="absolute inset-x-0 bottom-1 flex justify-center">
                       {brandReels.map((r, i) => (
                         <button
                           key={r.id}
                           type="button"
                           onClick={() => go(i)}
                           aria-label={`Play ${r.title}`}
-                          className={`h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-gold' : 'w-1.5 bg-white/50 hover:bg-white/80'}`}
-                        />
+                          aria-current={i === index ? 'true' : undefined}
+                          className="group/dot flex h-11 min-w-6 items-center justify-center px-1"
+                        >
+                          <span className={`block h-1.5 rounded-full transition-all ${i === index ? 'w-6 bg-gold' : 'w-1.5 bg-white/50 group-hover/dot:bg-white/80'}`} />
+                        </button>
                       ))}
                     </div>
                   )}
@@ -74,6 +77,7 @@ export default function About() {
             initial="hidden"
             whileInView="visible"
             viewport={{ once: true, margin: '-80px' }}
+            className="min-w-0"
           >
             <motion.span
               variants={fadeUp}
@@ -94,22 +98,22 @@ export default function About() {
             <motion.p variants={fadeUp} transition={{ duration: 0.7, ease }} className="mt-5 text-base leading-relaxed text-body sm:mt-6 sm:text-lg">
               {about.description}
             </motion.p>
-            <motion.p variants={fadeUp} transition={{ duration: 0.7, ease }} className="mt-5 text-sm leading-relaxed text-body sm:mt-6 sm:text-base">
+            <motion.p variants={fadeUp} transition={{ duration: 0.7, ease }} className="mt-5 text-base leading-relaxed text-body sm:mt-6">
               {about.extended}
             </motion.p>
 
-            <motion.div variants={staggerContainer} className="mt-6 grid grid-cols-1 gap-3 sm:mt-8 xl:grid-cols-3 xl:gap-4">
+            <motion.div variants={staggerContainer} className="mt-6 grid grid-cols-1 gap-3 sm:mt-8 min-[900px]:grid-cols-3 xl:gap-4">
               {['Proven Expertise', 'Tailored Solutions', 'Commitment to Excellence'].map((item) => (
                 <motion.div
                   key={item}
                   variants={fadeUp}
                   whileHover={{ y: -6, scale: 1.03 }}
-                  className="flex items-center gap-3 rounded-xl border border-chelsea/10 glass p-4 text-left transition-shadow hover:shadow-md hover:shadow-chelsea/10 xl:block xl:text-center"
+                  className="flex items-center gap-3 rounded-xl border border-chelsea/10 glass p-4 min-w-0 text-left transition-shadow hover:shadow-md hover:shadow-chelsea/10 min-[900px]:block min-[900px]:text-center"
                 >
-                  <div className="mb-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-chelsea/15 to-gold/15 xl:mx-auto xl:mb-3 xl:h-11 xl:w-11">
+                  <div className="mb-0 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-chelsea/15 to-gold/15 min-[900px]:mx-auto min-[900px]:mb-3 xl:h-11 xl:w-11">
                     <span className="text-gold text-lg">✦</span>
                   </div>
-                  <p className="text-sm font-semibold leading-snug text-ink xl:text-xs">{item}</p>
+                  <p className="text-base font-semibold leading-snug text-ink min-[900px]:text-sm">{item}</p>
                 </motion.div>
               ))}
             </motion.div>
@@ -118,7 +122,7 @@ export default function About() {
               variants={fadeUp}
               href="#contact"
               whileHover={{ x: 6 }}
-              className="mt-8 inline-flex items-center gap-2 text-sm font-semibold text-chelsea"
+              className="mt-6 inline-flex min-h-11 items-center gap-2 text-base font-semibold text-chelsea sm:text-sm"
             >
               {about.cta} <span>→</span>
             </motion.a>

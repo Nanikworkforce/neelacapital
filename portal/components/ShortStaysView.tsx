@@ -113,19 +113,19 @@ const AdminCalendar: React.FC<{
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <button type="button" onClick={() => onMonthChange(new Date(year, m - 1, 1))} className="p-2 rounded-lg hover:bg-slate-100">
+        <button type="button" onClick={() => onMonthChange(new Date(year, m - 1, 1))} className="p-2 min-h-10 min-w-10 inline-flex items-center justify-center rounded-lg hover:bg-slate-100">
           <ChevronLeft className="w-5 h-5" />
         </button>
         <h4 className="font-bold text-slate-800">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h4>
-        <button type="button" onClick={() => onMonthChange(new Date(year, m + 1, 1))} className="p-2 rounded-lg hover:bg-slate-100">
+        <button type="button" onClick={() => onMonthChange(new Date(year, m + 1, 1))} className="p-2 min-h-10 min-w-10 inline-flex items-center justify-center rounded-lg hover:bg-slate-100">
           <ChevronRight className="w-5 h-5" />
         </button>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-500 mb-2">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="truncate"><span className="min-[360px]:hidden">{d.charAt(0)}</span><span className="hidden min-[360px]:inline">{d}</span></div>)}
       </div>
       <div className="grid grid-cols-7 gap-1">{cells}</div>
-      <div className="flex flex-wrap gap-4 mt-4 text-xs text-slate-600">
+      <div className="flex flex-wrap gap-x-4 gap-y-2 mt-4 text-xs text-slate-600">
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-200" /> Available</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-100 border border-blue-300" /> Pending</span>
         <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-rose-100 border border-rose-300" /> Confirmed</span>
@@ -455,7 +455,7 @@ const ShortStaysView: React.FC = () => {
         <button
           disabled={updatingId === b.id}
           onClick={() => updateStatus(b.id, 'confirmed')}
-          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50`}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center min-h-10' : ''} px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-lg hover:bg-emerald-700 disabled:opacity-50`}
         >
           {updatingId === b.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle className="w-3 h-3" />}
           Approve
@@ -492,16 +492,16 @@ const ShortStaysView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-fade-in px-1 sm:px-0">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">Short Stays</h2>
+    <div className="space-y-4 sm:space-y-6 animate-fade-in px-1 sm:px-0 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Short Stays</h2>
           <p className="text-slate-500">Manage booking requests, calendar blocks, pricing, and payment proof.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+            className="min-h-10 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
             title="Revoke PINs for stays past checkout that were never checked out"
             onClick={async () => {
               try {
@@ -515,14 +515,14 @@ const ShortStaysView: React.FC = () => {
           >
             Expire stale PINs
           </button>
-          <button type="button" onClick={() => load()} className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50" title="Refresh">
+          <button type="button" onClick={() => load()} className="min-h-10 min-w-10 inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 hover:bg-slate-50" title="Refresh">
             <RefreshCw className="w-4 h-4 text-slate-600" />
           </button>
           <div className="relative">
             <button
               type="button"
               onClick={() => setShowNotifications((v) => !v)}
-              className="relative p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
+              className="relative min-h-10 min-w-10 inline-flex items-center justify-center p-2 rounded-lg border border-slate-200 hover:bg-slate-50"
             >
               <Bell className="w-4 h-4 text-slate-600" />
               {notifications.length > 0 && (
@@ -532,7 +532,7 @@ const ShortStaysView: React.FC = () => {
               )}
             </button>
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] max-h-96 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-20">
+              <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-20">
                 <div className="p-3 border-b border-slate-100 font-semibold text-sm text-slate-800">Notifications</div>
                 {notifications.length === 0 ? (
                   <p className="p-4 text-sm text-slate-500">No new notifications.</p>
@@ -559,8 +559,8 @@ const ShortStaysView: React.FC = () => {
                         ) : (
                           <Clock className="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                         )}
-                        <div>
-                          <p className="text-sm font-medium text-slate-800">{n.title}</p>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-800 break-words">{n.title}</p>
                           <p className="text-xs text-slate-500">{n.subtitle}</p>
                         </div>
                       </div>
@@ -573,7 +573,7 @@ const ShortStaysView: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {[
           { label: 'Pending', value: stats.pending, color: 'text-amber-600 bg-amber-50' },
           { label: 'Paid', value: stats.paid, color: 'text-blue-600 bg-blue-50' },
@@ -588,19 +588,19 @@ const ShortStaysView: React.FC = () => {
       </div>
 
       {actionError && (
-        <div className="flex items-center gap-2 px-4 py-3 bg-rose-50 text-rose-700 rounded-xl text-sm">
-          <AlertTriangle className="w-4 h-4 shrink-0" /> {actionError}
-          <button type="button" onClick={() => setActionError(null)} className="ml-auto"><X className="w-4 h-4" /></button>
+        <div className="flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-3 bg-rose-50 text-rose-700 rounded-xl text-sm">
+          <AlertTriangle className="w-4 h-4 shrink-0" /> <span className="min-w-0 break-words">{actionError}</span>
+          <button type="button" onClick={() => setActionError(null)} className="ml-auto shrink-0 min-h-10 min-w-10 inline-flex items-center justify-center"><X className="w-4 h-4" /></button>
         </div>
       )}
 
-      <div className="flex gap-1 border-b border-slate-200 overflow-x-auto">
+      <div className="flex gap-1 border-b border-slate-200 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={`px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
+            className={`shrink-0 min-h-11 px-3 sm:px-4 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
               tab === t.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -621,7 +621,7 @@ const ShortStaysView: React.FC = () => {
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold ${
+                  className={`min-h-9 px-3 py-1.5 rounded-full text-xs font-semibold ${
                     statusFilter === f.id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -631,7 +631,7 @@ const ShortStaysView: React.FC = () => {
             </div>
 
             {filteredBookings.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500">
+              <div className="bg-white rounded-xl border border-slate-200 p-6 sm:p-12 text-center text-slate-500">
                 No bookings match this filter.
               </div>
             ) : (
@@ -655,13 +655,13 @@ const ShortStaysView: React.FC = () => {
                         {STATUS_LABEL[b.status]}
                       </span>
                     </div>
-                    <p className="text-sm text-slate-700">{b.propertyName}</p>
+                    <p className="text-sm text-slate-700 break-words">{b.propertyName}</p>
                     <p className="text-xs text-slate-500">
                       {formatDate(b.checkIn)} → {formatDate(b.checkOut)} · {b.nights} night(s)
                     </p>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="font-bold text-slate-900">${b.totalAmount.toLocaleString()}</p>
-                      <div onClick={(e) => e.stopPropagation()}>{renderBookingActions(b, true)}</div>
+                      <div className="min-w-0" onClick={(e) => e.stopPropagation()}>{renderBookingActions(b, true)}</div>
                     </div>
                   </button>
                 ))}
@@ -715,7 +715,7 @@ const ShortStaysView: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 h-fit xl:sticky xl:top-4 order-1 xl:order-2">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 h-fit xl:sticky xl:top-4 order-1 xl:order-2 min-w-0 break-words">
             <h3 className="font-bold text-slate-800 mb-4">Guest Details</h3>
             {!selectedBooking ? (
               <p className="text-sm text-slate-500">Select a booking to view guest details and payment proof.</p>
@@ -753,14 +753,14 @@ const ShortStaysView: React.FC = () => {
                             href={api.getShortStayDocumentUrl(selectedBooking.id, file.path, file.filename)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg hover:bg-slate-100 text-indigo-600"
+                            className="shrink-0 p-2.5 rounded-lg hover:bg-slate-100 text-indigo-600"
                             title="View"
                           >
                             <Eye className="w-4 h-4" />
                           </a>
                           <a
                             href={api.getShortStayDocumentUrl(selectedBooking.id, file.path, file.filename, true)}
-                            className="p-1.5 rounded-lg hover:bg-slate-100 text-indigo-600"
+                            className="shrink-0 p-2.5 rounded-lg hover:bg-slate-100 text-indigo-600"
                             title="Download"
                           >
                             <Download className="w-4 h-4" />
@@ -782,7 +782,7 @@ const ShortStaysView: React.FC = () => {
                             href={api.getShortStayDocumentUrl(selectedBooking.id, file.path, file.filename)}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="p-1.5 rounded-lg hover:bg-slate-100 text-indigo-600"
+                            className="shrink-0 p-2.5 rounded-lg hover:bg-slate-100 text-indigo-600"
                           >
                             <Eye className="w-4 h-4" />
                           </a>
@@ -797,7 +797,7 @@ const ShortStaysView: React.FC = () => {
                     <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 flex items-center justify-center gap-1">
                       <KeyRound className="w-3 h-3" /> Guest portal code
                     </p>
-                    <p className="mt-1 text-3xl font-bold tracking-[0.35em] text-emerald-800">{selectedBooking.accessPin}</p>
+                    <p className="mt-1 text-2xl min-[360px]:text-3xl font-bold tracking-[0.2em] min-[360px]:tracking-[0.35em] text-emerald-800 break-all">{selectedBooking.accessPin}</p>
                     <p className="mt-2 text-xs text-slate-600">
                       Window {formatDate(selectedBooking.checkIn)} → {formatDate(selectedBooking.checkOut)}
                       {' · '}
@@ -805,7 +805,7 @@ const ShortStaysView: React.FC = () => {
                     </p>
                     <p className="mt-1 text-[11px] text-slate-500">Replace emails a PIN-only update (Wi‑Fi password follows the new code).</p>
                     {(selectedBooking.status === 'confirmed' || selectedBooking.status === 'checked_in') && (
-                      <div className="mt-3 flex gap-2 justify-center">
+                      <div className="mt-3 flex flex-wrap gap-2 justify-center">
                         <button type="button" disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'replace')} className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white border border-emerald-300 text-emerald-800">Replace PIN</button>
                         <button type="button" disabled={updatingId === selectedBooking.id} onClick={() => runBookingAction(selectedBooking.id, 'revoke')} className="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-white border border-rose-300 text-rose-700">Revoke</button>
                       </div>
@@ -887,7 +887,7 @@ const ShortStaysView: React.FC = () => {
         </div>
       ) : tab === 'calendar' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
             <label className="block text-sm font-medium text-slate-700 mb-2">Property</label>
             <select
               value={calendarPropertyId}
@@ -907,10 +907,10 @@ const ShortStaysView: React.FC = () => {
           </div>
 
           <div className="space-y-6">
-            <div className="bg-white rounded-xl border border-slate-200 p-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2"><Ban className="w-4 h-4" /> Block Dates</h3>
               <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">Start</label>
                     <input type="date" value={blockStart} onChange={(e) => setBlockStart(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
@@ -944,7 +944,7 @@ const ShortStaysView: React.FC = () => {
               </div>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
               <h3 className="font-bold text-slate-800 mb-3">Blocked Periods</h3>
               {calendarBlocked.length === 0 ? (
                 <p className="text-sm text-slate-500">No admin blocks for this property.</p>
@@ -956,7 +956,7 @@ const ShortStaysView: React.FC = () => {
                         <p className="font-medium text-slate-800">{formatDate(b.startDate)} → {formatDate(b.endDate)}</p>
                         <p className="text-xs text-slate-500 capitalize">{b.blockType || 'blocked'}{b.reason ? ` · ${b.reason}` : ''}</p>
                       </div>
-                      <button type="button" onClick={() => handleUnblock(b.id)} className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg" title="Unblock">
+                      <button type="button" onClick={() => handleUnblock(b.id)} className="shrink-0 p-2.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Unblock">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </li>
@@ -965,7 +965,7 @@ const ShortStaysView: React.FC = () => {
               )}
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 p-6">
+            <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
               <h3 className="font-bold text-slate-800 mb-3">Active Bookings</h3>
               {calendarBookings.length === 0 ? (
                 <p className="text-sm text-slate-500">No active bookings.</p>
@@ -986,9 +986,9 @@ const ShortStaysView: React.FC = () => {
         <div className="space-y-4">
           <p className="text-sm text-slate-500 flex items-center gap-2"><Sparkles className="w-4 h-4" /> Cleaning tasks created on checkout. Mark verified when the unit is ready for the next guest.</p>
           {cleaningTasks.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No turnover tasks yet.</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 text-center text-slate-500">No turnover tasks yet.</div>
           ) : cleaningTasks.map((t) => (
-            <div key={t.id} className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div key={t.id} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 min-w-0 break-words flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <p className="font-bold text-slate-800">{t.propertyName || t.property}</p>
                 <p className="text-sm text-slate-600">{t.guestName} · checkout {formatDate(t.checkoutDate)}</p>
@@ -1008,7 +1008,7 @@ const ShortStaysView: React.FC = () => {
                         setActionError(e instanceof Error ? e.message : 'Update failed');
                       }
                     }}
-                    className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border ${t.status === s ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}
+                    className={`min-h-10 px-2.5 py-1.5 text-xs font-bold rounded-lg border ${t.status === s ? 'bg-slate-800 text-white border-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-50'}`}
                   >
                     {s.replace('_', ' ')}
                   </button>
@@ -1019,12 +1019,12 @@ const ShortStaysView: React.FC = () => {
         </div>
       ) : tab === 'guests' ? (
         <div className="space-y-4">
-          <div className="flex gap-2">
-            <input value={guestQuery} onChange={(e) => setGuestQuery(e.target.value)} placeholder="Search guests…" className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <div className="flex flex-wrap gap-2">
+            <input value={guestQuery} onChange={(e) => setGuestQuery(e.target.value)} placeholder="Search guests…" className="flex-1 min-w-0 basis-40 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
             <button type="button" onClick={() => loadOpsPanels()} className="px-4 py-2 bg-slate-800 text-white text-sm font-bold rounded-lg">Search</button>
           </div>
           {guests.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No guest profiles yet.</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 text-center text-slate-500">No guest profiles yet.</div>
           ) : (
             <>
             <div className="space-y-2 sm:hidden">
@@ -1065,9 +1065,9 @@ const ShortStaysView: React.FC = () => {
       ) : tab === 'feedback' ? (
         <div className="space-y-4">
           {feedbackList.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-500">No guest feedback yet.</div>
+            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 text-center text-slate-500">No guest feedback yet.</div>
           ) : feedbackList.map((f) => (
-            <div key={f.id} className="bg-white border border-slate-200 rounded-xl p-5">
+            <div key={f.id} className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 min-w-0 break-words">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-bold text-slate-800">{f.guestName}</p>
@@ -1082,7 +1082,7 @@ const ShortStaysView: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3 min-w-0">
             <h3 className="font-bold text-slate-800 flex items-center gap-2"><DollarSign className="w-4 h-4" /> Pricing recommendation</h3>
             <p className="text-xs text-slate-500">Suggests an uplift for weekends / peak season / demand. Staff still set the final rate.</p>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
@@ -1135,7 +1135,7 @@ const ShortStaysView: React.FC = () => {
                 {groupKey !== prevKey && (
                   <h3 className="text-sm font-bold text-slate-700 pt-2">{groupKey}</h3>
                 )}
-              <div className="bg-white rounded-xl border border-slate-200 p-5">
+              <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 min-w-0 break-words">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                   <div>
                     <h3 className="font-bold text-slate-800">{p.name}</h3>

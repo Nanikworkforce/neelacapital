@@ -35,7 +35,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   return (
     <ViewportPortal>
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 animate-fadeIn"
+      className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center p-0 sm:p-4 animate-fadeIn"
       style={{ position: 'fixed', inset: 0 }}
       role="dialog"
       aria-modal="true"
@@ -46,16 +46,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative bg-white rounded-2xl sm:rounded-3xl shadow-2xl shadow-indigo-500/10 w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-slideInUp border border-slate-200/60">
-        <div className="relative p-6 sm:p-8 border-b border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
+      <div className="relative bg-white rounded-none sm:rounded-3xl shadow-2xl shadow-indigo-500/10 w-full sm:max-w-md h-[100dvh] sm:h-auto sm:max-h-[92dvh] overflow-y-auto overscroll-contain animate-slideInUp sm:border border-slate-200/60 pb-[env(safe-area-inset-bottom)]">
+        <div className="relative px-4 pb-5 pt-[max(1.5rem,env(safe-area-inset-top))] sm:p-8 border-b border-slate-100 bg-gradient-to-b from-slate-50/90 to-white">
           <button 
             onClick={onClose}
-            className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 hover:bg-slate-100 p-2 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            className="absolute top-[max(0.5rem,env(safe-area-inset-top))] right-2 sm:top-4 sm:right-4 w-11 h-11 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
             aria-label="Close login modal"
           >
             <X className="w-5 h-5" />
           </button>
-          <div className="flex flex-col items-center text-center gap-3 sm:gap-4 max-w-sm mx-auto px-8 sm:px-0">
+          <div className="flex flex-col items-center text-center gap-3 sm:gap-4 max-w-sm mx-auto px-10 sm:px-0 min-w-0">
             <NeelaLogo variant="full" size="md" showGlow={false} />
             <div className="space-y-1 w-full">
               <h3 id="login-modal-title" className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -68,12 +68,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </div>
         
-        <form onSubmit={onSubmit} className="p-5 sm:p-6 lg:p-8 md:p-10 space-y-5 sm:space-y-6 lg:space-y-7">
+        <form onSubmit={onSubmit} className="p-4 min-[360px]:p-5 sm:p-6 md:p-10 lg:p-8 space-y-5 sm:space-y-6 lg:space-y-7">
           {error && (
-            <div className="bg-gradient-to-r from-red-50 via-red-100/50 to-red-50 border-2 border-red-200 text-red-800 px-6 py-4 rounded-2xl text-sm animate-shake shadow-lg shadow-red-500/10">
-              <div className="flex items-start gap-4">
+            <div className="bg-gradient-to-r from-red-50 via-red-100/50 to-red-50 border-2 border-red-200 text-red-800 px-4 sm:px-6 py-4 rounded-2xl text-sm animate-shake shadow-lg shadow-red-500/10">
+              <div className="flex items-start gap-3 sm:gap-4">
                 <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0 text-red-600" />
-                <div>
+                <div className="min-w-0 break-words">
                   <p className="font-semibold leading-relaxed">Something went wrong. Try again.</p>
                   <p className="mt-1 text-red-700">{error}</p>
                   {onRetry && <button type="button" onClick={onRetry} className="mt-3 text-sm font-semibold text-red-700 underline hover:no-underline">Try again</button>}
@@ -129,7 +129,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute inset-y-0 right-0 pr-4 flex items-center text-slate-400 hover:text-slate-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 rounded-r-xl"
+                className="absolute inset-y-0 right-0 w-12 justify-center flex items-center text-slate-400 hover:text-slate-700 transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 rounded-r-xl"
                 aria-label={showPassword ? "Hide password" : "Show password"}
               >
                 {showPassword ? (

@@ -5,9 +5,10 @@ import ViewportPortal from './ViewportPortal';
 import { withBase } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { browserFetch, userFacingError } from '../utils/userFacingError';
-import { PenTool } from 'lucide-react';
+import { PenTool, X } from 'lucide-react';
 import AdobePdfEmbedViewer, { adobePdfEmbedConfigured } from './AdobePdfEmbedViewer';
 import LoadingProgressPanel from './LoadingProgressPanel';
+import PdfCanvasViewer from './PdfCanvasViewer';
 import { resolveLeaseSigningToken } from '../utils/leaseSigningToken';
 
 const BASE_URL = getApiOrigin();
@@ -121,7 +122,7 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
   // Screen-only sign button
   const signButton = (
     <button type="button" onClick={() => setIsOpen(true)}
-      className="no-print flex items-center gap-2 px-4 py-1.5 text-xs font-semibold border-2 border-dashed border-indigo-400 text-indigo-700 rounded-lg hover:bg-indigo-50 transition-colors">
+      className="no-print flex items-center justify-center gap-2 w-full sm:w-auto min-h-[44px] px-4 py-2 sm:py-1.5 text-sm sm:text-xs font-semibold border-2 border-dashed border-indigo-400 text-indigo-700 rounded-lg hover:bg-indigo-50 transition-colors">
       <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
       </svg>
@@ -143,7 +144,7 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
           <div className="border-b-2 border-slate-400 pb-1 flex items-end gap-2 print:border-black">
             <img src={value} alt={label} className="h-12 object-contain" />
             <button type="button" onClick={() => { clear(); setIsOpen(true); }}
-              className="no-print text-xs text-slate-400 hover:text-red-500 mb-0.5">
+              className="no-print text-xs text-slate-400 hover:text-red-500 mb-0.5 min-h-[44px] px-2 -mb-2">
               ✕ redo
             </button>
           </div>
@@ -160,34 +161,38 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
       {isOpen && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 no-print"
+          className="fixed inset-0 z-[200] flex items-stretch sm:items-center justify-center bg-black/40 no-print"
           style={{ position: 'fixed', inset: 0 }}
           onClick={(e) => { if (e.target === e.currentTarget) setIsOpen(false); }}
         >
-          <div className="bg-white rounded-2xl shadow-2xl p-6 w-full max-w-md mx-4 max-h-[min(92dvh,90vh)] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="font-bold text-slate-900">{label}</h4>
-              <div className="flex gap-1">
+          <div className="bg-white sm:rounded-2xl shadow-2xl w-full sm:max-w-md sm:mx-4 h-[100dvh] sm:h-auto sm:max-h-[92dvh] flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] sm:pt-6 pb-3">
+              <h4 className="font-bold text-slate-900 min-w-0 break-words flex-1">{label}</h4>
+              <div className="flex items-center gap-1">
                 <button type="button" onClick={() => setMode('upload')}
-                  className={`text-xs px-3 py-1 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   Upload
                 </button>
                 <button type="button" onClick={() => setMode('draw')}
-                  className={`text-xs px-3 py-1 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   Draw
+                </button>
+                <button type="button" onClick={() => setIsOpen(false)} aria-label="Close"
+                  className="ml-1 w-11 h-11 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100">
+                  <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6">
 
             {mode === 'upload' && (
-              <label className="block border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 flex items-center justify-center text-slate-500 text-sm cursor-pointer hover:bg-slate-100"
-                style={{ height: 140 }}>
+              <label className="border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 flex items-center justify-center text-center px-4 text-slate-500 text-sm cursor-pointer hover:bg-slate-100 h-48 sm:h-[140px]">
                 Upload signature image (PNG or JPG)
                 <input type="file" accept="image/png,image/jpeg" onChange={handleFile} className="sr-only" />
               </label>
             )}
             {mode === 'draw' && (
-              <div className="border-2 border-slate-300 rounded-xl bg-slate-50 overflow-hidden" style={{ height: 140 }}>
+              <div className="border-2 border-slate-300 rounded-xl bg-slate-50 overflow-hidden h-56 sm:h-[140px]">
                 <canvas ref={canvasRef}
                   onMouseDown={start} onMouseMove={move} onMouseUp={end} onMouseLeave={end}
                   onTouchStart={start} onTouchMove={move} onTouchEnd={end}
@@ -197,10 +202,11 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
               </div>
             )}
 
-            <div className="flex gap-2 mt-4">
+            </div>
+            <div className="flex gap-2 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 border-t border-slate-100 sm:border-t-0">
               {mode === 'draw' && (
                 <button type="button" onClick={clear}
-                  className="flex-1 py-2 text-sm border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50">
+                  className="flex-1 min-h-[44px] py-2 text-sm border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50">
                   Clear
                 </button>
               )}
@@ -211,7 +217,7 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
                   }
                   setIsOpen(false);
                 }}
-                className="flex-1 py-2 text-sm bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700">
+                className="flex-1 min-h-[44px] py-2 text-sm bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700">
                 Apply
               </button>
             </div>
@@ -494,7 +500,7 @@ const SigBlock: React.FC<SigBlockProps> = ({ sigField, dateFieldId, signerLabel,
       </div>
 
       {/* Date — right col */}
-      <div className="min-w-[160px]">
+      <div className="min-w-0 sm:min-w-[160px]">
         <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1 print:text-black">
           Date{sigField?.required && <span className="text-red-500 ml-0.5 no-print">*</span>}
         </label>
@@ -502,7 +508,7 @@ const SigBlock: React.FC<SigBlockProps> = ({ sigField, dateFieldId, signerLabel,
           type="date"
           value={(values[dateFieldId] as string) ?? ''}
           onChange={(e) => update(dateFieldId, e.target.value)}
-          className="no-print w-full px-2 py-1.5 text-sm border-b-2 border-slate-400 bg-transparent focus:outline-none focus:border-indigo-500"
+          className="no-print w-full min-h-[44px] px-2 py-1.5 text-sm border-b-2 border-slate-400 bg-transparent focus:outline-none focus:border-indigo-500"
         />
         {/* Print view */}
         <div className="print-only border-b-2 border-black pb-1 min-h-[24px] text-sm">
@@ -536,6 +542,8 @@ const LeaseSigningPage: React.FC = () => {
   const signedPdfBlobUrlRef = useRef<string | null>(null);
   const [pdfBlobLoading, setPdfBlobLoading] = useState(false);
   const [pdfBlobError, setPdfBlobError] = useState<string | null>(null);
+  const [pdfCanvasFailed, setPdfCanvasFailed] = useState(false);
+  const [signedCanvasFailed, setSignedCanvasFailed] = useState(false);
   const pdfBlobUrlRef = useRef<string | null>(null);
   const [signerNote, setSignerNote] = useState('');
   const [sendingNote, setSendingNote] = useState(false);
@@ -567,6 +575,7 @@ const LeaseSigningPage: React.FC = () => {
                 if (signedPdfBlobUrlRef.current) URL.revokeObjectURL(signedPdfBlobUrlRef.current);
                 const blobUrl = URL.createObjectURL(blob);
                 signedPdfBlobUrlRef.current = blobUrl;
+                setSignedCanvasFailed(false);
                 setSignedPdfBlobUrl(blobUrl);
               } catch {
                 /* Open Lease PDF still uses signedPdfUrl */
@@ -616,6 +625,7 @@ const LeaseSigningPage: React.FC = () => {
         if (pdfBlobUrlRef.current) URL.revokeObjectURL(pdfBlobUrlRef.current);
         const url = URL.createObjectURL(blob);
         pdfBlobUrlRef.current = url;
+        setPdfCanvasFailed(false);
         setPdfBlobUrl(url);
       })
       .catch((e: Error) => {
@@ -699,6 +709,7 @@ const LeaseSigningPage: React.FC = () => {
           if (signedPdfBlobUrlRef.current) URL.revokeObjectURL(signedPdfBlobUrlRef.current);
           const blobUrl = URL.createObjectURL(blob);
           signedPdfBlobUrlRef.current = blobUrl;
+          setSignedCanvasFailed(false);
           setSignedPdfBlobUrl(blobUrl);
         } catch {
           /* open/download can still use nextPdf */
@@ -810,8 +821,8 @@ const LeaseSigningPage: React.FC = () => {
 
   // ── Error ──
   if (error) return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-8 text-center">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center px-4">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-6 sm:p-8 text-center">
         <div className="w-14 h-14 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
           <svg className="w-7 h-7 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -851,7 +862,7 @@ const LeaseSigningPage: React.FC = () => {
     const copyUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     const openUrl = signedPdfBlobUrl || signedPdfUrl || data?.pdf_url || null;
     return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-3 py-6 sm:px-4 sm:py-8">
+    <div className="min-h-[100dvh] bg-slate-50 flex items-center justify-center px-3 py-6 sm:px-4 sm:py-8">
       <div className="max-w-3xl w-full bg-white rounded-2xl shadow-lg p-4 sm:p-8 text-center">
         <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
           <svg className="w-7 h-7 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -866,7 +877,7 @@ const LeaseSigningPage: React.FC = () => {
             type="button"
             onClick={saveLeaseCopy}
             disabled={!copyUrl || savingCopy}
-            className="flex-1 sm:flex-none px-6 py-2.5 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
+            className="flex-1 sm:flex-none min-h-[44px] px-6 py-2.5 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 text-sm disabled:opacity-50 disabled:cursor-not-allowed">
             {savingCopy ? 'Preparing PDF…' : 'Save / Print a Copy'}
           </button>
           {openUrl && (
@@ -874,16 +885,35 @@ const LeaseSigningPage: React.FC = () => {
               href={openUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 sm:flex-none px-6 py-2.5 border border-slate-300 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 text-sm">
+              className="flex-1 sm:flex-none inline-flex items-center justify-center min-h-[44px] px-6 py-2.5 border border-slate-300 text-slate-700 font-semibold rounded-xl hover:bg-slate-50 text-sm">
               Open Lease PDF
             </a>
           )}
         </div>
         <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden bg-slate-100 text-left">
           {signedPdfBlobUrl ? (
-            <iframe title="Signed lease PDF" src={signedPdfBlobUrl} className="w-full h-[50vh] sm:h-[70vh] bg-white" />
+            signedCanvasFailed ? (
+              <div className="min-h-[30dvh] flex flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm text-slate-600">
+                <p>Preview isn&apos;t available in this browser.</p>
+                <a
+                  href={signedPdfBlobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-700"
+                >
+                  Open Lease PDF
+                </a>
+              </div>
+            ) : (
+              <PdfCanvasViewer
+                key={signedPdfBlobUrl}
+                src={signedPdfBlobUrl}
+                className="w-full h-[60dvh] sm:h-[70dvh] overflow-auto bg-slate-100"
+                onError={() => setSignedCanvasFailed(true)}
+              />
+            )
           ) : (
-            <div className="h-[40vh] flex items-center justify-center px-6 text-center text-sm text-slate-600">
+            <div className="h-[40dvh] flex items-center justify-center px-6 text-center text-sm text-slate-600">
               {data?.already_signed || data?.status === 'Signed'
                 ? 'Loading the signed lease…'
                 : 'Adding your signature to the lease…'}
@@ -926,7 +956,7 @@ const LeaseSigningPage: React.FC = () => {
         @media screen { .print-only { display: none; } }
       `}</style>
 
-      <div className="min-h-screen bg-slate-100 print:bg-white">
+      <div className="min-h-[100dvh] bg-slate-100 print:bg-white overflow-x-clip">
         {/* Top bar */}
         <div className="no-print sticky top-0 z-50 bg-white border-b border-slate-200 shadow-sm px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2">
           <div className="min-w-0">
@@ -938,7 +968,7 @@ const LeaseSigningPage: React.FC = () => {
               type="button"
               onClick={() => { void printLeasePdf(); }}
               disabled={!pdfBlobUrl && !data?.pdf_url}
-              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50">
+              className="min-h-[40px] px-3 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 flex items-center gap-1.5 disabled:opacity-50">
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
                   d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -1009,7 +1039,7 @@ const LeaseSigningPage: React.FC = () => {
                     href={pdfBlobUrl || data.pdf_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+                    className="inline-flex items-center min-h-[44px] sm:min-h-0 text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
                     title="Opens the lease PDF to read only — come back to this page to sign"
                   >
                     View lease PDF only
@@ -1038,15 +1068,16 @@ const LeaseSigningPage: React.FC = () => {
                   onUnavailable={handleAdobeUnavailable}
                 />
               )}
-              {!pdfBlobLoading && pdfBlobUrl && !(useAdobePreview && adobeConfigured) && (
-                <iframe
+              {!pdfBlobLoading && pdfBlobUrl && !pdfCanvasFailed && !(useAdobePreview && adobeConfigured) && (
+                <PdfCanvasViewer
+                  key={pdfBlobUrl}
                   src={pdfBlobUrl}
-                  title="Lease agreement"
-                  className="w-full min-h-[60vh] sm:min-h-[70vh] md:min-h-[75vh] bg-slate-100"
+                  className="w-full h-[70dvh] md:h-[75dvh] overflow-auto bg-slate-100"
+                  onError={() => setPdfCanvasFailed(true)}
                 />
               )}
-              {!pdfBlobLoading && !pdfBlobUrl && (
-                <div className="w-full min-h-[30vh] sm:min-h-[36vh] flex flex-col items-center justify-center gap-3 bg-slate-100 px-4 sm:px-6 py-10 text-center">
+              {!pdfBlobLoading && (!pdfBlobUrl || (pdfCanvasFailed && !(useAdobePreview && adobeConfigured))) && (
+                <div className="w-full min-h-[30dvh] sm:min-h-[36dvh] flex flex-col items-center justify-center gap-3 bg-slate-100 px-4 sm:px-6 py-10 text-center">
                   <p className="text-sm sm:text-base text-slate-700 max-w-sm">
                     {pdfBlobError || 'Could not embed the lease PDF in this page.'}
                   </p>
@@ -1054,7 +1085,7 @@ const LeaseSigningPage: React.FC = () => {
                     href={data.pdf_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 py-2.5 text-sm font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
                     title="Opens the lease PDF to read only — come back to this page to sign"
                   >
                     View lease PDF only
@@ -1099,8 +1130,8 @@ const LeaseSigningPage: React.FC = () => {
                     {checkboxFields.map((f) => (
                       <label key={f.id} className={`flex items-start gap-3 p-2.5 rounded-lg border cursor-pointer transition-colors ${values[f.id] ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 bg-white hover:border-indigo-300'}`}>
                         <input type="checkbox" checked={!!values[f.id]} onChange={(e) => update(f.id, e.target.checked)}
-                          className="mt-0.5 w-4 h-4 rounded text-indigo-600 border-slate-400 shrink-0" />
-                        <span className="text-sm text-slate-700">
+                          className="mt-0.5 w-5 h-5 sm:w-4 sm:h-4 rounded text-indigo-600 border-slate-400 shrink-0" />
+                        <span className="text-sm text-slate-700 min-w-0 break-words">
                           {f.label}{f.required && <span className="text-red-500 ml-1">*</span>}
                         </span>
                       </label>
@@ -1115,7 +1146,7 @@ const LeaseSigningPage: React.FC = () => {
                         value={(values[initialsField.id] as string) ?? ''}
                         onChange={(e) => update(initialsField.id, e.target.value)}
                         placeholder="e.g. NC"
-                        className="w-32 px-3 py-1.5 text-sm border-b-2 border-slate-400 bg-transparent focus:outline-none focus:border-indigo-500" />
+                        className="w-32 min-h-[44px] px-3 py-1.5 text-sm border-b-2 border-slate-400 bg-transparent focus:outline-none focus:border-indigo-500" />
                     </div>
                   )}
                 </div>
@@ -1139,7 +1170,7 @@ const LeaseSigningPage: React.FC = () => {
                             update('landlord_signature_date', `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`);
                           }
                         }}
-                        className="no-print mb-3 inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm"
+                        className="no-print mb-3 w-full sm:w-auto justify-center min-h-[44px] inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm"
                       >
                         <PenTool className="w-4 h-4" /> Sign with saved signature
                       </button>
@@ -1202,7 +1233,7 @@ const LeaseSigningPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setNoteSent(false)}
-                        className="text-xs font-semibold text-emerald-900 underline underline-offset-2"
+                        className="text-xs font-semibold text-emerald-900 underline underline-offset-2 min-h-[44px] sm:min-h-0"
                       >
                         Send another message
                       </button>
@@ -1226,7 +1257,7 @@ const LeaseSigningPage: React.FC = () => {
                         type="button"
                         onClick={() => { void handleSendNote(); }}
                         disabled={sendingNote || !signerNote.trim()}
-                        className="mt-3 inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="mt-3 w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {sendingNote ? 'Sending…' : 'Send message'}
                       </button>
@@ -1243,7 +1274,7 @@ const LeaseSigningPage: React.FC = () => {
                   </div>
                 )}
                 <button onClick={handleSubmit} disabled={submitting}
-                  className="w-full py-3.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
+                  className="w-full min-h-[48px] py-3.5 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm">
                   {submitting
                     ? 'Submitting…'
                     : isLandlordParty || isOccupantParty

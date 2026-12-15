@@ -11,11 +11,28 @@ import {
   Settings,
   CalendarDays,
   ReceiptText,
-  MessageSquareText
+  MessageSquareText,
+  X
 } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
 
+/** Admin sections, shared by the sidebar, the phone/tablet bottom bar and the top bar title. */
+export const ADMIN_MENU_ITEMS: { id: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
+  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
+  { id: 'tenants', label: 'Tenants & Leases', icon: Users },
+  { id: 'short-stays', label: 'Short Stays', icon: CalendarDays },
+  { id: 'income-statement', label: 'Income Statement', icon: ReceiptText },
+  { id: 'payments', label: 'Rent & Payments', icon: CreditCard },
+  { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText },
+  { id: 'maintenance', label: 'Maintenance', icon: Wrench },
+  { id: 'operations', label: 'Operations', icon: CalendarDays },
+  { id: 'legal', label: 'Legal & Compliance', icon: Gavel },
+  { id: 'settings', label: 'Setup & Config', icon: Settings },
+];
+
 interface SidebarProps {
+  /** Closes the drawer on phones/tablets (close button, Esc). */
+  onClose?: () => void;
   activeTab: string;
   setActiveTab: (tab: string) => void;
   isMobileMenuOpen: boolean;
@@ -29,19 +46,20 @@ const Sidebar: React.FC<SidebarProps> = ({
   isMobileMenuOpen,
   onLogout,
   inquiryUnreadCount = 0,
+  onClose,
 }) => {
-  const menuItems = [
-    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-    { id: 'tenants', label: 'Tenants & Leases', icon: Users },
-    { id: 'short-stays', label: 'Short Stays', icon: CalendarDays },
-    { id: 'income-statement', label: 'Income Statement', icon: ReceiptText },
-    { id: 'payments', label: 'Rent & Payments', icon: CreditCard },
-    { id: 'inquiries', label: 'Inquiries', icon: MessageSquareText, badge: inquiryUnreadCount },
-    { id: 'maintenance', label: 'Maintenance', icon: Wrench },
-    { id: 'operations', label: 'Operations', icon: CalendarDays },
-    { id: 'legal', label: 'Legal & Compliance', icon: Gavel },
-    { id: 'settings', label: 'Setup & Config', icon: Settings },
-  ];
+  React.useEffect(() => {
+    if (!isMobileMenuOpen || !onClose) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMobileMenuOpen, onClose]);
+
+  const menuItems = ADMIN_MENU_ITEMS.map((item) =>
+    item.id === 'inquiries' ? { ...item, badge: inquiryUnreadCount } : item,
+  );
 
   return (
     <aside 
@@ -53,8 +71,18 @@ const Sidebar: React.FC<SidebarProps> = ({
       role="navigation"
       aria-label="Main navigation"
     >
-      <div className="sidebar-logo-strip flex items-center justify-center min-h-[4.5rem] h-20 xl:h-24 border-b border-slate-800/60 flex-shrink-0 px-4 xl:px-5">
+      <div className="sidebar-logo-strip relative flex items-center justify-center min-h-[4.5rem] h-20 xl:h-24 border-b border-slate-800/60 flex-shrink-0 px-4 xl:px-5 safe-area-top">
         <NeelaLogo variant="full" size="sm" className="lg:!h-10 xl:!h-14 shrink-0 w-auto min-w-[8.5rem] max-w-[min(100%,13rem)]" />
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="lg:hidden absolute right-2 top-1/2 -translate-y-1/2 p-2.5 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/60"
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       <nav className="mt-4 xl:mt-8 px-2 xl:px-4 space-y-1 xl:space-y-2 flex-1 overflow-y-auto pb-4" aria-label="Main menu">
@@ -67,7 +95,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               className={`
-                flex items-center w-full px-3 xl:px-5 py-2.5 xl:py-3.5 text-xs xl:text-sm font-semibold rounded-xl transition-all duration-200 group
+                flex items-center w-full px-3 xl:px-5 py-3 lg:py-2.5 xl:py-3.5 text-sm lg:text-xs xl:text-sm font-semibold rounded-xl transition-all duration-200 group
                 ${isActive 
                   ? 'bg-gradient-to-r from-blue-600 via-purple-600 to-blue-700 text-white shadow-xl shadow-blue-500/30' 
                   : 'text-slate-300 hover:bg-slate-800/60 hover:text-white'}
@@ -107,7 +135,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </nav>
 
-      <div className="border-t border-slate-800/60 p-3 xl:p-5 flex-shrink-0 bg-gradient-to-t from-slate-900/50 to-transparent">
+      <div className="border-t border-slate-800/60 p-3 xl:p-5 flex-shrink-0 bg-gradient-to-t from-slate-900/50 to-transparent safe-area-bottom">
         <button 
           onClick={onLogout}
           className="flex items-center w-full px-3 xl:px-5 py-2.5 xl:py-3 text-xs xl:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/60 rounded-xl transition-all duration-200 group focus:outline-none focus:ring-2 focus:ring-blue-500/30"

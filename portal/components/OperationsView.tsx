@@ -108,13 +108,13 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Operations</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Operations</h1>
         <p className="text-sm text-slate-600">Calendar, tasks, vendors, deposits, budgets, inspections, acquisition & rehab.</p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="-mx-1 px-1 flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
         {tabs.map((t) => {
           const Icon = t.icon;
           return (
@@ -122,7 +122,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+              className={`shrink-0 whitespace-nowrap min-h-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border ${
                 tab === t.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-700 border-slate-200'
               }`}
             >
@@ -138,17 +138,17 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       {busy && <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>}
 
       {tab === 'calendar' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <label className="text-xs font-semibold text-slate-600">New event title
-              <input className="mt-1 block w-48 border rounded-lg px-2 py-1.5 text-sm" value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} />
+            <label className="text-xs font-semibold text-slate-600 w-full sm:w-auto min-w-0">New event title
+              <input className="mt-1 block w-full sm:w-48 min-h-10 border rounded-lg px-2 py-1.5 text-sm" value={eventTitle} onChange={(e) => setEventTitle(e.target.value)} />
             </label>
             <label className="text-xs font-semibold text-slate-600">Date
-              <input type="date" className="mt-1 block border rounded-lg px-2 py-1.5 text-sm" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+              <input type="date" className="mt-1 block min-h-10 max-w-full border rounded-lg px-2 py-1.5 text-sm" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
             </label>
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!eventTitle || !eventDate) return;
                 try {
@@ -202,22 +202,22 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           {selectedEvent && (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="font-bold text-slate-900">{selectedEvent.title}</h3>
-                <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => setSelectedEvent(null)}>Close</button>
+                <h3 className="font-bold text-slate-900 min-w-0 break-words">{selectedEvent.title}</h3>
+                <button type="button" className="shrink-0 min-h-10 px-2 -mr-2 text-xs font-semibold text-slate-500" onClick={() => setSelectedEvent(null)}>Close</button>
               </div>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-semibold text-slate-500">Type</dt>
                   <dd className="capitalize">{selectedEvent.event_type}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-semibold text-slate-500">When</dt>
                   <dd>
                     {String(selectedEvent.starts_at).slice(0, 16)}
                     {selectedEvent.ends_at ? ` – ${String(selectedEvent.ends_at).slice(0, 16)}` : ''}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-semibold text-slate-500">Property</dt>
                   <dd>
                     {selectedEvent.property_name
@@ -226,13 +226,13 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
                       || '—'}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-xs font-semibold text-slate-500">Assigned</dt>
                   <dd>{selectedEvent.assignee_email || selectedEvent.assignee_name || selectedEvent.assignee || '—'}</dd>
                 </div>
               </dl>
               {selectedEvent.notes && (
-                <div>
+                <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-500 mb-1">Notes</p>
                   <p className="text-sm text-slate-700 whitespace-pre-wrap">{selectedEvent.notes}</p>
                 </div>
@@ -243,13 +243,13 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'tasks' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <input className="border rounded-lg px-2 py-1.5 text-sm w-64" placeholder="Task title" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
-            <input type="date" className="border rounded-lg px-2 py-1.5 text-sm" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-full sm:w-64 max-w-full" placeholder="Task title" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} />
+            <input type="date" className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!taskTitle.trim()) return;
                 try {
@@ -268,12 +268,12 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           <ul className="divide-y divide-slate-100">
             {tasks.map((t) => (
               <li key={t.id} className="py-2 flex items-center justify-between gap-3 text-sm">
-                <div>
-                  <p className="font-medium text-slate-800">{t.title}</p>
+                <div className="min-w-0">
+                  <p className="font-medium text-slate-800 break-words">{t.title}</p>
                   <p className="text-xs text-slate-500">{t.status}{t.due_date ? ` · due ${t.due_date}` : ''}</p>
                 </div>
                 {t.status !== 'done' && (
-                  <button type="button" className="text-xs font-semibold text-emerald-700" onClick={async () => { await api.completeStaffTask(t.id); load(); }}>
+                  <button type="button" className="shrink-0 min-h-10 px-2 text-xs font-semibold text-emerald-700" onClick={async () => { await api.completeStaffTask(t.id); load(); }}>
                     Complete
                   </button>
                 )}
@@ -284,13 +284,13 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'vendors' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2">
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Vendor name" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Trade" value={vendorTrade} onChange={(e) => setVendorTrade(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Vendor name" value={vendorName} onChange={(e) => setVendorName(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Trade" value={vendorTrade} onChange={(e) => setVendorTrade(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!vendorName.trim()) return;
                 try {
@@ -309,7 +309,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           </div>
           <ul className="divide-y divide-slate-100">
             {vendors.map((v) => (
-              <li key={v.id} className="py-2 text-sm">
+              <li key={v.id} className="py-2 text-sm break-words">
                 <span className="font-medium">{v.name}</span>
                 <span className="text-slate-500 text-xs ml-2">{v.trade} {v.phone}</span>
               </li>
@@ -319,16 +319,16 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'deposits' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={depositTenantId} onChange={(e) => setDepositTenantId(e.target.value)}>
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={depositTenantId} onChange={(e) => setDepositTenantId(e.target.value)}>
               <option value="">Select tenant</option>
               {tenants.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
-            <input className="border rounded-lg px-2 py-1.5 text-sm w-28" placeholder="Amount" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Amount" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!depositTenantId || !depositAmount) return;
                 const amt = Number(depositAmount);
@@ -354,14 +354,14 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           <ul className="divide-y divide-slate-100">
             {deposits.map((d) => (
               <li key={d.id} className="py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium">{d.tenant_name || d.tenant}</p>
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{d.tenant_name || d.tenant}</p>
                   <p className="text-xs text-slate-500">Held ${d.amount_held} · status {d.status}</p>
                 </div>
                 {d.status === 'held' || d.status === 'partial_refund' ? (
                   <button
                     type="button"
-                    className="text-xs font-semibold text-indigo-700"
+                    className="shrink-0 min-h-10 px-2 text-xs font-semibold text-indigo-700"
                     onClick={async () => {
                       const refund = window.prompt('Refund amount', String(d.amount_held)) || '0';
                       const deduct = window.prompt('Deduction amount', '0') || '0';
@@ -389,17 +389,17 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'budgets' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)}>
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={budgetCategory} onChange={(e) => setBudgetCategory(e.target.value)}>
               {['maintenance', 'utilities', 'insurance', 'cleaning', 'management', 'other'].map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
-            <input className="border rounded-lg px-2 py-1.5 text-sm w-28" placeholder="Budget $" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Budget $" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!budgetAmount) return;
                 try {
@@ -460,21 +460,21 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'inspections' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={inspType} onChange={(e) => setInspType(e.target.value)}>
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={inspType} onChange={(e) => setInspType(e.target.value)}>
               <option value="move_in">Move-in</option>
               <option value="move_out">Move-out</option>
               <option value="routine">Routine</option>
               <option value="drive_by">Drive-by</option>
             </select>
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={inspPropertyId} onChange={(e) => setInspPropertyId(e.target.value)}>
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={inspPropertyId} onChange={(e) => setInspPropertyId(e.target.value)}>
               <option value="">Property</option>
               {properties.map((p) => <option key={p.id} value={p.id}>{p.name || p.address}</option>)}
             </select>
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!inspPropertyId) return;
                 try {
@@ -496,7 +496,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           </div>
           <ul className="divide-y divide-slate-100">
             {inspections.map((i) => (
-              <li key={i.id} className="py-2 text-sm">
+              <li key={i.id} className="py-2 text-sm break-words">
                 <span className="font-medium">{i.property_name}</span>
                 <span className="text-xs text-slate-500 ml-2">{i.inspection_type} · {i.status}</span>
               </li>
@@ -506,17 +506,17 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'preventive' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Title e.g. HVAC service" value={prevTitle} onChange={(e) => setPrevTitle(e.target.value)} />
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={prevPropertyId} onChange={(e) => setPrevPropertyId(e.target.value)}>
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Title e.g. HVAC service" value={prevTitle} onChange={(e) => setPrevTitle(e.target.value)} />
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={prevPropertyId} onChange={(e) => setPrevPropertyId(e.target.value)}>
               <option value="">Property</option>
               {properties.map((p) => <option key={p.id} value={p.id}>{p.name || p.address}</option>)}
             </select>
-            <input type="date" className="border rounded-lg px-2 py-1.5 text-sm" value={prevDue} onChange={(e) => setPrevDue(e.target.value)} />
+            <input type="date" className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={prevDue} onChange={(e) => setPrevDue(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!prevTitle || !prevPropertyId || !prevDue) return;
                 try {
@@ -540,11 +540,11 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           <ul className="divide-y divide-slate-100">
             {preventive.map((p) => (
               <li key={p.id} className="py-2 text-sm flex justify-between gap-2">
-                <div>
-                  <p className="font-medium">{p.title}</p>
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{p.title}</p>
                   <p className="text-xs text-slate-500">{p.property_name} · next {p.next_due}</p>
                 </div>
-                <button type="button" className="text-xs font-semibold text-emerald-700" onClick={async () => { await api.completePreventiveSchedule(p.id); load(); }}>
+                <button type="button" className="shrink-0 min-h-10 px-2 text-xs font-semibold text-emerald-700" onClick={async () => { await api.completePreventiveSchedule(p.id); load(); }}>
                   Mark done
                 </button>
               </li>
@@ -554,13 +554,13 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'acquisition' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Deal title" value={dealTitle} onChange={(e) => setDealTitle(e.target.value)} />
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Address" value={dealAddress} onChange={(e) => setDealAddress(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Deal title" value={dealTitle} onChange={(e) => setDealTitle(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Address" value={dealAddress} onChange={(e) => setDealAddress(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!dealTitle.trim()) return;
                 try {
@@ -580,12 +580,12 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           <ul className="divide-y divide-slate-100">
             {deals.map((d) => (
               <li key={d.id} className="py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium">{d.title}</p>
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{d.title}</p>
                   <p className="text-xs text-slate-500">{d.address || 'No address'} · {d.status}</p>
                 </div>
                 <select
-                  className="border rounded-lg px-2 py-1 text-xs"
+                  className="border rounded-lg px-2 py-1 text-xs min-h-10 max-w-full"
                   value={d.status}
                   onChange={async (e) => {
                     try {
@@ -607,17 +607,17 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
       )}
 
       {tab === 'rehab' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
-            <input className="border rounded-lg px-2 py-1.5 text-sm" placeholder="Project title" value={rehabTitle} onChange={(e) => setRehabTitle(e.target.value)} />
-            <select className="border rounded-lg px-2 py-1.5 text-sm" value={rehabPropertyId} onChange={(e) => setRehabPropertyId(e.target.value)}>
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Project title" value={rehabTitle} onChange={(e) => setRehabTitle(e.target.value)} />
+            <select className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={rehabPropertyId} onChange={(e) => setRehabPropertyId(e.target.value)}>
               <option value="">Property</option>
               {properties.map((p) => <option key={p.id} value={p.id}>{p.name || p.address}</option>)}
             </select>
-            <input className="border rounded-lg px-2 py-1.5 text-sm w-28" placeholder="Budget" value={rehabBudget} onChange={(e) => setRehabBudget(e.target.value)} />
+            <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Budget" value={rehabBudget} onChange={(e) => setRehabBudget(e.target.value)} />
             <button
               type="button"
-              className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!rehabTitle.trim() || !rehabPropertyId) return;
                 try {
@@ -642,8 +642,8 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
           <ul className="divide-y divide-slate-100">
             {rehabs.map((r) => (
               <li key={r.id} className="py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="font-medium">{r.title}</p>
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{r.title}</p>
                   <p className="text-xs text-slate-500">
                     {r.property_name} · {r.status}
                     {r.budget != null ? ` · budget $${r.budget}` : ''}
@@ -653,7 +653,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
                 {r.status !== 'completed' && (
                   <button
                     type="button"
-                    className="text-xs font-semibold text-emerald-700"
+                    className="shrink-0 min-h-10 px-2 text-xs font-semibold text-emerald-700"
                     onClick={async () => {
                       const spent = window.prompt('Final spent amount', String(r.spent || r.budget || 0)) || undefined;
                       try {

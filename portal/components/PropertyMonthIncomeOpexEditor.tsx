@@ -509,7 +509,7 @@ const PropertyMonthIncomeOpexEditor: React.FC<Props> = ({
           {status && (
             <p className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-300 rounded-lg px-3 py-2 flex items-center gap-2 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-              <span>{status}</span>
+              <span className="min-w-0 break-words">{status}</span>
             </p>
           )}
           {error && (

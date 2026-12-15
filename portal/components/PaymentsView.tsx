@@ -8,6 +8,7 @@ import { Tenant, Payment, Invoice } from '../types';
 import { api } from '../services/api';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
+import PdfCanvasViewer from './PdfCanvasViewer';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatDateMMDDYYYY } from '../utils/date';
 import {
@@ -103,6 +104,8 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
     method?: string;
   } | null>(null);
   const [proofPreviewFailed, setProofPreviewFailed] = useState(false);
+  // pdf.js needs CORS on remote /media files; if it can't read one, fall back to the browser's iframe viewer (works on desktop).
+  const [proofPdfUseIframe, setProofPdfUseIframe] = useState(false);
 
   // Modal State
   const [modalState, setModalState] = useState({
@@ -178,6 +181,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       return;
     }
     setProofPreviewFailed(false);
+    setProofPdfUseIframe(false);
     setProofPreview({
       url,
       filename: file?.filename || 'Proof of payment',
@@ -707,19 +711,19 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {/* Header */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="min-w-0">
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-800">Rent & Payments</h2>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-800 break-words">Rent & Payments</h2>
           <p className="text-slate-500 text-sm sm:text-base">Manage invoices, transactions, and financial reporting.</p>
         </div>
         <div className="flex flex-wrap gap-2 w-full md:w-auto shrink-0">
           <button 
             onClick={() => setShowRecordPayment(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium shadow-sm min-h-[44px]"
+            className="flex-1 basis-full min-[360px]:basis-0 sm:flex-none whitespace-nowrap flex items-center justify-center px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium shadow-sm min-h-[44px]"
           >
             <Wallet className="w-4 h-4 mr-2" /> Record Payment
           </button>
           <button 
             onClick={() => setShowCreateInvoice(true)}
-            className="flex-1 sm:flex-none flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium shadow-sm min-h-[44px]"
+            className="flex-1 basis-full min-[360px]:basis-0 sm:flex-none whitespace-nowrap flex items-center justify-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium shadow-sm min-h-[44px]"
           >
             <Plus className="w-4 h-4 mr-2" /> Create Invoice
           </button>
@@ -737,7 +741,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {(aging || agingError) && (
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wide">Receivables aging</h3>
               <p className="text-xs text-slate-500">
                 Open balances by age{aging?.as_of ? ` · as of ${aging.as_of}` : ''}
@@ -756,11 +760,11 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
           </div>
           {agingError && <p className="text-sm text-rose-600">{agingError}</p>}
           {aging?.buckets && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
               {Object.entries(aging.buckets).map(([key, bucket]: [string, any]) => (
-                <div key={key} className="rounded-lg border border-slate-100 bg-slate-50/80 p-3">
+                <div key={key} className="rounded-lg border border-slate-100 bg-slate-50/80 p-3 min-w-0">
                   <p className="text-[11px] font-semibold uppercase text-slate-500">{bucket.label}</p>
-                  <p className="text-lg font-bold text-slate-900 mt-1">${Number(bucket.amount || 0).toLocaleString()}</p>
+                  <p className="text-base sm:text-lg font-bold text-slate-900 mt-1 tabular-nums break-words">${Number(bucket.amount || 0).toLocaleString()}</p>
                   <p className="text-xs text-slate-500">{bucket.count} tenant{bucket.count === 1 ? '' : 's'}</p>
                 </div>
               ))}
@@ -770,43 +774,43 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       )}
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6">
-        <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200">
-           <div className="flex justify-between items-start mb-2">
-              <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4 lg:gap-6">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl shadow-sm border border-slate-200 min-w-0 last:min-[360px]:max-md:col-span-2">
+           <div className="flex justify-between items-start gap-2 mb-2">
+              <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg flex-shrink-0">
                  <DollarSign className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <span className="text-xs font-medium bg-emerald-100 text-emerald-700 px-2 py-1 rounded">This Month</span>
+              <span className="text-[10px] sm:text-xs font-medium truncate min-w-0 bg-emerald-100 text-emerald-700 px-2 py-1 rounded">This Month</span>
            </div>
-           <p className="text-slate-600 text-sm font-medium">Collected Revenue</p>
-           <h3 className="text-2xl sm:text-3xl font-bold text-slate-800">${totalCollected.toLocaleString()}</h3>
+           <p className="text-slate-600 text-xs sm:text-sm font-medium truncate">Collected Revenue</p>
+           <h3 className="text-xl sm:text-3xl font-bold text-slate-800 tabular-nums break-words">${totalCollected.toLocaleString()}</h3>
         </div>
 
-        <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200">
-           <div className="flex justify-between items-start mb-2">
-              <div className="p-2 bg-rose-50 text-rose-600 rounded-lg">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl shadow-sm border border-slate-200 min-w-0 last:min-[360px]:max-md:col-span-2">
+           <div className="flex justify-between items-start gap-2 mb-2">
+              <div className="p-2 bg-rose-50 text-rose-600 rounded-lg flex-shrink-0">
                  <AlertCircle className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <span className="text-xs font-medium bg-rose-100 text-rose-700 px-2 py-1 rounded">{overdueTenants.length} Tenants</span>
+              <span className="text-[10px] sm:text-xs font-medium truncate min-w-0 bg-rose-100 text-rose-700 px-2 py-1 rounded">{overdueTenants.length} Tenants</span>
            </div>
-           <p className="text-slate-600 text-sm font-medium">Total Overdue</p>
-           <h3 className="text-2xl sm:text-3xl font-bold text-slate-800">${totalOverdue.toLocaleString()}</h3>
+           <p className="text-slate-600 text-xs sm:text-sm font-medium truncate">Total Overdue</p>
+           <h3 className="text-xl sm:text-3xl font-bold text-slate-800 tabular-nums break-words">${totalOverdue.toLocaleString()}</h3>
         </div>
 
-        <div className="bg-white p-4 sm:p-6 rounded-xl shadow-sm border border-slate-200">
-           <div className="flex justify-between items-start mb-2">
-              <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
+        <div className="bg-white p-3.5 sm:p-6 rounded-xl shadow-sm border border-slate-200 min-w-0 last:min-[360px]:max-md:col-span-2">
+           <div className="flex justify-between items-start gap-2 mb-2">
+              <div className="p-2 bg-blue-50 text-blue-600 rounded-lg flex-shrink-0">
                  <CreditCard className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
-              <span className="text-xs font-medium bg-blue-100 text-blue-700 px-2 py-1 rounded">Auto-Pay Active</span>
+              <span className="text-[10px] sm:text-xs font-medium truncate min-w-0 bg-blue-100 text-blue-700 px-2 py-1 rounded">Auto-Pay Active</span>
            </div>
-           <p className="text-slate-600 text-sm font-medium">Projection</p>
-           <h3 className="text-2xl sm:text-3xl font-bold text-slate-800">${projectedRevenue.toLocaleString()}</h3>
+           <p className="text-slate-600 text-xs sm:text-sm font-medium truncate">Projection</p>
+           <h3 className="text-xl sm:text-3xl font-bold text-slate-800 tabular-nums break-words">${projectedRevenue.toLocaleString()}</h3>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="border-b border-slate-200 overflow-x-auto -mx-1 px-1">
+      <div className="border-b border-slate-200 overflow-x-auto -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <nav className="-mb-px flex gap-3 sm:gap-6 lg:gap-8 min-w-max pr-2">
           {[
             { id: 'overview', label: 'Overview' },
@@ -841,7 +845,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         
         {/* 1. OVERVIEW TAB */}
         {activeTab === 'overview' && (
-           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-in">
+           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 animate-fade-in">
               {pendingPaymentsWithProof.length > 0 && (
                 <div className="lg:col-span-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
@@ -861,7 +865,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   </button>
                 </div>
               )}
-              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden min-w-0">
                  <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                     <h3 className="font-bold text-slate-800">Attention Needed</h3>
                  </div>
@@ -916,13 +920,13 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                    <div className="flex justify-end gap-2 flex-wrap">
                                       <button 
                                         onClick={() => { setSelectedTenantId(t.id); setShowAdjustment(true); }}
-                                        className="text-indigo-600 hover:text-indigo-800 text-xs font-bold px-3 py-1.5 hover:bg-indigo-50 rounded"
+                                        className="text-indigo-600 hover:text-indigo-800 text-xs font-bold px-3 py-1.5 min-h-[36px] hover:bg-indigo-50 rounded"
                                       >
                                         Adjust
                                       </button>
                                       <button 
                                         onClick={() => { setSelectedTenantId(t.id); setShowSendNotice(true); }}
-                                        className="text-rose-600 hover:text-rose-800 text-xs font-bold px-3 py-1.5 hover:bg-rose-50 rounded border border-rose-200"
+                                        className="text-rose-600 hover:text-rose-800 text-xs font-bold px-3 py-1.5 min-h-[36px] hover:bg-rose-50 rounded border border-rose-200"
                                       >
                                         Send Notice
                                       </button>
@@ -938,7 +942,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                  </div>
               </div>
 
-              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
+              <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 min-w-0">
                  <h3 className="font-bold text-slate-800 mb-4">Recent Activity</h3>
                  <div className="space-y-4">
                     {recentActivity.map((p) => {
@@ -951,20 +955,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                         );
                       const isPaid = p.status === 'Paid';
                       return (
-                       <div key={p.id} className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
+                       <div key={p.id} className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                              <div className={`p-2 rounded-full ${isPaid ? 'bg-emerald-100 text-emerald-600' : awaitingApproval ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>
                                 {isPaid ? <ArrowDownLeft className="w-4 h-4"/> : <AlertCircle className="w-4 h-4"/>}
                              </div>
-                             <div>
-                                <p className="text-sm font-medium text-slate-800">{paymentTenantName(p)}</p>
+                             <div className="min-w-0">
+                                <p className="text-sm font-medium text-slate-800 truncate">{paymentTenantName(p)}</p>
                                 <p className="text-xs text-slate-500">
                                   {formatDateMMDDYYYY(p.date)} • {p.type}
                                   {awaitingApproval ? ' • Awaiting approval' : isPaid ? '' : ` • ${p.status}`}
                                 </p>
                              </div>
                           </div>
-                          <span className={`font-bold ${isPaid ? 'text-emerald-700' : 'text-slate-500'}`}>
+                          <span className={`font-bold tabular-nums flex-shrink-0 ${isPaid ? 'text-emerald-700' : 'text-slate-500'}`}>
                             {isPaid ? `+$${p.amount}` : `$${p.amount}`}
                           </span>
                        </div>
@@ -982,7 +986,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         {activeTab === 'invoices' && (
            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-fade-in">
               <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 bg-slate-50">
-                 <div className="relative flex-1 max-w-md">
+                 <div className="relative w-full sm:flex-1 sm:max-w-md">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input 
                        type="text" 
@@ -994,7 +998,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                  </div>
                  <div className="flex items-center gap-2">
                     <Filter className="w-4 h-4 text-slate-400" />
-                    <select className="border-none bg-transparent text-sm font-medium text-slate-600 focus:ring-0">
+                    <select className="border-none bg-transparent text-sm font-medium text-slate-600 focus:ring-0 min-h-[40px]">
                        <option>All Statuses</option>
                        <option>Paid</option>
                        <option>Overdue</option>
@@ -1002,7 +1006,37 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     </select>
                  </div>
               </div>
-              <div className="overflow-x-auto">
+              {/* Mobile cards */}
+              <div className="md:hidden divide-y divide-slate-100">
+                 {invoices.map((inv) => (
+                    <div key={inv.id} className="p-4 space-y-2.5">
+                       <div className="flex justify-between gap-3">
+                          <div className="min-w-0">
+                             <p className="font-semibold text-slate-800 truncate">{tenantsMap[inv.tenantId]?.name}</p>
+                             <p className="text-xs text-slate-500 break-words">{inv.period} · Due {formatDateMMDDYYYY(inv.dueDate)}</p>
+                             <p className="text-[11px] text-slate-400 font-mono truncate">{inv.id}</p>
+                          </div>
+                          <div className="text-right shrink-0">
+                             <p className="font-bold text-slate-800 tabular-nums">${inv.amount}</p>
+                             <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-medium
+                                ${inv.status === 'Paid' ? 'bg-emerald-100 text-emerald-700' : 
+                                  inv.status === 'Overdue' ? 'bg-rose-100 text-rose-700' : 
+                                  'bg-amber-100 text-amber-700'}`}>
+                                {inv.status}
+                             </span>
+                          </div>
+                       </div>
+                       <button 
+                         onClick={() => handleViewDownloadInvoice(inv)}
+                         className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 text-indigo-600 text-xs font-medium border border-indigo-200 rounded-lg hover:bg-indigo-50"
+                       >
+                          <Download className="w-4 h-4" />
+                          View/Download
+                       </button>
+                    </div>
+                 ))}
+              </div>
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[760px] text-sm text-left">
                  <thead className="bg-white text-slate-500 border-b border-slate-100">
                     <tr>
@@ -1051,19 +1085,19 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         {/* 3. TRANSACTIONS TAB */}
         {activeTab === 'transactions' && (
            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-fade-in">
-               <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-                  <div>
+               <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+                  <div className="min-w-0">
                     <h3 className="font-bold text-slate-800">Payment Ledger</h3>
                     <p className="text-xs text-slate-500 mt-0.5">Export uses confirmed amounts for Paid rows.</p>
                   </div>
                   <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
-                    <label className="text-xs text-slate-600 flex flex-col gap-1 flex-1 sm:flex-none">
+                    <label className="text-xs text-slate-600 flex flex-col gap-1 flex-1 min-w-0 sm:flex-none">
                       From
-                      <input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-2 text-sm min-h-[40px]" />
+                      <input type="date" value={exportFrom} onChange={(e) => setExportFrom(e.target.value)} className="w-full min-w-0 border border-slate-300 rounded-lg px-2 py-2 text-sm min-h-[40px]" />
                     </label>
-                    <label className="text-xs text-slate-600 flex flex-col gap-1 flex-1 sm:flex-none">
+                    <label className="text-xs text-slate-600 flex flex-col gap-1 flex-1 min-w-0 sm:flex-none">
                       To
-                      <input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="border border-slate-300 rounded-lg px-2 py-2 text-sm min-h-[40px]" />
+                      <input type="date" value={exportTo} onChange={(e) => setExportTo(e.target.value)} className="w-full min-w-0 border border-slate-300 rounded-lg px-2 py-2 text-sm min-h-[40px]" />
                     </label>
                     <button
                       type="button"
@@ -1083,10 +1117,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                      <div className="flex justify-between gap-2">
                        <div className="min-w-0">
                          <p className="font-semibold text-slate-800 truncate">{paymentTenantName(pay)}</p>
-                         <p className="text-xs text-slate-500">{formatDateMMDDYYYY(pay.date)} · {pay.type}</p>
+                         <p className="text-xs text-slate-500 break-words">{formatDateMMDDYYYY(pay.date)} · {pay.type}</p>
                        </div>
                        <div className="text-right shrink-0">
-                         <p className="font-bold text-slate-800">${pay.amount}</p>
+                         <p className="font-bold text-slate-800 tabular-nums">${pay.amount}</p>
                          {(() => {
                            const st = paymentStatusDisplay(pay);
                            return (
@@ -1220,7 +1254,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     <div className="flex justify-between gap-2">
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-800 truncate">{paymentTenantName(pay)}</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 break-words">
                           {pay.tenantPropertyUnit || tenantsMap[String(pay.tenantId)]?.propertyUnit || 'Unit TBD'}
                           {' · '}{formatDateMMDDYYYY(pay.date)} · {pay.method} · {pay.type}
                         </p>
@@ -1236,18 +1270,18 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                           key={idx}
                           type="button"
                           onClick={() => openProofPreview(pay, file)}
-                          className="inline-flex items-center gap-1 text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded text-xs font-medium min-h-[36px]"
+                          className="inline-flex items-center gap-1 text-indigo-600 bg-indigo-50 px-2.5 py-1.5 rounded text-xs font-medium min-h-[40px] max-w-full min-w-0"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          {file.filename || 'Proof'}
+                          <Eye className="w-3.5 h-3.5 flex-shrink-0" />
+                          <span className="truncate">{file.filename || 'Proof'}</span>
                         </button>
                       ))}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <button
                         onClick={() => openConfirmReview(pay.id)}
                         disabled={confirmingPaymentId === pay.id}
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
+                        className="flex-1 min-w-[8rem] min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
                       >
                         {confirmingPaymentId === pay.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
                         Confirm received
@@ -1255,7 +1289,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       <button
                         onClick={() => openRejectReview(pay.id)}
                         disabled={confirmingPaymentId === pay.id}
-                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-white border border-red-300 text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
+                        className="flex-1 min-w-[8rem] min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-white border border-red-300 text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg text-xs font-bold disabled:opacity-50"
                       >
                         Reject proof
                       </button>
@@ -1364,7 +1398,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         {activeTab === 'email-logs' && (
           <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-fade-in">
             <div className="p-4 border-b border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="font-bold text-slate-800">Outbound email log</h3>
                 <p className="text-sm text-slate-600 mt-0.5">Failed sends are visible here with safe retry for invoices, receipts, reminders, and renewals.</p>
               </div>
@@ -1432,10 +1466,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {showCreateInvoice && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center backdrop-blur-sm"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
           style={{ position: 'fixed', inset: 0 }}
         >
-           <div className="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-in zoom-in-95">
+           <div className="bg-white p-4 sm:p-6 rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain animate-in zoom-in-95">
               <h3 className="text-lg font-bold text-slate-800 mb-4">Create Manual Invoice</h3>
               <div className="space-y-4">
                  <div>
@@ -1471,12 +1505,12 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       onChange={(e) => setAmount(e.target.value)}
                     />
                  </div>
-                 <div className="flex justify-end gap-3 mt-6">
+                 <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 bg-white border-t border-slate-100 mt-6 flex flex-wrap justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => setShowCreateInvoice(false)}
                       disabled={isCreatingInvoice}
-                      className="px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                      className="min-h-[44px] px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
                     >
                       Cancel
                     </button>
@@ -1484,7 +1518,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       type="button"
                       onClick={() => void handleCreateInvoice()}
                       disabled={isCreatingInvoice || !selectedTenantId || !amount}
-                      className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 inline-flex items-center gap-2"
+                      className="min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2"
                     >
                       {isCreatingInvoice ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                       {isCreatingInvoice ? 'Creating…' : 'Create Invoice'}
@@ -1500,10 +1534,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {showRecordPayment && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center backdrop-blur-sm"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
           style={{ position: 'fixed', inset: 0 }}
         >
-           <div className="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-in zoom-in-95">
+           <div className="bg-white p-4 sm:p-6 rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain animate-in zoom-in-95">
               <h3 className="text-lg font-bold text-slate-800 mb-4">Record Manual Payment</h3>
               <p className="text-sm text-slate-500 mb-4">Log cash, check, or external payments manually.</p>
               <div className="space-y-4">
@@ -1520,8 +1554,8 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                        ))}
                     </select>
                  </div>
-                 <div className="grid grid-cols-2 gap-4">
-                    <div>
+                 <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-4">
+                    <div className="min-w-0">
                        <label className="block text-sm font-medium text-slate-700 mb-1">Method</label>
                        <select
                          className="w-full p-2 border border-slate-300 rounded-lg bg-white text-slate-900"
@@ -1559,12 +1593,12 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       disabled={isRecordingPayment}
                     />
                  </div>
-                 <div className="flex justify-end gap-3 mt-6">
+                 <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 bg-white border-t border-slate-100 mt-6 flex flex-wrap justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => setShowRecordPayment(false)}
                       disabled={isRecordingPayment}
-                      className="px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                      className="min-h-[44px] px-4 py-2 text-slate-500 hover:text-slate-700 disabled:opacity-50"
                     >
                       Cancel
                     </button>
@@ -1572,7 +1606,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                       type="button"
                       onClick={() => void handleRecordPayment()}
                       disabled={isRecordingPayment || !selectedTenantId || !amount}
-                      className="px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium disabled:opacity-50 inline-flex items-center gap-2"
+                      className="min-h-[44px] px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium disabled:opacity-50 inline-flex items-center justify-center gap-2"
                     >
                       {isRecordingPayment ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                       {isRecordingPayment ? 'Recording…' : 'Record Payment'}
@@ -1588,19 +1622,19 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {showAdjustment && (
          <ViewportPortal>
          <div 
-            className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center backdrop-blur-sm"
+            className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
             style={{ position: 'fixed', inset: 0 }}
             onClick={closeAdjustmentModal}
          >
             <div 
-               className="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-in zoom-in-95"
+               className="bg-white p-4 sm:p-6 rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain animate-in zoom-in-95"
                onClick={(e) => e.stopPropagation()}
             >
-               <div className="flex items-center justify-between mb-4">
+               <div className="flex items-center justify-between gap-2 mb-4">
                   <h3 className="text-lg font-bold text-slate-800">Balance Adjustment</h3>
                   <button 
                      onClick={closeAdjustmentModal}
-                     className="text-slate-400 hover:text-slate-600 transition-colors"
+                     className="text-slate-400 hover:text-slate-600 transition-colors inline-flex items-center justify-center min-h-[44px] min-w-[44px] -mr-2 flex-shrink-0"
                      aria-label="Close modal"
                   >
                      <X className="w-5 h-5" />
@@ -1635,18 +1669,18 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                         step="0.01"
                       />
                    </div>
-                   <div className="grid grid-cols-2 gap-3">
+                   <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                       <button 
                         onClick={() => handleAddAdjustmentToList('Waive')}
                         disabled={!adjustmentAmount || parseFloat(adjustmentAmount) <= 0}
-                        className="px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="min-h-[44px] px-4 py-2 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                          Add Credit
                       </button>
                       <button 
                         onClick={() => handleAddAdjustmentToList('Charge')}
                         disabled={!adjustmentAmount || parseFloat(adjustmentAmount) <= 0}
-                        className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="min-h-[44px] px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                          Add Charge
                       </button>
@@ -1656,14 +1690,14 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                        <p className="text-sm font-medium text-slate-700 mb-2">Pending ({pendingAdjustments.length})</p>
                        <ul className="space-y-2 max-h-40 overflow-y-auto">
                          {pendingAdjustments.map((item, idx) => (
-                           <li key={idx} className="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-lg text-sm">
-                             <span>
+                           <li key={idx} className="flex items-center justify-between gap-2 py-2 px-3 bg-slate-50 rounded-lg text-sm">
+                             <span className="min-w-0 break-words">
                                {item.adjustmentType} - ${item.amount.toFixed(2)} ({item.chargeOrCredit === 'Charge' ? 'Charge' : 'Credit'})
                              </span>
                              <button
                                type="button"
                                onClick={() => handleRemovePendingAdjustment(idx)}
-                               className="text-slate-400 hover:text-rose-600 p-1"
+                               className="text-slate-400 hover:text-rose-600 p-1 inline-flex items-center justify-center min-h-[40px] min-w-[40px] flex-shrink-0"
                                aria-label="Remove"
                              >
                                <Trash2 className="w-4 h-4" />
@@ -1691,10 +1725,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {showSendNotice && selectedTenantId && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center backdrop-blur-sm"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
           style={{ position: 'fixed', inset: 0 }}
         >
-           <div className="bg-white p-6 rounded-xl shadow-2xl w-full max-w-md max-h-[min(92dvh,90vh)] overflow-y-auto animate-in zoom-in-95">
+           <div className="bg-white p-4 sm:p-6 rounded-none sm:rounded-xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-y-auto overscroll-contain animate-in zoom-in-95">
               <h3 className="text-xl font-bold text-slate-800 mb-4">Send Legal Notice</h3>
               <p className="text-sm text-slate-600 mb-4">
                 Send a legal notice to <strong>{tenantsMap[selectedTenantId]?.name}</strong> regarding their outstanding balance of <strong className="text-rose-600">${tenantsMap[selectedTenantId]?.balance}</strong>.
@@ -1721,10 +1755,10 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   </div>
                </div>
 
-               <div className="flex gap-3 mt-6">
+               <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 px-4 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 bg-white border-t border-slate-100 mt-6 flex flex-wrap gap-3">
                   <button 
                     onClick={() => { setShowSendNotice(false); resetForms(); }}
-                    className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+                    className="flex-1 min-h-[44px] px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
                     disabled={isSendingNotice}
                   >
                      Cancel
@@ -1732,7 +1766,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   <button 
                     onClick={handleSendNotice}
                     disabled={isSendingNotice}
-                    className="flex-1 px-4 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 font-medium disabled:bg-slate-400 disabled:cursor-not-allowed"
+                    className="flex-1 min-h-[44px] px-4 py-2 bg-rose-600 text-white rounded-lg hover:bg-rose-700 font-medium disabled:bg-slate-400 disabled:cursor-not-allowed"
                   >
                      {isSendingNotice ? 'Sending...' : 'Send Notice'}
                   </button>
@@ -1746,15 +1780,15 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {proofPreview && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-[220] bg-black/60 flex items-center justify-center p-3 sm:p-6"
+            className="fixed inset-0 z-[220] bg-black/60 flex items-stretch sm:items-center justify-center p-0 sm:p-6"
             style={{ position: 'fixed', inset: 0 }}
             onClick={() => setProofPreview(null)}
           >
             <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[min(94dvh,920px)] flex flex-col overflow-hidden"
+              className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-4xl h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(94dvh,920px)] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-slate-200">
+              <div className="flex items-start justify-between gap-2 sm:gap-3 px-4 sm:px-5 py-3 sm:py-3.5 border-b border-slate-200 flex-shrink-0">
                 <div className="min-w-0">
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">Proof of payment</h3>
                   <p className="text-xs sm:text-sm text-slate-500 truncate">
@@ -1766,21 +1800,22 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                     href={proofPreview.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg hover:bg-slate-50"
+                    aria-label="Open file"
                   >
-                    <Download className="w-3.5 h-3.5" /> Open file
+                    <Download className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Open file</span>
                   </a>
                   <button
                     type="button"
                     onClick={() => setProofPreview(null)}
-                    className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg"
+                    className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg inline-flex items-center justify-center min-h-[44px] min-w-[44px]"
                     aria-label="Close preview"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
               </div>
-              <div className="flex-1 min-h-0 bg-slate-100 flex items-center justify-center p-3 sm:p-4 overflow-auto">
+              <div className="flex-1 min-h-0 bg-slate-100 flex items-center justify-center p-2 sm:p-4 overflow-auto overscroll-contain">
                 {proofPreviewFailed ? (
                   <div className="text-center space-y-3 p-6">
                     <AlertCircle className="w-10 h-10 text-amber-500 mx-auto" />
@@ -1798,16 +1833,23 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   <img
                     src={proofPreview.url}
                     alt={proofPreview.filename}
-                    className="max-w-full max-h-[min(75dvh,720px)] object-contain rounded-lg shadow-sm bg-white"
+                    className="max-w-full max-h-full sm:max-h-[min(75dvh,720px)] object-contain rounded-lg shadow-sm bg-white"
                     onError={() => setProofPreviewFailed(true)}
                   />
                 ) : isProofPdf(proofPreview.filename, proofPreview.url) ? (
-                  <iframe
-                    title={proofPreview.filename}
-                    src={proofPreview.url}
-                    className="w-full h-[min(75dvh,720px)] rounded-lg bg-white border border-slate-200"
-                    onError={() => setProofPreviewFailed(true)}
-                  />
+                  proofPdfUseIframe ? (
+                    <iframe
+                      src={proofPreview.url}
+                      title={proofPreview.filename}
+                      className="w-full h-full sm:h-[min(75dvh,720px)] rounded-lg bg-white border border-slate-200"
+                    />
+                  ) : (
+                    <PdfCanvasViewer
+                      src={proofPreview.url}
+                      className="w-full h-full sm:h-[min(75dvh,720px)] overflow-auto rounded-lg bg-white border border-slate-200"
+                      onError={() => setProofPdfUseIframe(true)}
+                    />
+                  )
                 ) : (
                   <div className="text-center space-y-3 p-6">
                     <FileText className="w-10 h-10 text-slate-400 mx-auto" />
@@ -1832,20 +1874,20 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       {reviewModal && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-[230] bg-black/50 flex items-center justify-center p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[230] bg-black/50 flex items-stretch sm:items-center justify-center p-0 sm:p-4 backdrop-blur-sm"
             style={{ position: 'fixed', inset: 0 }}
             onClick={closeReviewModal}
           >
             <div
-              className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+              className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full sm:max-w-md h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
-                <div>
+              <div className="px-4 sm:px-5 py-3 sm:py-4 border-b border-slate-100 flex items-start justify-between gap-2 sm:gap-3 flex-shrink-0">
+                <div className="min-w-0">
                   <h3 className="text-lg font-bold text-slate-900">
                     {reviewModal.mode === 'confirm' ? 'Confirm payment' : 'Reject proof'}
                   </h3>
-                  <p className="text-sm text-slate-500 mt-0.5">
+                  <p className="text-sm text-slate-500 mt-0.5 break-words">
                     {reviewModal.tenantName}
                     {reviewModal.method ? ` · ${reviewModal.method}` : ''}
                     {reviewModal.type ? ` · ${reviewModal.type}` : ''}
@@ -1856,14 +1898,14 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   type="button"
                   onClick={closeReviewModal}
                   disabled={!!confirmingPaymentId}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg disabled:opacity-50"
+                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg disabled:opacity-50 inline-flex items-center justify-center min-h-[44px] min-w-[44px] flex-shrink-0"
                   aria-label="Close"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="px-5 py-4 space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-4 space-y-4">
                 {reviewModal.mode === 'confirm' ? (
                   <>
                     <div>
@@ -1926,12 +1968,12 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                 )}
               </div>
 
-              <div className="px-5 py-4 border-t border-slate-100 flex gap-3 bg-slate-50">
+              <div className="px-4 sm:px-5 pt-3 sm:pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-100 flex flex-wrap gap-3 bg-slate-50 flex-shrink-0">
                 <button
                   type="button"
                   onClick={closeReviewModal}
                   disabled={!!confirmingPaymentId}
-                  className="flex-1 px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-white font-medium disabled:opacity-50"
+                  className="flex-1 min-h-[44px] px-4 py-2.5 border border-slate-300 text-slate-700 rounded-lg hover:bg-white font-medium disabled:opacity-50"
                 >
                   Cancel
                 </button>
@@ -1939,7 +1981,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   type="button"
                   onClick={() => void submitReviewModal()}
                   disabled={!!confirmingPaymentId}
-                  className={`flex-1 px-4 py-2.5 text-white rounded-lg font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
+                  className={`flex-1 min-h-[44px] px-4 py-2.5 text-white rounded-lg font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2 ${
                     reviewModal.mode === 'confirm'
                       ? 'bg-emerald-600 hover:bg-emerald-700'
                       : 'bg-rose-600 hover:bg-rose-700'

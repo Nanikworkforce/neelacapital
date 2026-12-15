@@ -68,6 +68,9 @@
 
 html {
   scroll-behavior: smooth;
+  /* Anchor jumps land below the fixed header (incl. notch). */
+  scroll-padding-top: calc(4.5rem + env(safe-area-inset-top, 0px));
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -76,6 +79,7 @@ body {
   background: var(--color-chelsea-soft);
   color: var(--color-body);
   overflow-x: hidden;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
@@ -99,19 +103,22 @@ body {
 }
 
 .page-container {
+  --gutter: 1rem;
   margin-inline: auto;
   width: 100%;
   max-width: 80rem;
-  padding-inline: 1rem;
+  /* Respect landscape notches / rounded corners on phones and foldables. */
+  padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 }
 @media (min-width: 640px) {
   .page-container {
-    padding-inline: 1.5rem;
+    --gutter: 1.5rem;
   }
 }
 @media (min-width: 1024px) {
   .page-container {
-    padding-inline: 2rem;
+    --gutter: 2rem;
   }
 }
 
@@ -119,9 +126,10 @@ body {
   font-family: var(--font-display);
   font-weight: 300;
   color: var(--color-ink);
-  font-size: clamp(1.875rem, 5vw, 3.75rem);
+  font-size: clamp(1.75rem, 5vw + 0.5rem, 3.75rem);
   line-height: 1.1;
   text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .section-eyebrow {
@@ -482,4 +490,19 @@ body {
 ::-webkit-scrollbar-thumb {
   background: linear-gradient(var(--color-chelsea), var(--color-gold));
   border-radius: 3px;
+}
+
+/* Honour the OS "reduce motion" setting for CSS-driven ambience. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -485,7 +485,7 @@ ________________________ Tenant`);
     <button
       onClick={() => setActiveTab(id)}
       className={`
-        flex items-center px-6 py-4 text-sm font-medium border-b-2 transition-colors
+        flex items-center shrink-0 whitespace-nowrap min-h-11 px-3.5 py-3 sm:px-6 sm:py-4 text-sm font-medium border-b-2 transition-colors
         ${activeTab === id 
           ? 'border-indigo-600 text-indigo-600 bg-indigo-50/50' 
           : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300 hover:bg-slate-50'}
@@ -497,21 +497,21 @@ ________________________ Tenant`);
   );
 
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
-      <div className="flex justify-between items-center">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">Setup & Configuration</h2>
+    <div className="space-y-4 sm:space-y-6 animate-fade-in pb-12 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-800 break-words">Setup & Configuration</h2>
           <p className="text-slate-500">Manage properties, templates, and system preferences.</p>
         </div>
-        <button className="flex items-center px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 shadow-sm">
+        <button className="flex items-center justify-center self-start sm:self-auto min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 shadow-sm shrink-0">
           <Save className="w-4 h-4 mr-2" /> Save Changes
         </button>
       </div>
 
       {/* Error Message */}
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-rose-800 text-sm flex items-center justify-between">
-          <span>{error}</span>
+        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 text-rose-800 text-sm flex items-center justify-between gap-2">
+          <span className="min-w-0 break-words">{error}</span>
           <button onClick={() => setError(null)} className="text-rose-600 hover:text-rose-800">
             <X className="w-4 h-4" />
           </button>
@@ -520,7 +520,7 @@ ________________________ Tenant`);
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden min-h-[65vh] lg:min-h-[600px] flex flex-col">
         {/* Tabs */}
-        <div className="flex border-b border-slate-200 overflow-x-auto">
+        <div className="flex border-b border-slate-200 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <TabButton id="properties" label="Properties & Units" icon={Building2} />
           <TabButton id="managers" label="Property Managers" icon={UserCog} />
           <TabButton id="templates" label="Application & Lease" icon={FileText} />
@@ -529,12 +529,12 @@ ________________________ Tenant`);
           {mode === 'admin' && <TabButton id="signature" label="Landlord Signature" icon={PenTool} />}
         </div>
 
-        <div className="p-4 sm:p-6 flex-1 bg-slate-50/50">
+        <div className="p-3 sm:p-6 flex-1 bg-slate-50/50 min-w-0">
           
           {/* 1. PROPERTIES TAB */}
           {activeTab === 'properties' && (
             <div className="max-w-4xl space-y-6">
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm">
                 <h3 className="text-lg font-semibold text-slate-800 mb-4">Property Portfolio</h3>
                 {loading ? (
                   <div className="flex items-center justify-center py-12">
@@ -554,14 +554,14 @@ ________________________ Tenant`);
                           <div key={groupKey} className="space-y-2">
                             <h4 className="text-sm font-bold text-slate-700 pt-2">{groupKey}</h4>
                             {items.map(prop => (
-                          <div key={prop.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-lg border border-slate-200 hover:border-indigo-200 transition-colors group">
-                            <div className="flex items-center gap-4">
-                              <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center border border-slate-200 text-slate-400">
+                          <div key={prop.id} className="flex flex-col min-[480px]:flex-row min-[480px]:items-center justify-between gap-3 p-3 sm:p-4 bg-slate-50 rounded-lg border border-slate-200 hover:border-indigo-200 transition-colors group">
+                            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                              <div className="shrink-0 w-10 h-10 bg-white rounded-full flex items-center justify-center border border-slate-200 text-slate-400">
                                 <Home className="w-5 h-5" />
                               </div>
-                              <div>
+                              <div className="min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <h4 className="font-bold text-slate-800">{prop.name}</h4>
+                                  <h4 className="font-bold text-slate-800 break-words">{prop.name}</h4>
                                   {prop.status === 'occupied' && (
                                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Occupied</span>
                                   )}
@@ -569,23 +569,23 @@ ________________________ Tenant`);
                                     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Coming Soon</span>
                                   )}
                                 </div>
-                                <p className="text-sm text-slate-500">{prop.address}, {prop.city}, {prop.state} • <span className="font-medium text-indigo-600">{prop.units} Units</span></p>
+                                <p className="text-sm text-slate-500 break-words">{prop.address}, {prop.city}, {prop.state} • <span className="font-medium text-indigo-600">{prop.units} Units</span></p>
                                 {(prop.furnishingType || (prop.furnishingsBreakdown && prop.furnishingsBreakdown.length > 0)) && (
                                   <p className="text-xs text-slate-600 mt-1">{prop.furnishingType || 'Furnished'}{prop.furnishingsBreakdown?.length ? ` (${prop.furnishingsBreakdown.slice(0, 3).join(', ')}${prop.furnishingsBreakdown.length > 3 ? '...' : ''})` : ''}</p>
                                 )}
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center justify-end gap-2 shrink-0 transition-opacity [@media(hover:hover)_and_(min-width:1024px)]:opacity-0 [@media(hover:hover)_and_(min-width:1024px)]:group-hover:opacity-100 focus-within:opacity-100">
                               <button 
                                 onClick={() => handleEditClick(prop)}
-                                className="px-3 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50"
+                                className="min-h-10 lg:min-h-0 px-3 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50"
                               >
                                 Edit
                               </button>
                               <button 
                                 onClick={() => handleDeleteProperty(prop.id)} 
                                 disabled={isSaving}
-                                className="p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded disabled:opacity-50"
+                                className="min-h-10 min-w-10 lg:min-h-0 lg:min-w-0 inline-flex items-center justify-center p-1.5 text-rose-400 hover:text-rose-600 hover:bg-rose-50 rounded disabled:opacity-50"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -632,7 +632,7 @@ ________________________ Tenant`);
           {activeTab === 'templates' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Application Settings */}
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm h-fit">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm h-fit">
                 <div className="flex items-center gap-3 mb-6">
                   <div className="p-2 bg-blue-50 text-blue-600 rounded">
                     <Sliders className="w-5 h-5" />
@@ -734,7 +734,7 @@ ________________________ Tenant`);
                   {financeMessage}
                 </div>
               )}
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm">
                 <h3 className="text-lg font-semibold text-slate-800 mb-2 flex items-center">
                   <Calendar className="w-5 h-5 mr-2 text-indigo-600" /> Rent Collection Rules
                 </h3>
@@ -782,7 +782,7 @@ ________________________ Tenant`);
                 </div>
               </div>
 
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm">
                 <h3 className="text-lg font-semibold text-slate-800 mb-6 flex items-center">
                   <AlertCircle className="w-5 h-5 mr-2 text-rose-600" /> Late Fee Configuration
                 </h3>
@@ -817,7 +817,7 @@ ________________________ Tenant`);
                 </div>
               </div>
 
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm space-y-4">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm space-y-4">
                 <h3 className="text-lg font-semibold text-slate-800">Automation</h3>
                 {[
                   { key: 'autoRentCharges' as const, label: 'Create monthly rent invoices automatically' },
@@ -862,8 +862,8 @@ ________________________ Tenant`);
 
           {/* 4. BRANDING TAB */}
           {activeTab === 'branding' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm h-fit">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+              <div className="bg-white p-4 sm:p-6 rounded-lg border border-slate-200 shadow-sm h-fit">
                  <h3 className="text-lg font-semibold text-slate-800 mb-6">Company Branding</h3>
                  
                  <div className="space-y-6">
@@ -904,7 +904,7 @@ ________________________ Tenant`);
               </div>
 
               {/* Preview Card */}
-              <div className="bg-slate-100 p-8 rounded-xl border border-slate-200 flex items-center justify-center">
+              <div className="bg-slate-100 p-4 sm:p-8 rounded-xl border border-slate-200 flex items-center justify-center">
                  <div className="w-full max-w-xs bg-white rounded-xl shadow-lg overflow-hidden pointer-events-none select-none transform scale-95 origin-top">
                     <div className="h-32 bg-slate-800 relative">
                        {/* Simulated Banner */}
@@ -936,23 +936,24 @@ ________________________ Tenant`);
       {isEditModalOpen && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center p-0 sm:p-4"
           style={{ position: 'fixed', inset: 0 }}
         >
-          <div className="bg-white rounded-xl shadow-lg max-w-md w-full max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-none sm:rounded-xl shadow-lg sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col">
             {/* Fixed Header */}
-            <div className="flex-shrink-0 flex items-center justify-between p-6 pb-4 border-b border-slate-200">
+            <div className="flex-shrink-0 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6 sm:pb-4 border-b border-slate-200">
               <h3 className="text-lg font-bold text-slate-800">Edit Property</h3>
               <button 
                 onClick={handleEditCancel}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 inline-flex items-center justify-center min-h-11 min-w-11 -mr-2 rounded-lg hover:bg-slate-100 shrink-0"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
               <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Property Name *</label>
@@ -1279,7 +1280,7 @@ ________________________ Tenant`);
                         <button
                           type="button"
                           onClick={handleRemoveImage}
-                          className="absolute top-6 right-2 p-1 bg-rose-500 text-white rounded-full hover:bg-rose-600"
+                          className="absolute top-6 right-2 p-2 bg-rose-500 text-white rounded-full hover:bg-rose-600"
                           title="Remove Image"
                         >
                           <X className="w-4 h-4" />
@@ -1292,17 +1293,17 @@ ________________________ Tenant`);
             </div>
             
             {/* Fixed Footer */}
-            <div className="flex-shrink-0 flex gap-3 p-6 pt-4 border-t border-slate-200">
+            <div className="flex-shrink-0 flex flex-wrap gap-3 px-4 pt-3 sm:p-6 sm:pt-4 border-t border-slate-200 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-6">
               <button
                 onClick={handleEditCancel}
-                className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+                className="flex-1 min-h-11 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
               >
                 Cancel
               </button>
               <button
                 onClick={handleEditSave}
                 disabled={isSaving}
-                className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                className="flex-1 min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
               >
                 {isSaving ? (
                   <>
@@ -1323,23 +1324,24 @@ ________________________ Tenant`);
       {isAddModalOpen && (
         <ViewportPortal>
         <div
-          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-black/50 flex items-center justify-center p-0 sm:p-4"
           style={{ position: 'fixed', inset: 0 }}
         >
-          <div className="bg-white rounded-xl shadow-lg max-w-md w-full max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-none sm:rounded-xl shadow-lg sm:max-w-md w-full h-[100dvh] sm:h-auto sm:max-h-[min(92dvh,90vh)] overflow-hidden flex flex-col">
             {/* Fixed Header */}
-            <div className="flex-shrink-0 flex items-center justify-between p-6 pb-4 border-b border-slate-200">
+            <div className="flex-shrink-0 flex items-center justify-between gap-3 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:p-6 sm:pb-4 border-b border-slate-200">
               <h3 className="text-lg font-bold text-slate-800">Add New Property</h3>
               <button 
                 onClick={handleAddCancel}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 hover:text-slate-600 inline-flex items-center justify-center min-h-11 min-w-11 -mr-2 rounded-lg hover:bg-slate-100 shrink-0"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             
             {/* Scrollable Content */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
               <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Property Name *</label>
@@ -1559,7 +1561,7 @@ ________________________ Tenant`);
                       <button
                         type="button"
                         onClick={handleRemoveAddImage}
-                        className="absolute top-6 right-2 p-1 bg-rose-500 text-white rounded-full hover:bg-rose-600"
+                        className="absolute top-6 right-2 p-2 bg-rose-500 text-white rounded-full hover:bg-rose-600"
                         title="Remove Image"
                       >
                         <X className="w-4 h-4" />
@@ -1572,10 +1574,10 @@ ________________________ Tenant`);
             </div>
             
             {/* Fixed Footer */}
-            <div className="flex-shrink-0 flex gap-3 p-6 pt-4 border-t border-slate-200">
+            <div className="flex-shrink-0 flex flex-wrap gap-3 px-4 pt-3 sm:p-6 sm:pt-4 border-t border-slate-200 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-6">
               <button
                 onClick={handleAddCancel}
-                className="flex-1 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
+                className="flex-1 min-h-11 px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 font-medium"
                 disabled={isSaving}
               >
                 Cancel
@@ -1583,7 +1585,7 @@ ________________________ Tenant`);
               <button
                 onClick={handleAddProperty}
                 disabled={isSaving}
-                className="flex-1 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                className="flex-1 min-h-11 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
               >
                 {isSaving ? (
                   <>

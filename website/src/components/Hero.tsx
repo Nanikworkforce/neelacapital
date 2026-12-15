@@ -14,7 +14,7 @@ export default function Hero() {
   const opacity = useTransform(scrollYProgress, [0, 0.8], [1, 0])
 
   return (
-    <section ref={ref} id="home" className="relative min-h-[100svh] overflow-hidden bg-chelsea-soft sm:min-h-[92vh]">
+    <section ref={ref} id="home" className="relative min-h-[100svh] overflow-hidden bg-chelsea-soft sm:min-h-[92svh]">
       <div className="absolute inset-0 aurora-bg" />
       <div className="absolute inset-0 mesh-bg opacity-80" />
       <div className="absolute inset-0 grid-overlay opacity-40" />
@@ -36,7 +36,7 @@ export default function Hero() {
 
       <motion.div
         style={{ y: contentY, opacity }}
-        className="page-container relative flex min-h-[100svh] flex-col justify-center pt-24 pb-28 sm:min-h-[92vh] sm:pt-28 sm:pb-20"
+        className="page-container relative flex min-h-[100svh] flex-col justify-center pt-[calc(5.5rem+env(safe-area-inset-top))] pb-16 sm:min-h-[92svh] sm:pt-[calc(7rem+env(safe-area-inset-top))] sm:pb-24 [@media(max-height:500px)]:pb-10"
       >
         <motion.div
           variants={staggerContainer}
@@ -53,12 +53,12 @@ export default function Hero() {
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-chelsea opacity-50" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-chelsea" />
             </span>
-            <span className="section-eyebrow text-gray-dark">
+            <span className="section-eyebrow min-w-0 text-gray-dark">
               Houston Real Estate Excellence
             </span>
           </motion.div>
 
-          <h1 className="font-display text-[2.35rem] font-light leading-[1.05] tracking-tight text-ink min-[400px]:text-4xl sm:text-6xl lg:text-7xl xl:text-[5.5rem]">
+          <h1 className="font-display text-[clamp(2rem,11vw,2.5rem)] font-light leading-[1.05] tracking-tight text-ink min-[400px]:text-5xl sm:text-6xl lg:text-7xl xl:text-[5.5rem]">
             {words.map((word, i) => (
               <motion.span
                 key={word}
@@ -83,7 +83,7 @@ export default function Hero() {
           <motion.div
             variants={fadeUp}
             transition={{ duration: 0.8, ease }}
-            className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4"
+            className="mt-6 flex w-full flex-col gap-3 sm:mt-8 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-4"
           >
             <a
               href="#contact"
@@ -122,7 +122,7 @@ export default function Hero() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 1.4 }}
-          className="absolute bottom-6 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-3 text-gray-dark transition-colors hover:text-chelsea sm:bottom-10 sm:flex"
+          className="absolute bottom-6 left-1/2 hidden -translate-x-1/2 flex-col items-center gap-3 text-gray-dark transition-colors hover:text-chelsea sm:bottom-8 sm:flex [@media(max-height:640px)]:hidden"
         >
           <span className="font-accent text-[10px] tracking-[0.35em] uppercase">Discover</span>
           <motion.div

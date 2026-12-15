@@ -1,4 +1,4 @@
-import { motion, useInView } from 'framer-motion'
+import { motion, useInView, useReducedMotion } from 'framer-motion'
 import { useRef, type ReactNode } from 'react'
 import { getSectionVariants, type SectionTransitionType } from '../../lib/sectionMotion'
 
@@ -17,9 +17,19 @@ export default function SectionTransition({
 }: SectionTransitionProps) {
   const ref = useRef<HTMLDivElement>(null)
   const isInView = useInView(ref, { amount: 0.12, margin: '0px 0px -5% 0px', once })
+  const reduceMotion = useReducedMotion()
   const variants = getSectionVariants(type)
   const isDoor = type === 'door'
   const doorState = isInView ? 'open' : 'closed'
+
+  // Doors, curtains and blurs are skipped entirely for reduced-motion users.
+  if (reduceMotion) {
+    return (
+      <div ref={ref} className={`relative overflow-x-clip ${className}`}>
+        {children}
+      </div>
+    )
+  }
 
   return (
     <div
