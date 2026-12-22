@@ -118,6 +118,11 @@ const PropertyManagerLoginPage: React.FC = () => {
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
+              <div className="text-right">
+                <Link to="/portal/forgot-password?from=manager" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-indigo-600 hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
             <button type="submit" disabled={isLoading} className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold rounded-xl shadow-lg hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 flex items-center justify-center gap-2">
               {isLoading ? (

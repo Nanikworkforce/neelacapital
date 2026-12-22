@@ -13,6 +13,8 @@ from typing import Iterable
 
 from django.utils import timezone
 
+from .rent_ledger import OPEN, covered_by_move_in, is_auto_bill, rent_ledger, settle_rent_bills
+
 
 def _amt(value) -> Decimal:
     try:
@@ -26,8 +28,8 @@ def _nearly_equal(a: Decimal, b: Decimal, tol: Decimal = Decimal('0.01')) -> boo
 
 
 def _is_open_invoice(payment) -> bool:
-    """Pending charge with no proof (Create Invoice / admin bill)."""
-    if (payment.status or '') != 'Pending':
+    """Unpaid charge with no proof (Create Invoice / admin bill)."""
+    if (payment.status or '') not in OPEN:
         return False
     if payment.proof_of_payment_files:
         return False
@@ -78,8 +80,8 @@ def attach_proof_to_existing_charge(tenant, amount, proof_uploads, *, method=Non
 
     target_amount = _amt(amount)
     candidates = list(
-        Payment.objects.filter(tenant=tenant, status='Pending')
-        .order_by('-id')
+        Payment.objects.filter(tenant=tenant, status__in=OPEN)
+        .order_by('date', 'id')  # oldest month first
     )
 
     # 1) Open invoice / charge (no proof) matching amount — best match
@@ -105,7 +107,7 @@ def attach_proof_to_existing_charge(tenant, amount, proof_uploads, *, method=Non
         if bool(p.proof_of_payment_files) and _nearly_equal(p.amount, target_amount)
     ]
 
-    payment = open_invoices[0] if open_invoices else (pending_proofs[0] if pending_proofs else None)
+    payment = open_invoices[0] if open_invoices else (pending_proofs[-1] if pending_proofs else None)
     if not payment:
         return None
 
@@ -129,12 +131,17 @@ def attach_proof_to_existing_charge(tenant, amount, proof_uploads, *, method=Non
     return payment
 
 
+def _same_month(a, b) -> bool:
+    return (a.date.year, a.date.month) == (b.date.year, b.date.month)
+
+
 def clear_charges_covered_by_payment(tenant, confirmed_payment, *, actor=None) -> int:
     """
     After a payment is confirmed (or recorded as Paid), close leftover open
     invoices / duplicate pending proofs that represent the same money.
 
     Marks them Failed with an audit reason (keeps history; drops from balance).
+    Monthly rent bills are left to settle_rent_bills, which counts dollars per month.
     Returns count cleared.
     """
     from .models import Payment
@@ -157,11 +164,18 @@ def clear_charges_covered_by_payment(tenant, confirmed_payment, *, actor=None) -
 
     cleared = 0
     qs = (
-        Payment.objects.filter(tenant=tenant, status='Pending')
+        Payment.objects.filter(tenant=tenant, status__in=OPEN)
         .exclude(pk=confirmed_payment.pk)
+        .select_related('tenant')
         .order_by('id')
     )
+    month_bills = {b.id for b in rent_ledger(tenant).open_bills}
     for p in qs:
+        if is_auto_bill(p) or p.id in month_bills:
+            continue
+        # Proof for another month's rent is not a duplicate just because the amount is the same.
+        if p.type == 'Rent' and p.proof_of_payment_files and not _same_month(p, confirmed_payment):
+            continue
         amount = _amt(p.amount)
         matches = any(_nearly_equal(amount, t) for t in covered_targets if t > 0)
         if not matches:
@@ -196,7 +210,7 @@ def pending_charge_counts_toward_balance(
     Skips Create Invoice rows that restate the signing/move-in total, and
     invoices already covered by confirmed collections.
     """
-    if (payment.status or '') != 'Pending':
+    if (payment.status or '') not in OPEN:
         return False
     if payment.proof_of_payment_files:
         return False
@@ -206,6 +220,10 @@ def pending_charge_counts_toward_balance(
     amount = _amt(payment.amount)
     if amount <= 0:
         return False
+    if is_auto_bill(payment):
+        return not covered_by_move_in(payment)
+    if payment.type == 'Rent' and payment.id in {b.id for b in rent_ledger(payment.tenant).open_bills}:
+        return True
     # Duplicate of built-in signing / rent+deposit obligation
     if method == 'invoice' and baseline > 0 and _nearly_equal(amount, baseline):
         return False
@@ -225,7 +243,7 @@ def reconcile_tenant_payments(tenant) -> int:
     paid = list(Payment.objects.filter(tenant=tenant, status='Paid').order_by('-id')[:20])
     if not paid:
         return 0
-    total_cleared = 0
+    total_cleared = settle_rent_bills(tenant)
     # Clear against each paid row (and use original amount, not just split rent portion)
     for payment in paid:
         total_cleared += clear_charges_covered_by_payment(tenant, payment)
@@ -243,7 +261,11 @@ def reconcile_tenant_payments(tenant) -> int:
         except Exception:
             first_rent = Decimal('0')
             deposit = Decimal('0')
-        for p in Payment.objects.filter(tenant=tenant, status='Pending').order_by('id'):
+        month_bills = {b.id for b in rent_ledger(tenant).open_bills}
+        start = tenant.lease_start
+        for p in Payment.objects.filter(
+            tenant=tenant, status__in=OPEN,
+        ).select_related('tenant').order_by('id'):
             if not _is_open_invoice(p) and not p.proof_of_payment_files:
                 continue
             amount = _amt(p.amount)
@@ -253,6 +275,13 @@ def reconcile_tenant_payments(tenant) -> int:
                 or (deposit > 0 and _nearly_equal(amount, deposit))
             )
             if not is_signing_dupe:
+                continue
+            if p.id in month_bills or (is_auto_bill(p) and not covered_by_move_in(p)):
+                continue
+            # Proof of a later month's rent often equals the first month's amount.
+            if p.type == 'Rent' and p.proof_of_payment_files and not (
+                start and (p.date.year, p.date.month) <= (start.year, start.month)
+            ):
                 continue
             p.status = 'Failed'
             p.rejection_reason = 'Cleared — move-in / signing total already paid'[:255]

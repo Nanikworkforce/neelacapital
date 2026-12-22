@@ -9,7 +9,8 @@ import {
 } from 'lucide-react';
 import Modal from './Modal';
 import ViewportPortal from './ViewportPortal';
-import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
+import TicketPhotos from './TicketPhotos';
+import { formatDateMMDDYYYY, formatDateTime, toLocalInputValue } from '../utils/date';
 
 interface MaintenanceProps {
   requests: MaintenanceRequest[];
@@ -511,8 +512,10 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                      </p>
                   </div>
 
+                  <TicketPhotos ticketId={selectedTicket.id} count={selectedTicket.imageCount || 0} />
+
                   {/* Work order */}
-                  <div className="space-y-3 border border-slate-200 rounded-lg p-3 bg-slate-50/60">
+                  <div key={`work-order-${selectedTicket.id}`} className="space-y-3 border border-slate-200 rounded-lg p-3 bg-slate-50/60">
                      <h4 className="text-xs font-bold text-slate-500 uppercase">Work order</h4>
                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <label className="text-xs font-semibold text-slate-500">
@@ -539,11 +542,10 @@ const MaintenanceView: React.FC<MaintenanceProps> = ({ requests: initialRequests
                           <input
                             type="datetime-local"
                             className="mt-1 w-full min-w-0 min-h-[40px] border rounded-lg px-2 py-1.5 text-sm bg-white"
-                            defaultValue={selectedTicket.scheduledFor ? selectedTicket.scheduledFor.slice(0, 16) : ''}
+                            defaultValue={toLocalInputValue(selectedTicket.scheduledFor)}
                             onBlur={async (e) => {
+                              if (e.target.value === toLocalInputValue(selectedTicket.scheduledFor)) return;
                               const val = e.target.value ? new Date(e.target.value).toISOString() : '';
-                              const prev = selectedTicket.scheduledFor || '';
-                              if (val === prev || (!val && !prev)) return;
                               setIsSaving(true);
                               try {
                                 const note = val

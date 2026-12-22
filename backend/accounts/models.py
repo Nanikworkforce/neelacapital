@@ -36,6 +36,15 @@ class User(AbstractUser):
             'access': str(refresh.access_token)
         }
 
+class FailedGuess(models.Model):
+    """One wrong password or guest code. Kept briefly, only to slow down guessing."""
+    key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['key', 'created_at'])]
+
+
 class ResetPassword(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     code = models.CharField(max_length=6,null=False)

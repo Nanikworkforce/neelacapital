@@ -68,7 +68,7 @@ export const AVENUE_Q_OVERVIEW: Required<
 };
 
 export const isAvenueQName = (name: string) =>
-  /avenue\s*q|ave\.?\s*q|aveq/i.test(name || '');
+  /\bavenue\s*q\b|\bave\.?\s*q\b/i.test(name || '');
 
 /** Typical monthly mortgage interest for this loan (Jan sheet). */
 const DEFAULT_MORTGAGE_INTEREST = 2556.26;

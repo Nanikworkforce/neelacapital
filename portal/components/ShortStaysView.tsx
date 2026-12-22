@@ -9,6 +9,7 @@ import {
   DollarSign, ToggleLeft, ToggleRight, ChevronLeft, ChevronRight, Eye, Download,
   Ban, RefreshCw, X, Filter, Home, Trash2, KeyRound, Sparkles, MessageSquare, Star
 } from 'lucide-react';
+import LinkedCalendars from './LinkedCalendars';
 import { useOnLiveChange } from '../utils/useLiveChanges';
 import {
   getPropertyGroupKeyFromProperty,
@@ -150,7 +151,7 @@ const ShortStaysView: React.FC = () => {
   const [calendarPropertyId, setCalendarPropertyId] = useState('');
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [calendarBookings, setCalendarBookings] = useState<{ checkIn: string; checkOut: string; status: string; guestName?: string }[]>([]);
-  const [calendarBlocked, setCalendarBlocked] = useState<{ id: number; startDate: string; endDate: string; reason: string; blockType?: string }[]>([]);
+  const [calendarBlocked, setCalendarBlocked] = useState<{ id: number; startDate: string; endDate: string; reason: string; blockType?: string; imported?: boolean }[]>([]);
   const [blockStart, setBlockStart] = useState('');
   const [blockEnd, setBlockEnd] = useState('');
   const [blockReason, setBlockReason] = useState('');
@@ -246,7 +247,7 @@ const ShortStaysView: React.FC = () => {
   const loadCalendar = useCallback(async () => {
     if (!calendarPropertyId) return;
     try {
-      const data = await api.getShortStayBookedDates(calendarPropertyId);
+      const data = await api.getShortStayBookedDates(calendarPropertyId, true);
       setCalendarBookings(data.bookings);
       setCalendarBlocked(data.blocked);
     } catch {
@@ -907,6 +908,8 @@ const ShortStaysView: React.FC = () => {
           </div>
 
           <div className="space-y-6">
+            <LinkedCalendars propertyId={calendarPropertyId} onSynced={() => void loadCalendar()} />
+
             <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 min-w-0">
               <h3 className="font-bold text-slate-800 mb-4 flex items-center gap-2"><Ban className="w-4 h-4" /> Block Dates</h3>
               <div className="space-y-3">
@@ -956,9 +959,11 @@ const ShortStaysView: React.FC = () => {
                         <p className="font-medium text-slate-800">{formatDate(b.startDate)} → {formatDate(b.endDate)}</p>
                         <p className="text-xs text-slate-500 capitalize">{b.blockType || 'blocked'}{b.reason ? ` · ${b.reason}` : ''}</p>
                       </div>
-                      <button type="button" onClick={() => handleUnblock(b.id)} className="shrink-0 p-2.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Unblock">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {!b.imported && (
+                        <button type="button" onClick={() => handleUnblock(b.id)} className="shrink-0 p-2.5 text-rose-600 hover:bg-rose-50 rounded-lg" title="Unblock">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

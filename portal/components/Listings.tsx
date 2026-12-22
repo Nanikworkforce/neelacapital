@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Listing, Property } from '../types';
 import { api } from '../services/api';
 import {
@@ -9,13 +9,14 @@ import ViewportPortal from './ViewportPortal';
 import { RequestTourModal } from './RequestTourModal';
 import {
   LISTINGS_DISPLAY_ORDER,
+  areasFor,
   getPropertyGroupKeyFromProperty,
   propertiesForPortfolioDisplay,
   sortPropertiesForPortfolioDisplay,
 } from '../utils/propertyGrouping';
 import { assetUrl } from '../utils/basePath';
 import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
-import { wakeApi } from '../utils/wakeApi';
+import { readSavedListings, saveListings } from '../utils/listingsCache';
 
 const QUICK_LOCATIONS = ['Downtown Houston', 'Houston Airport', 'Galleria', 'University of Houston'];
 
@@ -194,24 +195,31 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
   const [geocoding, setGeocoding] = useState(false);
   const [distanceUnavailable, setDistanceUnavailable] = useState(false);
 
-  useEffect(() => {
-    const fetchProperties = async () => {
-      try {
-        setLoadingProperties(true);
-        setLoadingMessagePhase(0);
-        void wakeApi();
-        const propertiesData = await api.getProperties();
-        setProperties(propertiesData);
-      } catch (error) {
-        console.error("Error fetching properties:", error);
-        setProperties([]);
-      } finally {
-        setLoadingProperties(false);
-      }
-    };
+  const [loadFailed, setLoadFailed] = useState(false);
 
-    fetchProperties();
+  const fetchProperties = useCallback(async () => {
+    // Listings from the last visit show at once; the server's answer then replaces them.
+    const saved = readSavedListings();
+    const hasSaved = !!saved && saved.data.length > 0;
+    if (hasSaved) setProperties(saved.data);
+    setLoadingProperties(!hasSaved);
+    setLoadingMessagePhase(0);
+    setLoadFailed(false);
+    try {
+      const propertiesData = await api.getProperties();
+      setProperties(propertiesData);
+      saveListings(propertiesData);
+    } catch (error) {
+      console.error("Error fetching properties:", error);
+      setLoadFailed(!hasSaved);
+    } finally {
+      setLoadingProperties(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void fetchProperties();
+  }, [fetchProperties]);
 
   useEffect(() => {
     if (!loadingProperties) {
@@ -315,7 +323,7 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
     if (which === 'area') { setAppliedArea(''); setFilterArea(''); }
   };
 
-  const areaOptions = LISTING_AREAS;
+  const areaOptions = useMemo(() => areasFor(properties, LISTING_AREAS), [properties]);
 
   const filteredListings = useMemo(() => {
     const display = sortPropertiesForPortfolioDisplay(propertiesForPortfolioDisplay(properties));
@@ -348,13 +356,12 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
       if (!byArea.has(area)) byArea.set(area, []);
       byArea.get(area)!.push(item);
     }
-    const order = [...LISTING_AREAS, 'Other'];
     const groups: { areaLabel: string; items: typeof filteredListings }[] = [];
-    for (const area of order) {
+    for (const area of areaOptions) {
       if (byArea.has(area)) groups.push({ areaLabel: area, items: byArea.get(area)! });
     }
     return groups;
-  }, [filteredListings]);
+  }, [filteredListings, areaOptions]);
 
   return (
     <div className="space-y-0 pb-16">
@@ -510,6 +517,12 @@ export const Listings: React.FC<ListingsProps> = ({ setView, setLoginType, handl
                   ? 'Please wait while we load the available listings.'
                   : "Almost there! We're getting the property listings ready for you."}
               </p>
+            </div>
+          ) : loadFailed ? (
+            <div role="alert" className="text-center py-16 px-4 bg-amber-50 rounded-3xl border-2 border-amber-200">
+              <h3 className="text-xl font-bold text-slate-800 mb-2">We couldn't load the listings</h3>
+              <p className="text-slate-600 font-medium">Please check your connection and try again.</p>
+              <button type="button" onClick={() => void fetchProperties()} className="mt-4 min-h-[44px] px-5 py-2 bg-indigo-600 text-white font-semibold rounded-xl">Try again</button>
             </div>
           ) : properties.length === 0 ? (
             <div className="text-center py-20 bg-slate-50 rounded-3xl border-2 border-slate-200">

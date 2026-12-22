@@ -69,7 +69,7 @@ export const AVENUE_F_OVERVIEW: Required<
   sellerFinanceNote: 'Seller Finance Via David Hesham',
 };
 
-export const isAvenueFName = (name: string) => /avenue\s*f|ave\.?\s*f|avef/i.test(name || '');
+export const isAvenueFName = (name: string) => /\bavenue\s*f\b|\bave\.?\s*f\b/i.test(name || '');
 
 export type AvenueFMonthIncome = {
   doors: [number, number, number, number];

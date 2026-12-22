@@ -110,6 +110,7 @@ def build_rent_aging(user) -> dict:
     tenants = get_tenant_queryset_for_user(Tenant.objects.all(), user).filter(
         status__in=('Active', 'Approved', 'Moving Out', 'Eviction Pending'),
         balance__gt=0,
+        archived_at__isnull=True,
     ).select_related('property', 'unit')
 
     buckets = {

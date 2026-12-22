@@ -7,6 +7,7 @@ import {
   ArrowUpRight, Zap, CalendarDays, MessageSquareText, Gavel, Settings, ClipboardList, MoreHorizontal,
 } from 'lucide-react';
 import NeelaLogo from './NeelaLogo';
+import LoadErrorBanner from './LoadErrorBanner';
 import MaintenanceView from './MaintenanceView';
 import TenantsView from './TenantsView';
 import AddExpenseModal from './AddExpenseModal';
@@ -31,6 +32,7 @@ import { usePollWhileVisible } from '../hooks/usePollWhileVisible';
 import { useLiveChanges } from '../utils/useLiveChanges';
 import { formatDateMMDDYYYY } from '../utils/date';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
+import { revenueForMonth } from '../utils/dashboardNumbers';
 
 const formatMoney = (v: number) =>
   `$${(v || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -207,6 +209,8 @@ const PropertyManagerView: React.FC = () => {
   const [inquiryUnreadCount, setInquiryUnreadCount] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [properties, setProperties] = useState<Property[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
@@ -283,16 +287,20 @@ const PropertyManagerView: React.FC = () => {
         setPayments(p);
         setExpenses(ex);
         setMaintenance(m);
+        setLoadError(false);
       } catch (e) {
         console.error(e);
-        if (!cancelled) navigate('/manager/login', { replace: true });
+        if (cancelled) return;
+        // A slow server is not a sign-out: only go to login when the session is really gone.
+        if (!isAuthenticated('manager')) navigate('/manager/login', { replace: true });
+        else setLoadError(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
     };
     load();
     return () => { cancelled = true; };
-  }, [navigate]);
+  }, [navigate, reloadKey]);
 
   // Tenant/payment/maintenance lists are already scoped by the backend for property managers.
   // Hide Excel P&L "Rent Roll" placeholders — those are bookkeeping stubs, not real residents.
@@ -490,9 +498,7 @@ const PropertyManagerView: React.FC = () => {
   );
 
   const monthRevenueTotal = useMemo(
-    () => myPayments
-      .filter((p) => p.status === 'Paid' && p.date?.startsWith(currentMonthKey))
-      .reduce((sum, p) => sum + (p.amount || 0), 0),
+    () => revenueForMonth(myPayments, currentMonthKey),
     [myPayments, currentMonthKey],
   );
 
@@ -627,6 +633,16 @@ const PropertyManagerView: React.FC = () => {
             </div>
             <p className="text-sm font-medium text-slate-500">Loading…</p>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-slate-50 p-4">
+        <div className="w-full max-w-xl">
+          <LoadErrorBanner failed={['dashboard']} onRetry={() => setReloadKey((n) => n + 1)} />
         </div>
       </div>
     );
@@ -1050,7 +1066,7 @@ const PropertyManagerView: React.FC = () => {
             </button>
 
             {(() => {
-              const avenueQ = properties.find((p) => /avenue\s*q|ave\.?\s*q|aveq/i.test(p.name || ''));
+              const avenueQ = properties.find((p) => /\bavenue\s*q\b|\bave\.?\s*q\b/i.test(p.name || ''));
               if (!avenueQ) return null;
               const monthNames = [
                 'January', 'February', 'March', 'April', 'May', 'June',
@@ -1203,7 +1219,7 @@ const PropertyManagerView: React.FC = () => {
             })()}
 
             {(() => {
-              const avenueH = properties.find((p) => /avenue\s*h|ave\.?\s*h|aveh/i.test(p.name || ''));
+              const avenueH = properties.find((p) => /\bavenue\s*h\b|\bave\.?\s*h\b/i.test(p.name || ''));
               if (!avenueH) return null;
               const monthNames = [
                 'January', 'February', 'March', 'April', 'May', 'June',
@@ -1305,7 +1321,7 @@ const PropertyManagerView: React.FC = () => {
             })()}
 
             {(() => {
-              const avenueF = properties.find((p) => /avenue\s*f|ave\.?\s*f|avef/i.test(p.name || ''));
+              const avenueF = properties.find((p) => /\bavenue\s*f\b|\bave\.?\s*f\b/i.test(p.name || ''));
               if (!avenueF) return null;
               const monthNames = [
                 'January', 'February', 'March', 'April', 'May', 'June',

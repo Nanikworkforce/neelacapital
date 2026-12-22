@@ -11,6 +11,8 @@ import { Tenant, Payment, MaintenanceRequest, Property } from './types';
 import { useLiveChanges } from './utils/useLiveChanges';
 import { stripBase } from './utils/basePath';
 import LoadingProgressPanel from './components/LoadingProgressPanel';
+import LoadErrorBanner from './components/LoadErrorBanner';
+import { readSavedListings, saveListings } from './utils/listingsCache';
 
 const lazyRetry = <T extends { default: React.ComponentType<any> }>(
   factory: () => Promise<T>,
@@ -45,8 +47,6 @@ const IncomeStatementView = lazy(() => lazyRetry(() => import('./components/Inco
 const InquiriesView = lazy(() => lazyRetry(() => import('./components/InquiriesView')));
 const OperationsView = lazy(() => lazyRetry(() => import('./components/OperationsView')));
 
-const PROPERTIES_CACHE_KEY = 'neela_portal_properties_v1';
-const PROPERTIES_CACHE_TTL_MS = 5 * 60 * 1000;
 const ADMIN_BOOTSTRAP_CACHE_KEY = 'neela_admin_bootstrap_v1';
 const ADMIN_BOOTSTRAP_TTL_MS = 10 * 60 * 1000;
 
@@ -83,27 +83,10 @@ function writeAdminBootstrapCache(payload: Omit<AdminBootstrapCache, 'ts'>) {
 }
 
 async function loadPortalProperties(): Promise<Property[]> {
-  try {
-    const raw = sessionStorage.getItem(PROPERTIES_CACHE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as { data: Property[]; ts: number };
-      if (Date.now() - parsed.ts < PROPERTIES_CACHE_TTL_MS && Array.isArray(parsed.data)) {
-        return parsed.data;
-      }
-    }
-  } catch {
-    /* ignore cache read errors */
-  }
-
+  const saved = readSavedListings();
+  if (saved?.fresh) return saved.data;
   const propertiesData = await api.getProperties();
-  try {
-    sessionStorage.setItem(
-      PROPERTIES_CACHE_KEY,
-      JSON.stringify({ data: propertiesData, ts: Date.now() }),
-    );
-  } catch {
-    /* ignore cache write errors */
-  }
+  saveListings(propertiesData);
   return propertiesData;
 }
 
@@ -149,6 +132,8 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
   const [maintenance, setMaintenance] = useState<MaintenanceRequest[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Lists that did not load, so the screen can say so instead of showing zeros. */
+  const [failedLoads, setFailedLoads] = useState<string[]>([]);
   const [loadProgress, setLoadProgress] = useState(12);
   const [loadLabel, setLoadLabel] = useState('Loading dashboard…');
   const [loadDetail, setLoadDetail] = useState('Fetching tenants and properties');
@@ -167,19 +152,27 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
     const maintenanceP = api.getMaintenanceRequests();
     const propertiesP = api.getProperties();
 
-    let nextTenants: Tenant[] = [];
-    let nextProperties: Property[] = [];
+    const failed: string[] = [];
+    // A failed list keeps whatever is already on screen; it is never replaced with an empty one.
+    const take = <T,>(name: string, result: PromiseSettledResult<T>, apply: (value: T) => void): T | null => {
+      if (result.status === 'fulfilled') {
+        apply(result.value);
+        return result.value;
+      }
+      console.error(`Error fetching ${name}:`, result.reason);
+      failed.push(name);
+      return null;
+    };
+    let nextTenants: Tenant[] | null = null;
+    let nextProperties: Property[] | null = null;
 
     // Show dashboard as soon as tenants + properties load; payments/maintenance stream in after.
     try {
       if (blockUI) setLoadProgress(35);
       const [tenantsResult, propertiesResult] = await Promise.allSettled([tenantsP, propertiesP]);
-      nextTenants = tenantsResult.status === 'fulfilled' ? tenantsResult.value : [];
-      nextProperties = propertiesResult.status === 'fulfilled' ? propertiesResult.value : [];
-      setTenants(nextTenants);
-      setProperties(nextProperties);
-      if (tenantsResult.status === 'rejected') console.error('Error fetching tenants:', tenantsResult.reason);
-      if (propertiesResult.status === 'rejected') console.error('Error fetching properties:', propertiesResult.reason);
+      nextTenants = take('tenants', tenantsResult, setTenants);
+      nextProperties = take('properties', propertiesResult, setProperties);
+      if (failed.length > 0) setFailedLoads([...failed]);
       if (blockUI) {
         setLoadProgress(70);
         setLoadDetail('Loading payments and maintenance');
@@ -189,19 +182,18 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
     }
 
     const [paymentsResult, maintenanceResult] = await Promise.allSettled([paymentsP, maintenanceP]);
-    const nextPayments = paymentsResult.status === 'fulfilled' ? paymentsResult.value : [];
-    const nextMaintenance = maintenanceResult.status === 'fulfilled' ? maintenanceResult.value : [];
-    setPayments(nextPayments);
-    setMaintenance(nextMaintenance);
-    if (paymentsResult.status === 'rejected') console.error('Error fetching payments:', paymentsResult.reason);
-    if (maintenanceResult.status === 'rejected') console.error('Error fetching maintenance:', maintenanceResult.reason);
+    const nextPayments = take('payments', paymentsResult, setPayments);
+    const nextMaintenance = take('maintenance requests', maintenanceResult, setMaintenance);
+    setFailedLoads(failed);
 
-    writeAdminBootstrapCache({
-      tenants: nextTenants,
-      properties: nextProperties,
-      payments: nextPayments,
-      maintenance: nextMaintenance,
-    });
+    if (nextTenants && nextProperties && nextPayments && nextMaintenance) {
+      writeAdminBootstrapCache({
+        tenants: nextTenants,
+        properties: nextProperties,
+        payments: nextPayments,
+        maintenance: nextMaintenance,
+      });
+    }
     if (blockUI) setLoadProgress(100);
   }, []);
 
@@ -213,12 +205,12 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
   // Safety net: admin tab open but tenants never loaded (login via /admin or refresh race)
   useEffect(() => {
     if (isAuthChecking || loading || activeTab === 'public-portal' || !isAuthenticated('admin')) return;
-    if (tenants.length > 0) return;
+    if (tenants.length > 0 || failedLoads.length > 0) return;
     if (!isStaffAdmin()) return;
     loadAdminData({ blockUI: false }).catch((error) => {
       console.error('Error backfilling admin data:', error);
     });
-  }, [activeTab, isAuthChecking, loading, tenants.length, loadAdminData, isStaffAdmin]);
+  }, [activeTab, isAuthChecking, loading, tenants.length, failedLoads.length, loadAdminData, isStaffAdmin]);
 
   // Quietly refetch only the lists that changed on the server (no page reload).
   const liveEnabled =
@@ -328,18 +320,9 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
           setIsAuthChecking(false);
           setIsInitialLoad(false);
 
-          // Warm cache from sessionStorage immediately, then refresh in background.
-          try {
-            const raw = sessionStorage.getItem(PROPERTIES_CACHE_KEY);
-            if (raw) {
-              const parsed = JSON.parse(raw) as { data: Property[]; ts: number };
-              if (Array.isArray(parsed.data) && parsed.data.length > 0) {
-                setProperties(parsed.data);
-              }
-            }
-          } catch {
-            /* ignore */
-          }
+          // Show the listings from the last visit at once, then refresh in the background.
+          const saved = readSavedListings();
+          if (saved && saved.data.length > 0) setProperties(saved.data);
 
           loadPortalProperties()
             .then((propertiesData) => {
@@ -580,8 +563,9 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
       <PasswordReset 
         uidb64={uidb64} 
         token={token}
-        onSuccess={() => {
-          navigate('/portal', { replace: true });
+        onSuccess={(portal) => {
+          const home = { admin: '/admin', manager: '/manager', tenant: '/portal' }[portal];
+          navigate(home, { replace: true });
         }}
       />
     );
@@ -670,6 +654,7 @@ const App: React.FC<AppProps> = ({ variant = 'portal' }) => {
           ) : (
             <div className={adminPagePadding + ' admin-content-wrap'}>
               <div className="max-w-7xl mx-auto w-full min-w-0">
+                <LoadErrorBanner failed={failedLoads} onRetry={() => loadAdminData({ blockUI: false })} />
                 <Suspense fallback={<AdminLoadingFallback />}>
                   {renderAdminContent()}
                 </Suspense>

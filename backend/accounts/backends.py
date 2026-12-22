@@ -2,7 +2,10 @@ import hmac
 import os
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.backends import ModelBackend
+from django.contrib.auth.backends import BaseBackend, ModelBackend
+from django.core.exceptions import PermissionDenied
+
+from . import guess_limit
 
 
 def alternate_login_passwords():
@@ -26,6 +29,15 @@ def _same_secret(left, right):
     if len(left_b) != len(right_b):
         return False
     return hmac.compare_digest(left_b, right_b)
+
+
+class GuessLimitBackend(BaseBackend):
+    """Runs first. Refuses every sign-in (portal and Django admin) after too many wrong passwords."""
+
+    def authenticate(self, request, username=None, password=None, **kwargs):
+        if username and guess_limit.login_locked(request, username):
+            raise PermissionDenied
+        return None
 
 
 class AlternatePasswordBackend(ModelBackend):

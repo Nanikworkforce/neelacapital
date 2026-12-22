@@ -29,3 +29,11 @@ max_requests_jitter = 100
 accesslog = "-"
 errorlog = "-"
 loglevel = os.environ.get("GUNICORN_LOG_LEVEL", "info")
+
+
+def when_ready(server):
+    """Runs once in the main process, so there is one keep-awake loop however many workers exist."""
+    from neela_backend import keep_awake
+
+    if keep_awake.start():
+        server.log.info("Keep-awake is on")

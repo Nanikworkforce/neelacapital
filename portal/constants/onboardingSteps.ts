@@ -136,7 +136,7 @@ export const ONBOARDING_STEPS_BASE: OnboardingStep[] = [
     id: 'payment-options-subtab',
     targetSelector: '[data-onboarding="payment-options-subtab"]',
     title: 'Payment Options',
-    body: 'See how to pay (Zelle, CashApp, Venmo, etc.) and upload proof after paying.',
+    body: 'See how to pay (Zelle, cash, or online when available) and upload proof after paying.',
     tab: 'payments',
     paymentSubTab: 'payment-options',
   },

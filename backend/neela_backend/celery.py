@@ -4,7 +4,7 @@ Celery configuration for neela_backend project.
 import os
 # import django  <-- Removed to prevent re-entrant setup
 from celery import Celery
-from dotenv import load_dotenv
+from .live_env import load_live_env
 import logging
 
 # Set the default Django settings module for the 'celery' program.
@@ -12,7 +12,7 @@ import logging
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'neela_backend.settings')
 
 # Load environment variables from .env file
-load_dotenv()
+load_live_env()
 
 # Initialize Celery app
 app = Celery('neela_backend')

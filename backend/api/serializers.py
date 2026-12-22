@@ -30,6 +30,7 @@ class TenantListSerializer(serializers.ModelSerializer):
             'credit_score', 'background_check_status', 'lease_status',
             'signed_lease_url', 'application_data',
             'photo_id_files', 'income_verification_files', 'background_check_files',
+            'archived_at',
         ]
         read_only_fields = fields
 
@@ -84,6 +85,9 @@ class TenantSerializer(serializers.ModelSerializer):
             'income_verification_files': {'read_only': True},
             'background_check_files': {'read_only': True},
             'balance': {'read_only': True},  # Balance is auto-calculated
+            'archived_at': {'read_only': True},  # Archive and restore have their own endpoints
+            'sms_opt_in': {'read_only': True},  # Only the resident can agree to texts
+            'sms_opt_in_at': {'read_only': True},
         }
 
     def _normalize_file_entries(self, tenant_id, entries):
@@ -265,6 +269,26 @@ class TenantSerializer(serializers.ModelSerializer):
     
     def validate(self, data):
         """Validate file uploads and application data"""
+        # Anyone can reach the public application form, so only staff may set these.
+        if self.instance is None:
+            from .permissions import is_staff_portal_user
+            request = self.context.get('request')
+            if not is_staff_portal_user(getattr(request, 'user', None)):
+                data['status'] = 'Applicant'
+                for key in (
+                    'lease_start', 'lease_end', 'lease_status', 'signed_lease_url',
+                    'credit_score', 'background_check_status',
+                ):
+                    data.pop(key, None)
+                if isinstance(data.get('application_data'), dict):
+                    data['application_data'] = {
+                        k: v for k, v in data['application_data'].items()
+                        if k not in (
+                            'addedByStaff', 'resubmitAllowed', 'leaseOptions',
+                            'renewalOffer', 'renewalDecision',
+                        )
+                    }
+
         # Validate file uploads
         photo_id_uploads = data.get('photo_id_files_upload', []) or []
         income_verification_uploads = data.get('income_verification_files_upload', []) or []
@@ -416,6 +440,8 @@ class PaymentListSerializer(serializers.ModelSerializer):
         has_proof = bool(obj.proof_of_payment_files)
         if has_proof and obj.status in ('Pending', 'Overdue'):
             return 'under_review'
+        if obj.status in ('Pending', 'Overdue') and obj.rejection_reason:
+            return 'rejected'  # still owed; the proof was refused
         if obj.status == 'Pending':
             return 'submitted'
         return (obj.status or '').lower()
@@ -463,6 +489,8 @@ class PaymentSerializer(serializers.ModelSerializer):
         has_proof = bool(obj.proof_of_payment_files)
         if has_proof and obj.status in ('Pending', 'Overdue'):
             return 'under_review'
+        if obj.status in ('Pending', 'Overdue') and obj.rejection_reason:
+            return 'rejected'  # still owed; the proof was refused
         if obj.status == 'Pending':
             return 'submitted'
         return (obj.status or '').lower()
@@ -533,17 +561,43 @@ class PaymentSerializer(serializers.ModelSerializer):
 
 class MaintenanceRequestSerializer(serializers.ModelSerializer):
     vendor_name = serializers.CharField(source='vendor.name', read_only=True, default='')
+    image_count = serializers.SerializerMethodField()
+
+    MAX_PHOTOS = 6
+    MAX_PHOTO_CHARS = 4_000_000  # About 3 MB each; the portal shrinks them well below this.
 
     class Meta:
         model = MaintenanceRequest
         fields = '__all__'
+
+    def get_image_count(self, obj):
+        return len(obj.images or [])
+
+    def validate_images(self, value):
+        if not isinstance(value, list) or len(value) > self.MAX_PHOTOS:
+            raise serializers.ValidationError(f'Add up to {self.MAX_PHOTOS} photos.')
+        for photo in value:
+            if not isinstance(photo, str) or not photo.startswith((
+                'data:image/jpeg;base64,', 'data:image/png;base64,', 'data:image/webp;base64,',
+            )):
+                raise serializers.ValidationError('Photos must be JPG, PNG or WebP.')
+            if len(photo) > self.MAX_PHOTO_CHARS:
+                raise serializers.ValidationError('One of those photos is too large.')
+        return value
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        view = self.context.get('view')
+        if getattr(view, 'action', '') == 'list':
+            data.pop('images', None)  # Loaded when a ticket is opened, so the list stays quick.
+        return data
 
 
 class InquirySerializer(serializers.ModelSerializer):
     class Meta:
         model = Inquiry
         fields = '__all__'
-        read_only_fields = ('created_at', 'updated_at')
+        read_only_fields = ('created_at', 'updated_at', 'sms_opt_in')
 
 class OperatingExpenseSerializer(serializers.ModelSerializer):
     property_name = serializers.CharField(source='property.name', read_only=True)
@@ -924,11 +978,8 @@ def check_short_stay_availability(property_obj, check_in, check_out, exclude_boo
     if exclude_booking_id:
         qs = qs.exclude(id=exclude_booking_id)
     if qs.exists():
-        conflict = qs.first()
-        return False, (
-            f'Dates overlap with booking for {conflict.guest_name} '
-            f'({conflict.check_in} to {conflict.check_out}).'
-        )
+        # Shown to the public: never say who booked.
+        return False, 'These dates are already booked. Please choose different dates.'
     blocked = ShortStayBlockedDate.objects.filter(
         property=property_obj,
         start_date__lt=check_out,
@@ -936,6 +987,8 @@ def check_short_stay_availability(property_obj, check_in, check_out, exclude_boo
     )
     if blocked.exists():
         block = blocked.first()
+        if block.external_calendar_id:
+            return False, 'These dates are already booked. Please choose different dates.'
         label = block.get_block_type_display() if hasattr(block, 'get_block_type_display') else 'blocked'
         return False, f'Dates are {label.lower()} ({block.start_date} to {block.end_date}).'
     return True, ''
@@ -1153,7 +1206,7 @@ class ShortStayBlockedDateSerializer(serializers.ModelSerializer):
     class Meta:
         model = ShortStayBlockedDate
         fields = '__all__'
-        read_only_fields = ('created_at',)
+        read_only_fields = ('created_at', 'external_calendar', 'external_uid')
 
     def validate(self, data):
         start = data.get('start_date') or getattr(self.instance, 'start_date', None)

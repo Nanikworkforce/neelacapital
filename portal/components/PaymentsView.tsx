@@ -225,7 +225,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         reference: description || 'Manual Invoice',
       };
 
-      await api.createPayment(newPayment);
+      const created = await api.createPayment(newPayment);
 
       setShowCreateInvoice(false);
       const tenantName = tenantsMap[selectedTenantId]?.name ?? 'tenant';
@@ -454,7 +454,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
       setModalState({ isOpen: true, title: 'Error', message: 'Tenant not found', type: 'error' });
       return;
     }
-    const backendTypeMap: Record<string, string> = {
+    const backendTypeMap: Record<string, Payment['type']> = {
       'Late Fee (Charge)': 'Late Fee',
       'Maintenance Charge': 'Late Fee',
       'Waive Fee (Credit)': 'Rent',

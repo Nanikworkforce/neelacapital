@@ -91,9 +91,14 @@ def get_property_group_key(prop):
     if name_norm in name_aliases:
         return name_aliases[name_norm]
     for key, patterns in sorted(PROPERTY_GROUPS, key=lambda x: -len(x[0])):
-        if any(p in text for p in patterns):
+        # Whole words only: "Park Avenue Houston" is not Avenue H.
+        if any(re.search(rf'(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])', text) for p in patterns):
             return key
-    return re.sub(r'\s*[-–]\s*unit\s+\w+', '', prop.name or '', flags=re.I).strip() or prop.name or 'Other'
+    building = re.sub(r'\s*[-–]\s*unit\s+\w+', '', prop.name or '', flags=re.I).strip()
+    # "Unit 1" says which door, not which building, so use the address.
+    if building and not re.match(r'(unit|door|apt|apartment|suite|#)\s*[-–#]?\s*[a-z0-9]+\b', building, re.I):
+        return building
+    return street_from_address(prop.address) or building or 'Other'
 
 
 def extract_unit_label(name, address=''):

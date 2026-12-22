@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { PinInput } from "@ark-ui/react/pin-input";
 import { Loader2 } from "lucide-react";
 import { getReservationByPin, demoMode, DEMO_RESERVATION_ID } from "@/lib/supabase";
-import { validatePinWithNeelaApi } from "@/lib/neela-api";
+import { TooManyTriesError, validatePinWithNeelaApi } from "@/lib/neela-api";
 import { storeGuestSession } from "@/lib/guest-session";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +36,11 @@ export default function PinInputComponent({ variant = "light" }: PinInputCompone
         storeGuestSession(session.reservation.id, session);
         router.push(`/dashboard?reservation_id=${session.reservation.id}&source=django`);
         return;
-      } catch {
+      } catch (err) {
+        if (err instanceof TooManyTriesError) {
+          setError(err.message);
+          return;
+        }
         // Fall back to Supabase reservations if configured
       }
 

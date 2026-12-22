@@ -7,6 +7,7 @@ from .serializers import *
 from .lease_service import generate_lease_pdf, save_lease_document, stamp_signed_pdf
 from .email_service import *
 from accounts.user_service import *
+from accounts import guess_limit
 from django.utils import timezone
 from datetime import timedelta
 import threading
@@ -268,6 +269,7 @@ class InquiryViewSet(viewsets.ModelViewSet):
             tour_type=tour_type if is_tour else '',
             tour_status='new' if is_tour else '',
             preferred_times=preferred_times if is_tour else [],
+            sms_opt_in=is_tour and bool(phone) and (data.get('sms_opt_in') is True),
         )
         if is_tour:
             inquiry.append_tour_history('requested', 'Tour request submitted by visitor')
@@ -429,6 +431,9 @@ class InquiryViewSet(viewsets.ModelViewSet):
             send_tour_status_email_to_staff(inquiry.id, kind=kind)
         except Exception as e:
             logger.warning('Tour staff email failed: %s', e, exc_info=True)
+        # Tours further out are texted by the daily job the day before.
+        from . import sms
+        run_async(sms.tour_reminder, inquiry)
 
         return Response(self.get_serializer(inquiry).data)
 
@@ -491,33 +496,6 @@ class InquiryViewSet(viewsets.ModelViewSet):
         inquiry.append_tour_history('status', new_status + (f' — {notes}' if notes else ''), actor=actor)
         inquiry.save()
         return Response(self.get_serializer(inquiry).data)
-
-
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def dashboard_stats(request):
-    """Return aggregate stats for dashboard without loading full lists."""
-    if not is_staff_portal_user(request.user):
-        return Response({'error': 'Forbidden'}, status=status.HTTP_403_FORBIDDEN)
-
-    tenants = filter_tenants_for_user(Tenant.objects.all(), request.user)
-    payments = filter_payments_for_user(Payment.objects.all(), request.user)
-    tickets = filter_maintenance_for_user(MaintenanceRequest.objects.all(), request.user)
-
-    total_revenue = payments.filter(status='Paid').aggregate(total=Sum('amount'))['total'] or 0
-    overdue_amount = tenants.filter(balance__gt=0).aggregate(total=Sum('balance'))['total'] or 0
-    tenant_count = tenants.count()
-    active_count = tenants.filter(status='Active').count()
-    occupancy_rate = round((active_count / tenant_count) * 100) if tenant_count else 0
-    open_tickets = tickets.exclude(status='Resolved').count()
-    new_applications = tenants.filter(status='Applicant').count()
-    return Response({
-        'totalRevenue': float(total_revenue),
-        'overdueAmount': float(overdue_amount),
-        'occupancyRate': occupancy_rate,
-        'openTickets': open_tickets,
-        'newApplications': new_applications,
-    })
 
 
 # Note: OAuth callback and token refresh functions removed - using JWT authentication instead
@@ -603,7 +581,7 @@ def _mark_tenant_property_vacant(tenant):
         unit.save(update_fields=['status'])
     if prop:
         still_active = Tenant.objects.filter(
-            property=prop, status='Active'
+            property=prop, status='Active', archived_at__isnull=True
         ).exclude(pk=tenant.pk).exists()
         if not still_active and prop.property_units.filter(status='occupied').exists() is False:
             if prop.status != 'vacant':
@@ -630,6 +608,10 @@ class TenantViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = Tenant.objects.all().select_related('property', 'unit').order_by('-id')
         qs = get_tenant_queryset_for_user(qs, self.request.user)
+        # Archived tenants stay out of lists unless asked for; a single record can still be opened.
+        if self.action in ('list', 'export_tenants'):
+            wants_archived = str(self.request.query_params.get('archived', '')).lower() in ('1', 'true')
+            qs = qs.filter(archived_at__isnull=not wants_archived)
         try:
             limit = int(self.request.query_params.get('limit', 0))
             offset = int(self.request.query_params.get('offset', 0))
@@ -645,14 +627,54 @@ class TenantViewSet(viewsets.ModelViewSet):
         return TenantSerializer
 
     def perform_destroy(self, instance):
+        """Archive instead of deleting: payments, leases and requests are kept."""
+        from .activity import log_activity
+
         if not is_staff_portal_user(self.request.user):
-            raise PermissionDenied('Only admin or property manager can delete tenants.')
-        instance.delete()
+            raise PermissionDenied('Only admin or property manager can archive tenants.')
+        if instance.archived_at:
+            return
+        instance.archived_at = timezone.now()
+        instance.save(update_fields=['archived_at'])
+        profile = getattr(instance, 'payment_profile', None)
+        if profile and profile.autopay_enabled:
+            profile.autopay_enabled = False
+            profile.save(update_fields=['autopay_enabled', 'updated_at'])
+        log_activity(
+            action='tenant_archived',
+            summary=f'{instance.name} archived',
+            actor=self.request.user,
+            tenant=instance,
+        )
+
+    @action(detail=True, methods=['post'], url_path='restore')
+    def restore(self, request, pk=None):
+        """Bring an archived tenant back with everything they had."""
+        from .activity import log_activity
+
+        if not is_staff_portal_user(request.user):
+            raise PermissionDenied('Only admin or property manager can restore tenants.')
+        tenant = self.get_object()
+        if tenant.archived_at:
+            clash = Tenant.objects.filter(
+                email__iexact=tenant.email, archived_at__isnull=True,
+                status__in=['Active', 'Moving Out', 'Eviction Pending'],
+            ).exists()
+            if clash and tenant.status in ('Active', 'Moving Out', 'Eviction Pending'):
+                raise ValidationError({'detail': 'Another current tenant already uses this email address.'})
+            tenant.archived_at = None
+            tenant.save(update_fields=['archived_at'])
+            log_activity(
+                action='tenant_restored', summary=f'{tenant.name} restored',
+                actor=request.user, tenant=tenant,
+            )
+        return Response(TenantSerializer(tenant, context={'request': request}).data)
 
     def perform_create(self, serializer):
         email = (serializer.validated_data.get('email') or '').strip()
         if email and Tenant.objects.filter(
-            email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending']
+            email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending'],
+            archived_at__isnull=True,
         ).exists():
             raise ValidationError({
                 'email': ['This email already belongs to an active tenant. Please use a different email or contact the office.'],
@@ -906,7 +928,9 @@ class TenantViewSet(viewsets.ModelViewSet):
         email = (t.get('email') or '').strip()
         if not name or not email:
             return Response({'error': 'Name and email are required.'}, status=status.HTTP_400_BAD_REQUEST)
-        if Tenant.objects.filter(email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending']).exists():
+        if Tenant.objects.filter(
+            email__iexact=email, status__in=['Active', 'Moving Out', 'Eviction Pending'], archived_at__isnull=True,
+        ).exists():
             return Response(
                 {'error': 'This email already belongs to an active tenant.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1169,7 +1193,7 @@ class TenantViewSet(viewsets.ModelViewSet):
                 )
             
             # Try to find tenant
-            tenants = Tenant.objects.filter(email__iexact=email)
+            tenants = Tenant.objects.filter(email__iexact=email, archived_at__isnull=True)
             
             matched_tenant = None
             for t in tenants:
@@ -1393,7 +1417,7 @@ class TenantViewSet(viewsets.ModelViewSet):
         user = request.user
         try:
             tenant = (
-                Tenant.objects.filter(email__iexact=(user.email or '').strip())
+                Tenant.objects.filter(email__iexact=(user.email or '').strip(), archived_at__isnull=True)
                 .order_by('-id')
                 .first()
             )
@@ -2212,7 +2236,6 @@ class PaymentViewSet(viewsets.ModelViewSet):
         """Idempotent confirm: marks Paid once, stores confirmed amount + actor."""
         from decimal import Decimal, InvalidOperation
         from django.db import transaction
-        from .activity import log_activity, notify_tenant_user
 
         if not is_staff_portal_user(request.user):
             raise PermissionDenied('Only staff can confirm payments.')
@@ -2262,90 +2285,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            payment.status = 'Paid'
-            payment.confirmed_amount = confirmed
-            payment.confirmed_by = request.user
-            payment.confirmed_at = timezone.now()
-            payment.variance_notes = variance_notes
-            payment.rejection_reason = ''
-            payment.save(update_fields=[
-                'status', 'confirmed_amount', 'confirmed_by', 'confirmed_at',
-                'variance_notes', 'rejection_reason',
-            ])
+            from .payment_confirm import announce_confirmation, apply_confirmation
 
-            # Move-in Zelle/total: if this Rent (or other) payment covers rent+deposit,
-            # allocate a Paid Deposit row so the tenant dashboard clears "Deposit required".
-            tenant = payment.tenant
-            deposit_amt = tenant.deposit or Decimal('0')
-            if (
-                deposit_amt > 0
-                and (payment.type or '') != 'Deposit'
-                and not tenant.payments.filter(status='Paid', type='Deposit').exclude(pk=payment.pk).exists()
-            ):
-                move_in = tenant.move_in_total_due()
-                if confirmed + Decimal('0.01') >= move_in:
-                    rent_portion = confirmed - deposit_amt
-                    if rent_portion < 0:
-                        rent_portion = Decimal('0')
-                    payment.confirmed_amount = rent_portion
-                    if variance_notes:
-                        payment.variance_notes = (
-                            f'{variance_notes} | Split move-in: ${deposit_amt} marked Deposit.'
-                        )
-                    else:
-                        payment.variance_notes = (
-                            f'Split move-in confirmation: ${rent_portion} rent / ${deposit_amt} deposit.'
-                        )
-                    payment.save(update_fields=['confirmed_amount', 'variance_notes'])
-                    Payment.objects.create(
-                        tenant=tenant,
-                        amount=deposit_amt,
-                        confirmed_amount=deposit_amt,
-                        date=payment.date,
-                        status='Paid',
-                        type='Deposit',
-                        method=payment.method or 'Zelle',
-                        reference=(payment.reference or f'Split from payment #{payment.id}')[:100],
-                        proof_of_payment_files=payment.proof_of_payment_files or [],
-                        confirmed_by=request.user,
-                        confirmed_at=timezone.now(),
-                        variance_notes=f'Auto-allocated from move-in payment #{payment.id}.',
-                    )
+            apply_confirmation(payment, confirmed, actor=request.user, variance_notes=variance_notes)
 
-            # Close leftover Create Invoice / duplicate proof rows for the same money
-            from .payment_reconcile import clear_charges_covered_by_payment
-            try:
-                clear_charges_covered_by_payment(payment.tenant, payment, actor=request.user)
-            except Exception as e:
-                logger.warning('clear_charges_covered_by_payment failed: %s', e)
-
-            payment.tenant.update_balance()
-
-        log_activity(
-            action='payment_confirmed',
-            summary=f'Payment #{payment.id} confirmed (${confirmed}) for {payment.tenant.name}',
-            actor=request.user,
-            tenant=payment.tenant,
-            metadata={
-                'payment_id': payment.id,
-                'amount': str(payment.amount),
-                'confirmed_amount': str(payment.confirmed_amount or confirmed),
-                'variance_notes': payment.variance_notes or variance_notes,
-            },
-        )
-        notify_tenant_user(
-            payment.tenant,
-            title='Payment confirmed',
-            body=f'Your payment of ${confirmed} was confirmed.',
-            category='payment',
-        )
-        try:
-            run_async(send_payment_receipt_to_tenant, payment.id)
-        except Exception:
-            try:
-                send_payment_receipt_to_tenant(payment.id)
-            except Exception as e:
-                logger.warning('confirm receipt email failed: %s', e)
+        announce_confirmation(payment, confirmed, actor=request.user)
 
         return Response(PaymentSerializer(payment, context={'request': request}).data)
 
@@ -2362,20 +2306,25 @@ class PaymentViewSet(viewsets.ModelViewSet):
                 {'error': 'Cannot reject a confirmed payment. Reverse it with an adjustment instead.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if payment.status != 'Pending' or not payment.proof_of_payment_files:
+        if payment.status not in ('Pending', 'Overdue') or not payment.proof_of_payment_files:
             return Response(
-                {'error': 'Only Pending payments with proof can be rejected.'},
+                {'error': 'Only unpaid payments with proof can be rejected.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         reason = (request.data.get('reason') or '').strip() or 'Proof could not be verified.'
         payment.proof_of_payment_files = []
-        payment.reference = ((payment.reference or '') + f' | Rejected: {reason}').strip(' |')
+        from .rent_ledger import is_auto_bill
+        still_owed = is_auto_bill(payment)
+        if not still_owed:
+            payment.reference = ((payment.reference or '') + f' | Rejected: {reason}').strip(' |')
         payment.rejection_reason = reason[:500]
         payment.confirmed_amount = None
         payment.confirmed_by = None
         payment.confirmed_at = None
-        # Failed = rejected; never counts toward paid balance
-        payment.status = 'Failed'
+        # Failed = rejected; never counts toward paid balance. A monthly rent bill stays open: only
+        # its proof was refused, and the month is still owed.
+        if not still_owed:
+            payment.status = 'Failed'
         payment.save(update_fields=[
             'proof_of_payment_files', 'reference', 'status', 'rejection_reason',
             'confirmed_amount', 'confirmed_by', 'confirmed_at',
@@ -3063,6 +3012,7 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
         old_instance = self.get_object()
         old_status = old_instance.status
         old_updates = old_instance.updates or []
+        old_visit = old_instance.scheduled_for
 
         # Residents may only append ticket comments — not assign vendors / change status.
         if not is_staff_portal_user(self.request.user):
@@ -3080,7 +3030,10 @@ class MaintenanceRequestViewSet(viewsets.ModelViewSet):
         maintenance_request = serializer.save()
         new_status = maintenance_request.status
         new_updates = maintenance_request.updates or []
-        
+        if maintenance_request.scheduled_for and maintenance_request.scheduled_for != old_visit:
+            from . import sms
+            run_async(sms.maintenance_reminder, maintenance_request)
+
         # Detect status change and send email to tenant
         if old_status != new_status:
             update_message = None
@@ -3708,8 +3661,14 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         fields = []
         if (legal_doc.type or '').lower() == 'lease agreement':
             from .lease_signing import fields_for_role, landlord_signing_fields, tenant_signing_fields
+            link = get_valid_signing_token(raw_token)
+            if link and link.legal_document_id == legal_doc.id:
+                fields = fields_for_role(link.role, legal_doc=legal_doc)
+            elif not user_can_manage_tenant_lease(request.user, legal_doc.tenant):
+                # Residents only ever see their own signature fields.
+                fields = fields_for_role('tenant', legal_doc=legal_doc)
             # Prefer frozen template version fields; else full tenant+landlord fallback map
-            if getattr(legal_doc, 'template_version_id', None):
+            elif getattr(legal_doc, 'template_version_id', None):
                 fields = fields_for_role('tenant', legal_doc=legal_doc) + fields_for_role(
                     'landlord', legal_doc=legal_doc
                 )
@@ -3777,12 +3736,18 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         signing_token = get_valid_signing_token(raw_token)
         if signing_token and signing_token.legal_document_id == legal_doc.id:
             party = signing_token.role or LST.ROLE_TENANT
+        elif not user_can_manage_tenant_lease(request.user, legal_doc.tenant):
+            # A resident's own login can only ever sign as the tenant.
+            party = LST.ROLE_TENANT
         elif legal_doc.status == STATUS_AWAITING_LANDLORD and bool(values.get('landlord_signature')):
             party = LST.ROLE_LANDLORD
         elif legal_doc.status == STATUS_AWAITING_OCCUPANT and bool(values.get('occupant_signature')):
             party = LST.ROLE_OCCUPANT
         else:
             party = LST.ROLE_TENANT
+
+        if party not in (LST.ROLE_TENANT, LST.ROLE_OCCUPANT, LST.ROLE_LANDLORD):
+            raise PermissionDenied('This link cannot be used to sign the lease.')
 
         post_tenant = (STATUS_AWAITING_OCCUPANT, STATUS_AWAITING_LANDLORD, STATUS_SIGNED)
         if party == LST.ROLE_TENANT and legal_doc.status in post_tenant:
@@ -3801,7 +3766,8 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
         try:
-            from .lease_signing import merge_stamp_fields
+            from .lease_signing import limit_to_own_fields, merge_stamp_fields
+            fields, values = limit_to_own_fields(party, legal_doc, fields, values)
             stamp_fields = merge_stamp_fields(fields_for_role(party, legal_doc=legal_doc), fields)
             stamp_and_save(legal_doc, pdf_bytes, stamp_fields, values, filename)
         except Exception as e:
@@ -3989,6 +3955,7 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
         qs = get_tenant_queryset_for_user(
             Tenant.objects.filter(
                 status__in=['Active', 'Approved'],
+                archived_at__isnull=True,
                 lease_end__isnull=False,
                 lease_end__gte=today,
                 lease_end__lte=end,
@@ -4730,8 +4697,24 @@ class LegalDocumentViewSet(viewsets.ModelViewSet):
             response['Cache-Control'] = 'private, no-store'
         return response
 
+    def _require_lease_staff(self, tenant):
+        # Residents sign through the signing endpoints; they never edit the record itself.
+        if not user_can_manage_tenant_lease(self.request.user, tenant):
+            raise PermissionDenied('Only admin or property manager can change legal documents.')
+
+    def perform_create(self, serializer):
+        self._require_lease_staff(serializer.validated_data.get('tenant'))
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self._require_lease_staff(instance.tenant)
+        instance.delete()
+
     def perform_update(self, serializer):
         old_instance = self.get_object()
+        self._require_lease_staff(old_instance.tenant)
+        if 'tenant' in serializer.validated_data:
+            self._require_lease_staff(serializer.validated_data['tenant'])
         old_signed_at = old_instance.signed_at
         legal_doc = serializer.save()
         new_signed_at = legal_doc.signed_at
@@ -4909,6 +4892,9 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
                 data.setlist('guest_id_files_upload', id_files)
             else:
                 data['guest_id_files_upload'] = id_files
+        if str(data.get('property') or '').isdigit():
+            from .calendar_sync import refresh_before_booking
+            refresh_before_booking(int(data['property']))
         serializer = self.get_serializer(data=data)
         serializer.is_valid(raise_exception=True)
         booking = serializer.save()
@@ -4960,6 +4946,8 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
         pin = (request.query_params.get('pin') or '').strip()
         if not pin or len(pin) != 4 or not pin.isdigit():
             return Response({'error': 'Enter a valid 4-digit code.'}, status=status.HTTP_400_BAD_REQUEST)
+        if guess_limit.code_locked(request):
+            return Response({'error': guess_limit.LOCKED_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
         from .guest_portal import build_guest_property_payload, build_guest_reservation_payload
         from .short_stay_ops import pin_is_valid_for_access
@@ -4971,6 +4959,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
         ).select_related('property').first()
 
         if not booking:
+            guess_limit.record_code_failure(request)
             return Response({'error': 'Invalid or expired code.'}, status=status.HTTP_404_NOT_FOUND)
 
         ok, reason = pin_is_valid_for_access(booking)
@@ -4991,6 +4980,8 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Invalid session id'}, status=status.HTTP_400_BAD_REQUEST)
         if not pin or len(pin) != 4 or not pin.isdigit():
             return Response({'error': 'A valid 4-digit code is required'}, status=status.HTTP_400_BAD_REQUEST)
+        if guess_limit.code_locked(request):
+            return Response({'error': guess_limit.LOCKED_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
         from .guest_portal import build_guest_property_payload, build_guest_reservation_payload
         from .short_stay_ops import pin_is_valid_for_access
@@ -5007,6 +4998,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
         ).select_related('property').first()
 
         if not booking:
+            guess_limit.record_code_failure(request)
             return Response({'error': 'Session not found'}, status=status.HTTP_404_NOT_FOUND)
 
         ok, reason = pin_is_valid_for_access(booking)
@@ -5106,8 +5098,10 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
             property_id=property_id,
             status__in=['pending_payment', 'proof_submitted', 'confirmed', 'checked_in'],
         ).values('id', 'check_in', 'check_out', 'status', 'guest_name')
+        # This list is public: only staff see who booked and why dates are blocked.
+        is_staff = is_staff_portal_user(request.user)
         blocks = ShortStayBlockedDate.objects.filter(property_id=property_id).values(
-            'id', 'start_date', 'end_date', 'reason', 'block_type'
+            'id', 'start_date', 'end_date', 'reason', 'block_type', 'external_calendar_id'
         )
         return Response({
             'bookings': [
@@ -5116,7 +5110,7 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
                     'check_in': b['check_in'].isoformat(),
                     'check_out': b['check_out'].isoformat(),
                     'status': b['status'],
-                    'guest_name': b['guest_name'] or '',
+                    'guest_name': (b['guest_name'] or '') if is_staff else '',
                 }
                 for b in bookings
             ],
@@ -5125,8 +5119,9 @@ class ShortStayBookingViewSet(viewsets.ModelViewSet):
                     'id': b['id'],
                     'start_date': b['start_date'].isoformat(),
                     'end_date': b['end_date'].isoformat(),
-                    'reason': b['reason'] or '',
+                    'reason': (b['reason'] or '') if is_staff else '',
                     'block_type': b.get('block_type') or 'blocked',
+                    'imported': bool(b['external_calendar_id']) if is_staff else False,
                 }
                 for b in blocks
             ],
@@ -5358,6 +5353,11 @@ class ShortStayBlockedDateViewSet(viewsets.ModelViewSet):
             qs = qs.filter(property_id=property_id)
         return qs
 
+    def perform_destroy(self, instance):
+        if instance.external_calendar_id:
+            raise ValidationError({'detail': 'These dates come from another calendar. Cancel the booking there.'})
+        instance.delete()
+
 
 class ShortStayGuestViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ShortStayGuest.objects.all()
@@ -5562,6 +5562,7 @@ def _clean_signature_image(data_url: str) -> str:
 @permission_classes([AllowAny])
 def site_settings(request):
     """Public settings for the main website (footer social links + rent payment info)."""
+    from . import sms
     from .payment_info import rent_payment_instructions_public
 
     social = [
@@ -5571,6 +5572,7 @@ def site_settings(request):
     response = Response({
         'social': [s for s in social if s['url']],
         'payment': rent_payment_instructions_public(),
+        'texts_enabled': sms.is_enabled(),
     })
     response['Cache-Control'] = 'public, max-age=600'
     return response
@@ -5755,6 +5757,26 @@ def run_rent_ops_endpoint(request):
     if str(include_raw).lower() not in ('0', 'false', 'no'):
         renewals = check_lease_renewals()
     return Response({'rent_ops': summary, 'renewals': renewals})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def health(request):
+    """Small "are you up?" reply used to keep the server and its database connection awake."""
+    from django.db import connection
+
+    from .calendar_sync import sync_in_background
+
+    with connection.cursor() as cursor:
+        cursor.execute('SELECT 1')
+    try:
+        sync_in_background()
+    except Exception:
+        logger.exception('Calendar sync could not start')
+        cursor.fetchone()
+    response = Response({'ok': True})
+    response['Cache-Control'] = 'no-store'
+    return response
 
 
 @api_view(['GET'])
@@ -6253,7 +6275,8 @@ def sign_lease_by_token(request):
         else:
             party_prefix = 'Tenant_Signed_Lease'
         filename = build_lease_pdf_filename(legal_doc.tenant, prefix=party_prefix)
-        from .lease_signing import merge_stamp_fields
+        from .lease_signing import limit_to_own_fields, merge_stamp_fields
+        fields, values = limit_to_own_fields(role, legal_doc, fields, values)
         stamp_fields = merge_stamp_fields(fields_for_role(role, legal_doc=legal_doc), fields)
         stamp_and_save(legal_doc, pdf_bytes, stamp_fields, values, filename)
     except ValueError as e:

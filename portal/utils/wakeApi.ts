@@ -18,12 +18,12 @@ export function wakeApi(): Promise<void> {
   if (now - lastWakeAt < WAKE_COOLDOWN_MS) return Promise.resolve();
 
   const origin = getApiOrigin();
-  // Prefer a cheap public endpoint that always exists in prod.
-  const url = `${origin}/api/properties/`;
+  // Small reply that still touches the database; the listings themselves load separately.
+  const url = `${origin}/api/health/`;
 
   wakePromise = (async () => {
     try {
-      await browserFetch(url, { method: 'GET', headers: { Accept: 'application/json' } }, WAKE_TIMEOUT_MS);
+      await browserFetch(url, { method: 'GET', cache: 'no-store', headers: { Accept: 'application/json' } }, WAKE_TIMEOUT_MS);
       lastWakeAt = Date.now();
     } catch {
       // Ignore — caller will still try the real request.

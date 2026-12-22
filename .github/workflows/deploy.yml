@@ -19,7 +19,12 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Nothing goes live unless the tests and type checks pass.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   build-and-deploy:
+    needs: checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

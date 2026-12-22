@@ -424,8 +424,12 @@ export default function Dashboard() {
                   />
                 </div>
                 <div>
-                  <p className="text-sm text-neela-muted">Connect to the network below — no extra setup.</p>
-                  <div className="mt-5 space-y-3">
+                  <p className="text-sm text-neela-muted">
+                    {property.wifi_name
+                      ? 'Connect to the network below — no extra setup.'
+                      : 'Call your host for the WiFi network and password.'}
+                  </p>
+                  {property.wifi_name && <div className="mt-5 space-y-3">
                     <div className="wifi-credential">
                       <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-neela-sand text-neela-teal">
                         <Wifi className="h-5 w-5" />
@@ -444,7 +448,7 @@ export default function Dashboard() {
                         <p className="font-mono text-lg font-semibold tracking-wide text-neela-ink">{property.wifi_password}</p>
                       </div>
                     </div>
-                  </div>
+                  </div>}
                   <div className="mt-6 flex items-center justify-between rounded-2xl bg-neela-sand/60 p-4">
                     <p className="text-sm text-neela-muted">Having trouble connecting?</p>
                     <a href={`tel:${property.contact_phone}`} className="btn-primary !py-2 text-sm">

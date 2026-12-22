@@ -2432,7 +2432,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
             /bella\s*jess/i.test(created.propertyName || '') ||
             (/tomball|tomabll/i.test(created.propertyName || '') && !/bella\s*jess/i.test(created.propertyName || '')) ||
             /conroe/i.test(created.propertyName || '') ||
-            /avenue\s*q|ave\.?\s*q|aveq/i.test(created.propertyName || '');
+            /\bavenue\s*q\b|\bave\.?\s*q\b/i.test(created.propertyName || '');
           if (!isSheetExpense) {
           setSummary((s) => {
             if (!s) return s;

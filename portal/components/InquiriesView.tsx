@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Inquiry, PropertyManagerProfile } from '../types';
 import { api } from '../services/api';
 import { MessageSquare, Search, Mail, Loader2, Archive, Eye, Inbox, CalendarCheck, X } from 'lucide-react';
-import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
+import { formatDateMMDDYYYY, formatDateTime, toLocalInputValue } from '../utils/date';
 import { useOnLiveChange } from '../utils/useLiveChanges';
 
 const statusStyles: Record<string, string> = {
@@ -46,14 +46,6 @@ const isLeaseQuestion = (item: Inquiry) =>
   item.source === 'lease_signing' || item.leadCategory === 'lease_question';
 
 const isTourRequest = (item: Inquiry) => item.leadCategory === 'tour';
-
-const toLocalInputValue = (iso?: string) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 
 const addOneHourLocal = (localValue: string) => {
   if (!localValue) return '';

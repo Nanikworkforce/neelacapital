@@ -76,13 +76,18 @@ export function isBuildingRollup(prop: Property): boolean {
  * buildings. Drops parent duplicates.
  */
 export function propertiesForPortfolioDisplay(properties: Property[]): Property[] {
+  // Outside the known buildings, an entry only repeats its units when units exist at its address.
+  const addressesWithUnits = new Set(
+    properties.filter((p) => isUnitName(p.name)).map((p) => normalizeName(streetLine(p.address))),
+  );
   return properties.filter((prop) => {
     const groupKey = getPropertyGroupKeyFromProperty(prop);
     const catalog = portfolioUnitLabels(groupKey);
+    if (catalog === null) {
+      return isUnitName(prop.name) || !addressesWithUnits.has(normalizeName(streetLine(prop.address)));
+    }
     const parent = isLikelyPortfolioParent(prop, groupKey);
-    if (catalog !== null && catalog.length === 0) return parent;
-    if (catalog !== null && catalog.length > 0) return !parent;
-    return !parent;
+    return catalog.length === 0 ? parent : !parent;
   });
 }
 
@@ -164,6 +169,39 @@ export function propertySearchText(parts: {
     .toLowerCase();
 }
 
+/** Whole words only: "Park Avenue Houston" is not Avenue H. */
+function hasWords(text: string, words: string): boolean {
+  return new RegExp(`(^|[^a-z0-9])${words}([^a-z0-9]|$)`).test(text);
+}
+
+/** "Unit 2", "Door 3", "Apt B": says which door, but not which building. */
+function isUnitName(name?: string): boolean {
+  return /^\s*(unit|door|apt|apartment|suite|#)\s*[-–#]?\s*[a-z0-9]+\b/i.test(name || '');
+}
+
+function streetLine(address?: string): string {
+  return (address || '')
+    .split(',')[0]
+    .replace(/\s*[-–]?\s*(\b(unit|apt|apartment|suite)\b|#)\s*[a-z0-9]+\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Group for a home outside PROPERTY_GROUPS: its own name, or its address when it is only "Unit 1". */
+function ownGroupKey(name?: string, address?: string): string {
+  const building = (name || '').replace(/\s*[-–]\s*unit\s+\w+/i, '').trim();
+  if (building && !isUnitName(building)) return building;
+  return streetLine(address) || building || 'Other';
+}
+
+/** The groups in `order`, then any others these homes belong to, A to Z. */
+export function areasFor(properties: Property[], order: string[]): string[] {
+  const others = new Set(
+    propertiesForPortfolioDisplay(properties).map(getPropertyGroupKeyFromProperty).filter((k) => !order.includes(k)),
+  );
+  return [...order, ...[...others].sort((a, b) => a.localeCompare(b))];
+}
+
 function normalizeName(s?: string): string {
   return (s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
@@ -201,9 +239,9 @@ export function getPropertyGroupKeyFromProperty(prop: Property): string {
   if (nameAliases[nameNorm]) return nameAliases[nameNorm];
   const byLength = [...PROPERTY_GROUPS].sort((a, b) => b.key.length - a.key.length);
   for (const g of byLength) {
-    if (g.patterns.some((p) => text.includes(p))) return g.key;
+    if (g.patterns.some((p) => hasWords(text, p))) return g.key;
   }
-  return (prop.name || '').replace(/\s*[-–]\s*unit\s+\w+/i, '').trim() || prop.name || 'Other';
+  return ownGroupKey(prop.name, prop.address);
 }
 
 export function getPropertyGroupKey(row: IncomeStatementRow, prop?: Property): string {
@@ -216,9 +254,9 @@ export function getPropertyGroupKey(row: IncomeStatementRow, prop?: Property): s
   });
   const byLength = [...PROPERTY_GROUPS].sort((a, b) => b.key.length - a.key.length);
   for (const g of byLength) {
-    if (g.patterns.some((p) => text.includes(p))) return g.key;
+    if (g.patterns.some((p) => hasWords(text, p))) return g.key;
   }
-  return (row.propertyName || '').replace(/\s*[-–]\s*unit\s+\w+/i, '').trim() || row.propertyName || 'Other';
+  return ownGroupKey(row.propertyName, row.address);
 }
 
 export function extractUnitLabel(name: string, address?: string): string {

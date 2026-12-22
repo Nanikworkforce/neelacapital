@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Tenant, UserStatus } from '../types';
+import { Tenant } from '../types';
+
+type UserStatus = 'guest' | 'applicant_pending' | 'applicant_approved' | 'resident';
 import {
   FileText, User, Check, FileSignature, Home, ArrowLeft, Clock, AlertCircle, CheckCircle,
   Building2, Mail, Loader2, Upload, PenLine, Phone,

@@ -53,6 +53,8 @@ Property Images*/
 *.xlsb
 P&L data/
 _*.py
+# Python needs these; without them the server skips database changes.
+!__init__.py
 
 # OS
 Thumbs.db
@@ -104,3 +106,7 @@ NEELA IMAGES/
 *.md
 !README.md
 !**/README.md
+
+# Database backups hold personal details; this repository is public
+backend/backups/
+*.sql.gz

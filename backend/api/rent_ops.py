@@ -15,6 +15,8 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Q
 from django.utils import timezone
 
+from . import sms
+
 logger = logging.getLogger(__name__)
 
 
@@ -131,7 +133,7 @@ def ensure_monthly_rent_charges(today: date | None = None, portfolio=None) -> di
 
     created = 0
     skipped = 0
-    tenants = Tenant.objects.filter(status='Active').exclude(rent_amount__isnull=True)
+    tenants = Tenant.objects.filter(status='Active', archived_at__isnull=True).exclude(rent_amount__isnull=True)
     for tenant in tenants.iterator():
         rent_amt = tenant.rent_amount or Decimal('0')
         if rent_amt <= 0:
@@ -160,7 +162,7 @@ def ensure_monthly_rent_charges(today: date | None = None, portfolio=None) -> di
                 date__year=today.year,
                 date__month=today.month,
             )
-        ).exists()
+        ).exclude(status='Failed', reference__contains='Rejected:').exists()
         if exists:
             skipped += 1
             continue
@@ -185,15 +187,41 @@ def ensure_monthly_rent_charges(today: date | None = None, portfolio=None) -> di
     return {'created': created, 'skipped': skipped, 'disabled': False}
 
 
+def _tenants_with_rent_proof_waiting() -> set:
+    """Residents who sent proof we have not reviewed. The delay is ours: no reminders or late fees."""
+    from .models import Payment
+
+    rows = Payment.objects.filter(type='Rent', status__in=['Pending', 'Overdue']).exclude(
+        reference__startswith='rent-auto-',
+    ).only('tenant_id', 'proof_of_payment_files')
+    return {p.tenant_id for p in rows if p.proof_of_payment_files}
+
+
+def refresh_balances() -> int:
+    """Apply rent already received to unpaid months, so nobody is chased for a month they paid."""
+    from .models import Tenant
+
+    failed = 0
+    for tenant in Tenant.objects.filter(archived_at__isnull=True).exclude(status='Applicant'):
+        try:
+            tenant.update_balance()
+        except Exception:
+            failed += 1
+            logger.exception('Balance refresh failed for tenant %s', tenant.pk)
+    return failed
+
+
 def send_rent_reminders(today: date | None = None, portfolio=None) -> dict:
     """Email reminders for upcoming / due / overdue rent invoices."""
     from .models import Payment
+    from .online_payments import in_flight_charge_ids
 
     today = today or timezone.now().date()
     portfolio = portfolio or get_finance_settings()
     if not portfolio.auto_reminders:
         return {'sent': 0, 'marked_overdue': 0, 'disabled': True}
 
+    waiting = _tenants_with_rent_proof_waiting()
     sent = 0
     marked = 0
     remind_before = max(0, int(portfolio.remind_days_before))
@@ -202,11 +230,14 @@ def send_rent_reminders(today: date | None = None, portfolio=None) -> dict:
     open_rent = Payment.objects.filter(
         type='Rent',
         status__in=['Pending', 'Overdue'],
-    ).select_related('tenant')
+        tenant__archived_at__isnull=True,
+    ).exclude(id__in=in_flight_charge_ids()).select_related('tenant')
 
     for payment in open_rent.iterator():
         tenant = payment.tenant
-        if not tenant or not tenant.email:
+        if payment.proof_of_payment_files or payment.tenant_id in waiting:
+            continue
+        if not tenant or not (tenant.email or tenant.sms_opt_in):
             continue
         rules = tenant_rent_rules(tenant, portfolio)
         due = payment.date
@@ -232,7 +263,8 @@ def send_rent_reminders(today: date | None = None, portfolio=None) -> dict:
 
         if not stage:
             continue
-        if _already_reminded(payment.id, stage, today):
+        sms.rent_reminder(payment, stage)
+        if not tenant.email or _already_reminded(payment.id, stage, today):
             continue
         try:
             # Tag stage into email_type via temporary monkey on send — email_service uses fixed type.
@@ -265,22 +297,25 @@ def _send_staged_reminder(payment_id: int, stage: str) -> None:
 def apply_late_fees(today: date | None = None, portfolio=None) -> dict:
     """Add initial + daily late fees for unpaid rent past grace period."""
     from .models import Payment
+    from .online_payments import in_flight_charge_ids
 
     today = today or timezone.now().date()
     portfolio = portfolio or get_finance_settings()
     if not portfolio.auto_late_fees:
         return {'initial': 0, 'daily': 0, 'disabled': True}
 
+    waiting = _tenants_with_rent_proof_waiting()
     initial_n = 0
     daily_n = 0
     open_rent = Payment.objects.filter(
         type='Rent',
         status__in=['Pending', 'Overdue'],
-    ).select_related('tenant')
+        tenant__archived_at__isnull=True,
+    ).exclude(id__in=in_flight_charge_ids()).select_related('tenant')
 
     for payment in open_rent.iterator():
         tenant = payment.tenant
-        if not tenant:
+        if not tenant or payment.proof_of_payment_files or payment.tenant_id in waiting:
             continue
         rules = tenant_rent_rules(tenant, portfolio)
         grace = rules['grace_period_days']
@@ -335,16 +370,31 @@ def apply_late_fees(today: date | None = None, portfolio=None) -> dict:
 
 def run_daily_rent_ops(today: date | None = None) -> dict:
     """Full daily pipeline used by cron / Celery / staff Run now."""
+    from .calendar_sync import sync_all
+    from .online_payments import run_autopay
+
     today = today or timezone.now().date()
     portfolio = get_finance_settings()
     charges = ensure_monthly_rent_charges(today, portfolio)
+    refresh_balances()
+    # Before reminders and late fees, so nobody on autopay is chased for rent we are collecting.
+    autopay = run_autopay(today)
     reminders = send_rent_reminders(today, portfolio)
     fees = apply_late_fees(today, portfolio)
+    visits = sms.send_visit_reminders()
+    try:
+        calendars = sync_all()
+    except Exception:
+        logger.exception('Calendar sync failed')
+        calendars = {'synced': 0, 'failed': -1}
     summary = {
         'date': today.isoformat(),
         'charges': charges,
+        'autopay': autopay,
         'reminders': reminders,
         'late_fees': fees,
+        'visit_texts': visits,
+        'calendars': calendars,
     }
     logger.info('run_daily_rent_ops complete: %s', summary)
     return summary

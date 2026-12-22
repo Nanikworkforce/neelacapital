@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../services/api';
 import { Property, Tenant } from '../types';
+import { formatDateMMDDYYYY, formatDateTime } from '../utils/date';
 import {
   CalendarDays, CheckSquare, ClipboardList, Loader2, Plus, Shield,
   Wrench, Building2, DollarSign, Home,
@@ -12,6 +13,8 @@ interface OperationsViewProps {
   properties: Property[];
   tenants: Tenant[];
 }
+
+const formatEventTime = (ev: any, value: string) => (ev.all_day ? formatDateMMDDYYYY(value) : formatDateTime(value));
 
 const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) => {
   const [tab, setTab] = useState<Tab>('calendar');
@@ -189,7 +192,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
                       )}
                     </span>
                     <span className="text-xs text-slate-500 shrink-0 text-right">
-                      {String(ev.starts_at).slice(0, 16)}
+                      {formatEventTime(ev, ev.starts_at)}
                       <span className="block capitalize">{ev.event_type}</span>
                     </span>
                   </button>
@@ -213,8 +216,8 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
                 <div className="min-w-0">
                   <dt className="text-xs font-semibold text-slate-500">When</dt>
                   <dd>
-                    {String(selectedEvent.starts_at).slice(0, 16)}
-                    {selectedEvent.ends_at ? ` – ${String(selectedEvent.ends_at).slice(0, 16)}` : ''}
+                    {formatEventTime(selectedEvent, selectedEvent.starts_at)}
+                    {selectedEvent.ends_at ? ` – ${formatEventTime(selectedEvent, selectedEvent.ends_at)}` : ''}
                   </dd>
                 </div>
                 <div className="min-w-0">

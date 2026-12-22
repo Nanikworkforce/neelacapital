@@ -161,6 +161,11 @@ const AdminLoginPage: React.FC<AdminLoginPageProps> = ({ onSuccess }) => {
                   {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                 </button>
               </div>
+              <div className="text-right">
+                <Link to="/portal/forgot-password?from=admin" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-indigo-600 hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
             </div>
             <div className="pt-2">
               <button

@@ -10,24 +10,15 @@ import {
 import { FloatingPillSwitch } from './FloatingPillSwitch';
 import ViewportPortal from './ViewportPortal';
 import { billsNote, formatMonthlyRate, monthlyRate, shortStayDescription, shortStayLocation, shortStayTitle } from '../utils/shortStayListings';
+import { DEFAULT_ZELLE_EMAIL, DEFAULT_ZELLE_NAME } from '../utils/paymentInfo';
 import { SEO_PAGES, setPageMeta, shortStayListingMeta } from '../utils/seo';
 import {
   PORTFOLIO_DISPLAY_ORDER,
+  areasFor,
   getPropertyGroupKeyFromProperty,
   propertiesForPortfolioDisplay,
   sortPropertiesForPortfolioDisplay,
 } from '../utils/propertyGrouping';
-
-const PAYMENT_OPTIONS = [
-  { id: 'Zelle', label: 'Zelle', payTo: 'neelarealestatellc@gmail.com', desc: 'Bank transfer (preferred)' },
-  { id: 'Venmo', label: 'Venmo', payTo: '@NeelaCapital', desc: 'Social payment' },
-  { id: 'CashApp', label: 'CashApp', payTo: '$NeelaCapital', desc: 'Mobile payment' },
-  { id: 'PayPal', label: 'PayPal', payTo: 'neelacapital@paypal.com', desc: 'PayPal app or web' },
-  { id: 'Apple Pay', label: 'Apple Pay', payTo: 'payments@neelacapital.com', desc: 'Apple device' },
-  { id: 'ACH', label: 'ACH', payTo: 'payments@neelacapital.com', desc: 'Bank account transfer' },
-  { id: 'Card', label: 'Credit/Debit Card', payTo: 'Contact host for secure link', desc: 'Card payment' },
-  { id: 'Cash', label: 'Cash', payTo: 'Pay at check-in', desc: 'In person only' },
-] as const;
 
 const CANCELLATION_RULES = [
   'Free cancellation up to 7 days before check-in.',
@@ -343,7 +334,6 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
   const [guestLastName, setGuestLastName] = useState('');
   const [guestEmail, setGuestEmail] = useState('');
   const [guestPhone, setGuestPhone] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_OPTIONS[0].id);
   const [notes, setNotes] = useState('');
   const [proofFiles, setProofFiles] = useState<File[]>([]);
   const [idFiles, setIdFiles] = useState<File[]>([]);
@@ -374,10 +364,14 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
   const [appliedGuests, setAppliedGuests] = useState<number | null>(null);
   const [appliedSort, setAppliedSort] = useState<SortOption>('price-asc');
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
   useEffect(() => {
     const load = async () => {
       try {
         setLoading(true);
+        setLoadFailed(false);
         const data = await api.getProperties();
         setProperties(
           sortPropertiesForPortfolioDisplay(
@@ -385,13 +379,13 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
           )
         );
       } catch {
-        setProperties([]);
+        setLoadFailed(true);
       } finally {
         setLoading(false);
       }
     };
     load();
-  }, []);
+  }, [loadAttempt]);
 
   useEffect(() => {
     if (!initialPropertyId || loading || properties.length === 0) return;
@@ -483,7 +477,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
   const checkInTime = quote?.check_in_time || (selectedProperty ? propertyCheckIn(selectedProperty) : '3:00 PM');
   const checkOutTime = quote?.check_out_time || (selectedProperty ? propertyCheckOut(selectedProperty) : '11:00 AM');
 
-  const areaOptions = LISTING_AREAS;
+  const areaOptions = useMemo(() => areasFor(properties, LISTING_AREAS), [properties]);
 
   const applyFilters = () => {
     setAppliedBeds(filterBeds > 0 ? filterBeds : null);
@@ -561,11 +555,6 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
       .slice(0, 3);
   }, [properties, selectedProperty]);
 
-  const selectedPayOption = useMemo(
-    () => PAYMENT_OPTIONS.find((p) => p.id === paymentMethod) || PAYMENT_OPTIONS[0],
-    [paymentMethod]
-  );
-
   const guestFullName = useMemo(
     () => `${guestFirstName.trim()} ${guestLastName.trim()}`.trim(),
     [guestFirstName, guestLastName]
@@ -617,7 +606,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
         checkIn,
         checkOut,
         numGuests,
-        paymentMethod,
+        paymentMethod: 'Zelle',
         notes,
         proofFiles: preparedProof,
         idFiles: preparedId,
@@ -668,7 +657,7 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
     setGuestLastName('');
     setGuestEmail('');
     setGuestPhone('');
-    setIdImages([]);
+    setIdFiles([]);
     setQuote(null);
     setAvailabilityStatus('idle');
     setCalendarMonth(new Date());
@@ -820,28 +809,14 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-2">Payment method</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                    {PAYMENT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(opt.id)}
-                        className={`px-3 py-2.5 rounded-lg border text-left transition-colors ${
-                          paymentMethod === opt.id
-                            ? 'border-amber-500 bg-amber-50 text-amber-900 ring-1 ring-amber-200'
-                            : 'border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="block text-sm font-semibold">{opt.label}</span>
-                        <span className="block text-[11px] text-slate-500 mt-0.5">{opt.desc}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-3 bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm">
-                    <p className="font-semibold text-slate-800">{selectedPayOption.label}</p>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Payment</label>
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-sm">
+                    <p className="font-semibold text-slate-800">Pay by Zelle</p>
                     <p className="text-slate-600 mt-1">
-                      Pay to: <span className="font-mono font-medium break-all">{selectedPayOption.payTo}</span>
+                      Send to: <span className="font-mono font-medium break-all">{DEFAULT_ZELLE_EMAIL}</span>
+                    </p>
+                    <p className="text-slate-600 mt-1">
+                      Name: <span className="font-medium">{DEFAULT_ZELLE_NAME}</span>
                     </p>
                     {quote && (
                       <p className="text-slate-600 mt-1">
@@ -1082,6 +1057,11 @@ const ShortStayPortal: React.FC<ShortStayPortalProps> = ({ onBack, initialProper
 
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-amber-500" /></div>
+      ) : loadFailed ? (
+        <div role="alert" className="text-center py-12">
+          <p className="text-slate-600 mb-3">We couldn't load the short stays. Please check your connection.</p>
+          <button type="button" onClick={() => setLoadAttempt((n) => n + 1)} className="min-h-[44px] px-5 rounded-xl bg-amber-500 text-white font-semibold">Try again</button>
+        </div>
       ) : properties.length === 0 ? (
         <p className="text-center text-slate-500 py-12">No short-stay properties available right now.</p>
       ) : filteredProperties.length === 0 ? (

@@ -16,12 +16,13 @@ from datetime import timedelta
 
 import os
 import dj_database_url  # type: ignore
-from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
 import sys
 import logging
 
-load_dotenv()
+from .live_env import RUNNING_TESTS as _RUNNING_TESTS, load_live_env
+
+load_live_env()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -48,6 +49,15 @@ if not SECRET_KEY:
 FRONTEND_URL = os.environ.get('FRONTEND_URL', 'https://neelacapital.com/portal')
 # Shared secret for cron → /api/run-rent-ops/ (optional; manage.py run_rent_ops is preferred on Render cron)
 CRON_SECRET = (os.environ.get('CRON_SECRET') or '').strip()
+
+# Optional services. Each one stays switched off until all of its values are set.
+STRIPE_SECRET_KEY = (os.environ.get('STRIPE_SECRET_KEY') or '').strip()
+STRIPE_WEBHOOK_SECRET = (os.environ.get('STRIPE_WEBHOOK_SECRET') or '').strip()
+TWILIO_ACCOUNT_SID = (os.environ.get('TWILIO_ACCOUNT_SID') or '').strip()
+TWILIO_AUTH_TOKEN = (os.environ.get('TWILIO_AUTH_TOKEN') or '').strip()
+TWILIO_FROM = (os.environ.get('TWILIO_FROM') or '').strip()  # +1... number or MG... messaging service
+SCREENING_PROVIDER_NAME = (os.environ.get('SCREENING_PROVIDER_NAME') or '').strip()
+SCREENING_APPLY_URL = (os.environ.get('SCREENING_APPLY_URL') or '').strip()
 # Public site root (admin/manager live here, not under /portal)
 SITE_URL = (os.environ.get('SITE_URL') or 'https://neelacapital.com').rstrip('/')
 
@@ -169,11 +179,6 @@ WSGI_APPLICATION = 'neela_backend.wsgi.application'
 
 # Single database: Hostinger MySQL only (no SQLite / Neon fallback).
 # Exception: `manage.py test` / pytest use in-memory SQLite so CI never touches prod MySQL.
-_RUNNING_TESTS = (
-    os.environ.get('DJANGO_TEST', '').strip().lower() in ('1', 'true', 'yes')
-    or any(arg in ('test', 'pytest') for arg in sys.argv)
-    or any(arg.endswith('pytest') for arg in sys.argv)
-)
 if _RUNNING_TESTS:
     DATABASES = {
         'default': {
@@ -287,6 +292,7 @@ AUTH_USER_MODEL = 'accounts.User'
 # Primary password is checked first. ALTERNATE_LOGIN_PASSWORDS adds a second
 # accepted password for named emails (email=password, comma-separated).
 AUTHENTICATION_BACKENDS = [
+    'accounts.backends.GuessLimitBackend',  # must stay first
     'django.contrib.auth.backends.ModelBackend',
     'accounts.backends.AlternatePasswordBackend',
 ]

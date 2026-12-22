@@ -444,6 +444,36 @@ def merge_stamp_fields(primary, secondary=None) -> list:
     return out
 
 
+def limit_to_own_fields(role: str, legal_doc, fields, values) -> tuple[list, dict]:
+    """
+    Tenants and occupants may only fill their own fields.
+    Drops anything they send for another party, and any field the server did not define
+    (a made-up field could otherwise draw a signature on the landlord's line).
+    """
+    if role == LeaseSigningToken.ROLE_LANDLORD:
+        return fields, values
+    own_ids = {f.get('id') for f in fields_for_role(role, legal_doc=legal_doc)}
+    other_ids = {
+        f.get('id') for f in fields_from_template_version(getattr(legal_doc, 'template_version', None))
+    } - own_ids
+    other_prefixes = tuple(
+        f'{r}_'
+        for r in (
+            LeaseSigningToken.ROLE_TENANT,
+            LeaseSigningToken.ROLE_LANDLORD,
+            LeaseSigningToken.ROLE_OCCUPANT,
+        )
+        if r != role
+    )
+    own_values = {
+        k: v
+        for k, v in (values or {}).items()
+        if k in own_ids or (k not in other_ids and not str(k).startswith(other_prefixes))
+    }
+    own_fields = [f for f in (fields or []) if isinstance(f, dict) and f.get('id') in own_ids]
+    return own_fields, own_values
+
+
 def stamp_and_save(legal_doc, pdf_bytes: bytes, fields, values, filename: str) -> bytes:
     # Inject print names so label-based stamping can fill "Print Name:" lines
     merged = dict(values or {})

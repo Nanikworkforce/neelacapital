@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { withBase } from '../utils/basePath';
 import { Tenant, TenantStatus } from '../types';
 import { api } from '../services/api';
 import { login, getCurrentUser, isAuthenticated, User as AuthUser, refreshTokenIfNeeded } from '../services/auth';
@@ -139,6 +140,12 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 )}
               </button>
             </div>
+            <a
+              href={withBase(`/forgot-password?from=${loginType === 'admin' ? 'admin' : 'tenant'}`)}
+              className="inline-flex min-h-[44px] items-center text-sm font-semibold text-indigo-600 hover:underline"
+            >
+              Forgot password?
+            </a>
           </div>
           
           <div className="pt-4">
@@ -364,6 +371,7 @@ export interface UseAuthReturn {
   setLoginType: (type: LoginType) => void;
   isLoggingIn: boolean;
   loginError: string | null;
+  clearLoginError: () => void;
   loginEmail: string;
   setLoginEmail: (email: string) => void;
   loginPassword: string;

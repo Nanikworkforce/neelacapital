@@ -134,6 +134,7 @@ export interface Tenant {
   depositPending?: boolean;
   creditScore?: number; // Simulated TransUnion score
   backgroundCheckStatus?: 'Pending' | 'Clear' | 'Flagged';
+  archivedAt?: string | null;
   applicationData?: ApplicationData;
   leaseStatus?: 'Draft' | 'Sent' | 'AwaitingOccupant' | 'AwaitingLandlord' | 'Signed' | 'Voided';
   signedLeaseUrl?: string;
@@ -158,7 +159,9 @@ export interface Payment {
   /** Soft review label: submitted | under_review | confirmed | rejected */
   reviewLabel?: string;
   type: 'Rent' | 'Late Fee' | 'Deposit' | 'Application Fee';
-  method: 'Stripe (ACH)' | 'Credit Card' | 'Cash' | 'Zelle' | 'Venmo' | 'CashApp' | 'Apple Pay' | 'Check';
+  method:
+    | 'Stripe (ACH)' | 'Credit Card' | 'Cash' | 'Zelle' | 'Venmo' | 'CashApp' | 'Apple Pay' | 'Check'
+    | 'Money Order' | 'Invoice' | 'Adjustment' | 'Auto' | 'Card' | 'Bank transfer';
   reference?: string;
   proofOfPaymentFiles?: { filename: string; path: string; size?: number }[];
   /** True when proof was uploaded and is waiting for staff confirmation */
@@ -211,6 +214,7 @@ export interface MaintenanceRequest {
   priority: 'Low' | 'Medium' | 'High' | 'Emergency';
   createdAt: string;
   images?: string[];
+  imageCount?: number;
   updates?: { date: string; message: string; author: string }[];
   assignedTo?: string;
   completionAttachments?: { name: string; url: string }[];

@@ -2,6 +2,7 @@
 Email service for sending application-related emails.
 """
 import threading
+import time
 import logging
 import os
 from django.core.mail import send_mail, EmailMessage, EmailMultiAlternatives
@@ -503,6 +504,17 @@ def send_manager_message_to_tenant(tenant_id, manager_name, subject, message):
     return _send_manager_message_to_tenant(tenant_id, manager_name, subject, message)
 
 
+BACKGROUND_THREAD = 'neela-background-work'
+
+
+def wait_for_background_work(seconds=60):
+    """For one-off commands, which would otherwise exit before their emails are sent."""
+    deadline = time.monotonic() + seconds
+    for thread in threading.enumerate():
+        if thread.name == BACKGROUND_THREAD:
+            thread.join(max(0, deadline - time.monotonic()))
+
+
 def send_email_in_thread(email_func, *args, **kwargs):
 
     email_backend = getattr(settings, 'EMAIL_BACKEND', '')
@@ -523,7 +535,7 @@ def send_email_in_thread(email_func, *args, **kwargs):
         except Exception as e:
             logger.error(f"Error sending email in thread: {e}", exc_info=True)
     
-    thread = threading.Thread(target=_send_email, daemon=True)
+    thread = threading.Thread(target=_send_email, name=BACKGROUND_THREAD, daemon=True)
     thread.start()
     logger.info(f"Email sending started in background thread for {getattr(email_func, '__name__', email_func)}")
 
@@ -693,6 +705,64 @@ def send_application_notification_to_admin(tenant_id):
     
     # Directly call the internal function - this runs in the Celery worker context
     _send_application_notification_to_admin(tenant_id)
+
+
+@shared_task
+def send_password_reset_email(user_id, recipients):
+    """Email a one-time link to set a new password. The link is never written to the logs."""
+    from django.utils.html import escape
+
+    from accounts.user_service import generate_password_reset_token, get_password_reset_url
+
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if not user:
+        return
+    token, uidb64 = generate_password_reset_token(user)
+    url = get_password_reset_url(uidb64, token, get_frontend_url())
+    days = max(1, round(settings.PASSWORD_RESET_TIMEOUT / 86400))
+    name = (user.first_name or '').strip() or 'there'
+    good_for = f'The link works once and expires in {days} day{"" if days == 1 else "s"}.'
+    ignore = "If you didn't ask for this, you can ignore this email. Your password has not changed."
+    send_email_with_logging(
+        subject='Set a new password for your Neela Capital account',
+        message=f'Hi {name},\n\nUse this link to set a new password:\n{url}\n\n{good_for}\n\n{ignore}\n',
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=recipients,
+        html_message=(
+            f'<p>Hi {escape(name)},</p><p>Use this button to set a new password:</p>'
+            f'<p><a href="{url}" style="display:inline-block;padding:12px 20px;background:#4f46e5;'
+            f'color:#ffffff;border-radius:8px;text-decoration:none;font-weight:bold">Set a new password</a></p>'
+            f'<p>{good_for}</p><p>{ignore}</p>'
+        ),
+        email_type='password reset',
+        track_clicks=False,
+    )
+
+
+@shared_task
+def send_online_payment_failed(online_payment_id):
+    from django.utils.html import escape
+
+    from .models import OnlinePayment
+
+    attempt = OnlinePayment.objects.select_related('tenant').filter(pk=online_payment_id).first()
+    if not attempt or not attempt.tenant.email:
+        return
+    kind = 'automatic payment' if attempt.kind == 'autopay' else 'online payment'
+    lines = [
+        f'Hi {attempt.tenant.name},',
+        f'Your {kind} of ${attempt.amount} did not go through. {attempt.error}',
+        f'Nothing was collected, so this amount is still due. You can pay it here: {get_tenant_login_url()}',
+    ]
+    send_email_with_logging(
+        subject='Your payment did not go through',
+        message='\n\n'.join(lines),
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipient_list=[attempt.tenant.email],
+        html_message=''.join(f'<p>{escape(line)}</p>' for line in lines),
+        email_type='online payment failed',
+        related_model='online_payment', related_id=attempt.id, tenant=attempt.tenant,
+    )
 
 
 def _send_acceptance_email_to_user(tenant_id, reset_token, reset_url):
@@ -2834,7 +2904,7 @@ def _send_short_stay_confirmation_to_guest(booking_id):
     prop = booking.property
     check_in_time = prop.get_short_stay_check_in_time()
     check_out_time = prop.get_short_stay_check_out_time()
-    wifi = build_guest_property_payload(prop, booking)
+    host_phone = build_guest_property_payload(prop, booking)['contact_phone']
 
     subject = f'Your stay is confirmed — access code inside ({prop.name})'
     plain_message = f"""
@@ -2850,12 +2920,11 @@ Guests: {booking.num_guests}
 
 YOUR ACCESS CODE: {booking.access_pin}
 
-At the property, open the guest portal on the iPad or your phone and enter this 4-digit code to access WiFi, house rules, local guide, and more.
+At the property, open the guest portal on the iPad or your phone and enter this 4-digit code to access house rules, local guide, and more.
 
 Guest portal: {guest_portal_url}
 
-WiFi network: {wifi['wifi_name']}
-WiFi password: {wifi['wifi_password']}
+For WiFi details or any help, call your host at {host_phone}.
 
 We hope you enjoy your stay!
 — Neela Capital Investments
@@ -2885,8 +2954,8 @@ We hope you enjoy your stay!
       <a href="{guest_portal_url}" style="display: inline-block; background: #0496a6; color: white; padding: 14px 28px; border-radius: 10px; text-decoration: none; font-weight: bold;">Open Guest Portal</a>
     </p>
     <div style="margin-top: 24px; padding: 16px; background: white; border-radius: 10px; font-size: 14px;">
-      <p style="margin: 0 0 8px; font-weight: bold;">WiFi</p>
-      <p style="margin: 0;">Network: <strong>{wifi['wifi_name']}</strong><br>Password: <strong>{wifi['wifi_password']}</strong></p>
+      <p style="margin: 0 0 8px; font-weight: bold;">WiFi and help</p>
+      <p style="margin: 0;">Call your host at <strong>{host_phone}</strong>.</p>
     </div>
   </div>
 </div>
@@ -2928,7 +2997,7 @@ def _send_short_stay_pin_update_to_guest(booking_id):
         getattr(settings, 'FRONTEND_URL', 'http://localhost:3000'),
     ).rstrip('/')
     prop = booking.property
-    wifi = build_guest_property_payload(prop, booking)
+    host_phone = build_guest_property_payload(prop, booking)['contact_phone']
 
     subject = f'Updated access code for your stay at {prop.name}'
     plain_message = f"""
@@ -2941,8 +3010,7 @@ YOUR NEW ACCESS CODE: {booking.access_pin}
 Valid: {booking.check_in} through {booking.check_out}
 Guest portal: {guest_portal_url}
 
-WiFi network: {wifi['wifi_name']}
-WiFi password: {wifi['wifi_password']}
+For WiFi details or any help, call your host at {host_phone}.
 
 (The previous code no longer works.)
 — Neela Capital Investments
@@ -2960,7 +3028,7 @@ WiFi password: {wifi['wifi_password']}
       <p style="margin: 0; font-size: 40px; font-weight: bold; letter-spacing: 10px; color: #0496a6;">{booking.access_pin}</p>
       <p style="margin: 10px 0 0; font-size: 12px; color: #888;">{booking.check_in} → {booking.check_out}</p>
     </div>
-    <p style="font-size: 13px; color: #666;">WiFi: <strong>{wifi['wifi_name']}</strong> / <strong>{wifi['wifi_password']}</strong></p>
+    <p style="font-size: 13px; color: #666;">For WiFi details or any help, call your host at <strong>{host_phone}</strong>.</p>
     <p style="text-align: center; margin-top: 16px;">
       <a href="{guest_portal_url}" style="display:inline-block;background:#0496a6;color:#fff;padding:12px 22px;border-radius:10px;text-decoration:none;font-weight:bold;">Open Guest Portal</a>
     </p>

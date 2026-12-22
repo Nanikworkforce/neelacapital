@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Listing } from '../types';
 import { api } from '../services/api';
 import { CalendarDays, Loader2, X } from 'lucide-react';
@@ -43,7 +43,13 @@ export const RequestTourModal: React.FC<RequestTourModalProps> = ({ listing, onC
   const [note, setNote] = useState('');
   const [tourType, setTourType] = useState<TourType>('in_person');
   const [slots, setSlots] = useState<Slot[]>([emptySlot(), emptySlot(), emptySlot()]);
+  const [textsEnabled, setTextsEnabled] = useState(false);
+  const [smsOptIn, setSmsOptIn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    api.getTextsEnabled().then(setTextsEnabled).catch(() => {});
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
@@ -108,6 +114,7 @@ export const RequestTourModal: React.FC<RequestTourModalProps> = ({ listing, onC
         preferredTimes: preferredLabels,
         followUpAt: followUps[0],
         nextAction: 'Confirm tour time',
+        smsOptIn: smsOptIn && Boolean(phone.trim()),
       });
       setDone(true);
     } catch (err) {
@@ -241,6 +248,12 @@ export const RequestTourModal: React.FC<RequestTourModalProps> = ({ listing, onC
                   onChange={(e) => setPhone(e.target.value)}
                 />
               </label>
+              {textsEnabled && phone.trim() && (
+                <label className="flex items-start gap-3 text-xs text-slate-600 cursor-pointer min-h-[44px]">
+                  <input type="checkbox" checked={smsOptIn} onChange={(e) => setSmsOptIn(e.target.checked)} className="mt-0.5 w-5 h-5 accent-indigo-600 shrink-0" />
+                  Text me a reminder about this tour. Message and data rates may apply. Reply STOP to opt out.
+                </label>
+              )}
 
               <div>
                 <p className="text-xs font-semibold text-slate-600 mb-2">

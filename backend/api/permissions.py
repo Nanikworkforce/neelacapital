@@ -5,7 +5,7 @@ Managers stay scoped to assigned properties.
 Tenants see only their own tenant-linked rows.
 """
 
-from django.db.models import Q
+import re
 
 # Operating categories property managers may record (no mortgage / tax / depreciation).
 # Routine notices property managers may send (not formal eviction / legal).
@@ -81,7 +81,9 @@ def get_user_tenant(user):
         return None
     from .models import Tenant
 
-    return Tenant.objects.filter(email__iexact=user.email.strip()).order_by('-id').first()
+    return Tenant.objects.filter(
+        email__iexact=user.email.strip(), archived_at__isnull=True,
+    ).order_by('-id').first()
 
 
 def get_manager_property_ids(user):
@@ -122,15 +124,46 @@ def get_tenant_queryset_for_user(queryset, user):
     return filter_tenants_for_user(qs, user)
 
 
-def _tenant_property_unit_q(properties):
-    """Match tenants whose property_unit text references assigned property name/address."""
-    q = Q()
-    for prop in properties:
-        if prop.name:
-            q |= Q(property_unit__icontains=prop.name)
-        if prop.address:
-            q |= Q(property_unit__icontains=prop.address)
-    return q
+def _words(text):
+    """Lower-case words with single spaces and padding, so 'Unit 1' is not found inside 'Unit 10'."""
+    return f" {' '.join(re.findall(r'[a-z0-9]+', (text or '').lower()))} "
+
+
+def _homes_described_by(text, homes):
+    """
+    Ids of every home a free-text unit such as '7401 Avenue F - Unit 1' could mean.
+    `homes` is a list of (id, name words, street words).
+    """
+    text = _words(text)
+    at_address = [h for h in homes if h[2].strip() and h[2] in text]
+    named = [h for h in (at_address or homes) if h[1].strip() and h[1] in text]
+    return {h[0] for h in (named or at_address)}
+
+
+def _tenant_ids_at_properties(queryset, property_ids):
+    """
+    Tenants living at these homes, by their linked home, or the home chosen on their application.
+    Records with neither are matched by text, and only when every home the text could mean is one of these.
+    """
+    from .models import Property
+
+    allowed = set(property_ids)
+    homes = [
+        (pk, _words(name), _words((address or '').split(',')[0]))
+        for pk, name, address in Property.objects.values_list('id', 'name', 'address')
+    ]
+    known = {str(h[0]): h[0] for h in homes}
+    ids = []
+    rows = queryset.order_by().values_list(
+        'id', 'property_id', 'unit__property_id', 'property_unit', 'application_data',
+    )
+    for pk, home, unit_home, text, application in rows:
+        chosen = application.get('propertyId') if isinstance(application, dict) else None
+        linked = home or unit_home or known.get(str(chosen))
+        possible = {linked} if linked else _homes_described_by(text, homes)
+        if possible and possible <= allowed:
+            ids.append(pk)
+    return ids
 
 
 def filter_tenants_for_user(queryset, user):
@@ -140,18 +173,16 @@ def filter_tenants_for_user(queryset, user):
     if is_admin_user(user):
         return queryset
     if is_property_manager(user):
-        from .models import Property
-
-        props = list(filter_properties_for_user(Property.objects.only('name', 'address'), user))
-        if not props:
+        property_ids = get_manager_property_ids(user)
+        if not property_ids:
             return queryset.none()
-        unit_q = _tenant_property_unit_q(props)
-        return queryset.filter(unit_q) if unit_q else queryset.none()
+        return queryset.filter(id__in=_tenant_ids_at_properties(queryset, property_ids))
 
     email = (getattr(user, 'email', None) or '').strip()
     if not email:
         return queryset.none()
-    return queryset.filter(email__iexact=email)
+    # An archived resident loses portal access, as they did when records were deleted.
+    return queryset.filter(email__iexact=email, archived_at__isnull=True)
 
 
 def filter_payments_for_user(queryset, user):

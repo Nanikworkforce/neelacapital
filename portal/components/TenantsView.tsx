@@ -6,9 +6,11 @@ import { getAuthHeader } from '../services/auth';
 import { 
   Search, UserPlus, MoreVertical, CheckCircle, AlertCircle,
   FileText, X, Briefcase, Shield, MessageSquare, Download, ChevronRight, Loader2,
-  Check, Sparkles, Send, PenTool, Printer, Edit, Trash2, Save, RefreshCw, Eye, Upload
+  Check, Sparkles, Send, PenTool, Printer, Edit, Archive, Save, RefreshCw, Eye, Upload
 } from 'lucide-react';
 import Modal from './Modal';
+import ArchivedTenants from './ArchivedTenants';
+import ScreeningPanel from './ScreeningPanel';
 import ViewportPortal from './ViewportPortal';
 import { formatDateMMDDYYYY, formatDateTimeUTC, resolveLeaseDatesFromApplication, toDateInputValue } from '../utils/date';
 import { getApiOrigin } from '../utils/apiOrigin';
@@ -48,6 +50,7 @@ interface TenantsProps {
 
 const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents', onTenantsChange, mode = 'admin' }) => {
   const isManagerMode = mode === 'manager';
+  const [showArchived, setShowArchived] = useState(false);
   const [confirmModal, setConfirmModal] = useState({
     isOpen: false,
     title: '',
@@ -1489,21 +1492,21 @@ Landlord                            Tenant
     }
   };
 
-  const handleDeleteResident = async (tenant: Tenant) => {
+  const handleArchive = async (tenant: Tenant) => {
     setConfirmModal({
       isOpen: true,
-      title: 'Delete Tenant',
-      message: `Are you sure you want to delete ${tenant.name}? This action cannot be undone.`,
+      title: `Archive ${tenant.name}?`,
+      message: `${tenant.name} will leave your lists, lose access to the portal and stop being billed. Their payment history and documents are kept, and you can restore them from the Archived tab.`,
       onConfirm: async () => {
         try {
-          await api.deleteTenant(tenant.id);
+          await api.archiveTenant(tenant.id);
           if (onTenantsChange) {
             await onTenantsChange();
           }
-          setSuccessMessage(`${tenant.name} deleted successfully`);
+          setSuccessMessage(`${tenant.name} archived`);
           setTimeout(() => setSuccessMessage(null), 3000);
         } catch (error) {
-          setErrorMessage(error instanceof Error ? error.message : 'Failed to delete resident');
+          setErrorMessage(error instanceof Error ? error.message : 'Could not archive this person.');
           setTimeout(() => setErrorMessage(null), 5000);
         }
       },
@@ -1516,10 +1519,12 @@ Landlord                            Tenant
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
         <div className="w-full sm:w-auto min-w-0">
           <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-slate-800 break-words">
-            {activeTab === 'residents' ? 'Current Residents' : 'Application Management'}
+            {showArchived ? 'Archived' : activeTab === 'residents' ? 'Current Residents' : 'Application Management'}
           </h2>
           <p className="text-slate-500 text-xs sm:text-sm mt-1">
-            {activeTab === 'residents' 
+            {showArchived
+              ? 'People you have taken off your lists.'
+              : activeTab === 'residents'
               ? 'Manage leases, balances, and tenant profiles.' 
               : 'Review, screen, and approve incoming applications.'}
           </p>
@@ -1527,16 +1532,22 @@ Landlord                            Tenant
         <div className="flex flex-wrap gap-2 sm:gap-3 w-full sm:w-auto">
            <div className="flex bg-white p-0.5 sm:p-1 rounded-lg border border-slate-200 shadow-sm basis-full min-[400px]:basis-auto flex-1 sm:flex-none">
              <button 
-                onClick={() => { setActiveTab('residents'); setListSearch(''); }}
-                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'residents' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
+                onClick={() => { setActiveTab('residents'); setShowArchived(false); setListSearch(''); }}
+                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'residents' && !showArchived ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
                 Residents
              </button>
              <button 
-                onClick={() => { setActiveTab('applicants'); setListSearch(''); }}
-                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'applicants' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
+                onClick={() => { setActiveTab('applicants'); setShowArchived(false); setListSearch(''); }}
+                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${activeTab === 'applicants' && !showArchived ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
              >
                 <span className="hidden sm:inline">Applications </span><span className="sm:hidden">Applicants </span>({applicantsAll.length})
+             </button>
+             <button
+                onClick={() => setShowArchived(true)}
+                className={`flex-1 sm:flex-none min-h-[40px] px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap ${showArchived ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:text-slate-900'}`}
+             >
+                Archived
              </button>
            </div>
            <button
@@ -2226,7 +2237,8 @@ Landlord                            Tenant
                  {applicantModalTab === 'screening' && (
                     <div className="space-y-8 animate-fade-in">
                        <h3 className="font-bold text-slate-800 text-lg">Screening & ID Documents</h3>
-                       
+                       <ScreeningPanel tenantId={selectedApplicant.id} />
+
                        {/* Uploaded ID Documents */}
                        <div className="space-y-4">
                           <h4 className="font-semibold text-slate-700 text-base">Uploaded Documents</h4>
@@ -3371,8 +3383,10 @@ Landlord                            Tenant
         </ViewportPortal>
       )}
 
+      {showArchived && <ArchivedTenants onRestored={onTenantsChange} />}
+
       {/* MAIN TABLE CONTENT */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div hidden={showArchived} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         {activeTab === 'applicants' && awaitingMoveIn.length > 0 && (
           <div className="px-3 sm:px-4 py-3 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
             <div className="flex items-start gap-2 flex-1 min-w-0">
@@ -3485,12 +3499,12 @@ Landlord                            Tenant
                         {activeTab === 'residents' && <span>Edit</span>}
                       </button>
                       <button
-                        onClick={() => handleDeleteResident(t)}
+                        onClick={() => handleArchive(t)}
                         className="w-11 min-h-[44px] inline-flex items-center justify-center text-rose-600 border border-slate-200 hover:bg-rose-50 rounded-lg"
-                        title="Delete"
-                        aria-label={activeTab === 'residents' ? 'Delete resident' : 'Delete applicant'}
+                        title="Archive"
+                        aria-label={activeTab === 'residents' ? 'Archive resident' : 'Archive applicant'}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Archive className="w-4 h-4" />
                       </button>
                     </>
                   )}
@@ -3584,12 +3598,12 @@ Landlord                            Tenant
                                <Edit className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                              </button>
                              <button 
-                               onClick={() => handleDeleteResident(t)}
+                               onClick={() => handleArchive(t)}
                                className="p-1.5 sm:p-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-                               title="Delete"
-                               aria-label="Delete resident"
+                               title="Archive"
+                               aria-label="Archive resident"
                              >
-                               <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                               <Archive className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                              </button>
                            </div>
                         </td>
@@ -3637,12 +3651,12 @@ Landlord                            Tenant
                                  <Edit className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                </button>
                                <button
-                                 onClick={() => handleDeleteResident(t)}
+                                 onClick={() => handleArchive(t)}
                                  className="p-1.5 sm:p-2 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-                                 title="Delete"
-                                 aria-label="Delete applicant"
+                                 title="Archive"
+                                 aria-label="Archive applicant"
                                >
-                                 <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                 <Archive className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                                </button>
                              </>
                            )}

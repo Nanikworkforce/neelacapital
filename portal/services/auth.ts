@@ -113,6 +113,23 @@ const clearLegacyKeys = (): void => {
   localStorage.removeItem(LEGACY_USER);
 };
 
+/** Ask for a reset link. The reply never says whether the account exists. */
+export const requestPasswordReset = async (email: string): Promise<void> => {
+  const response = await browserFetch(
+    `${API_URL}/accounts/request-password-reset/`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    },
+    75_000,
+  );
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || 'We could not send the link. Please try again.');
+  }
+};
+
 export const login = async (
   email: string,
   password: string,

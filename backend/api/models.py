@@ -50,6 +50,11 @@ class Tenant(models.Model):
         blank=True,
         related_name='tenants',
     )
+    # Archived tenants leave every list and stop being billed; their records are kept.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Set only by the resident, from their own account.
+    sms_opt_in = models.BooleanField(default=False)
+    sms_opt_in_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return self.name
@@ -65,6 +70,7 @@ class Tenant(models.Model):
         from decimal import Decimal
 
         from .payment_reconcile import pending_charge_counts_toward_balance
+        from .rent_ledger import OPEN, rent_ledger
 
         total_paid = Decimal('0')
         for p in self.payments.filter(status='Paid').only('amount', 'confirmed_amount'):
@@ -75,54 +81,39 @@ class Tenant(models.Model):
 
         unpaid_deposit = Decimal('0') if (move_in_settled or self.deposit_is_paid()) else (self.deposit or Decimal('0'))
 
-        # Staff-added month ledger: open Pending charges + deposit, minus paid when
-        # those charges are not the only representation of collections.
-        if (self.application_data or {}).get('addedByStaff'):
-            pending_charges = Decimal('0')
-            for payment in self.payments.filter(status='Pending').only(
-                'amount', 'type', 'method', 'proof_of_payment_files', 'status'
-            ):
-                # Skip invoices already covered by confirmed collections / signing total
-                if pending_charge_counts_toward_balance(
-                    payment,
-                    baseline=signing_due if signing_due > 0 else (self.deposit or Decimal('0')),
-                    total_paid=total_paid,
+        def charges_owed(baseline):
+            """Unpaid months, late fees and other open charges, less rent received ahead."""
+            ledger = rent_ledger(self)
+            months = {b.id for b in ledger.open_bills}
+            other = late_fees = Decimal('0')
+            for charge in self.payments.filter(status__in=OPEN).select_related('tenant'):
+                if charge.id in months or not pending_charge_counts_toward_balance(
+                    charge, baseline=baseline, total_paid=total_paid,
                 ):
-                    pending_charges += payment.amount or Decimal('0')
+                    continue
+                if charge.type == 'Late Fee':
+                    late_fees += charge.amount or Decimal('0')
+                else:
+                    other += charge.amount or Decimal('0')
+            return other + max(Decimal('0'), ledger.open_total + late_fees - ledger.credit)
+
+        # Residents staff added: open charges plus any unpaid deposit.
+        if (self.application_data or {}).get('addedByStaff'):
+            charges = charges_owed(signing_due if signing_due > 0 else (self.deposit or Decimal('0')))
             if move_in_settled:
-                # Deposit + signing invoice settled; only true extra charges remain
-                return pending_charges
-            owed = unpaid_deposit + pending_charges
-            # Apply paid toward deposit/open invoices without double-counting month rows
-            # that are already absent once marked Paid.
+                return charges
             if total_paid > 0 and unpaid_deposit > 0:
                 # Paid lump often settles deposit even when rows are typed Rent
-                owed = pending_charges + max(Decimal('0'), unpaid_deposit - total_paid)
-            return owed
+                return charges + max(Decimal('0'), unpaid_deposit - total_paid)
+            return unpaid_deposit + charges
 
         if move_in_settled:
-            pending_charges = Decimal('0')
-            for payment in self.payments.filter(status='Pending').only(
-                'amount', 'type', 'method', 'proof_of_payment_files', 'status'
-            ):
-                if pending_charge_counts_toward_balance(
-                    payment, baseline=signing_due, total_paid=total_paid
-                ):
-                    pending_charges += payment.amount or Decimal('0')
             # First month + deposit already collected — don't show another full cycle.
-            return pending_charges
+            return charges_owed(signing_due)
 
         rent_due = self.first_period_rent_due()
         baseline = rent_due + unpaid_deposit
-        pending_charges = Decimal('0')
-        for payment in self.payments.filter(status='Pending').only(
-            'amount', 'type', 'method', 'proof_of_payment_files', 'status'
-        ):
-            if pending_charge_counts_toward_balance(
-                payment, baseline=baseline, total_paid=total_paid
-            ):
-                pending_charges += payment.amount or Decimal('0')
-        return rent_due + unpaid_deposit - total_paid + pending_charges
+        return baseline - total_paid + charges_owed(baseline)
 
     def signing_first_rent(self):
         """First-period rent due at signing (amountsDue.firstMonth when set, else rent)."""
@@ -1093,6 +1084,11 @@ class ShortStayBlockedDate(models.Model):
     end_date = models.DateField()
     reason = models.CharField(max_length=255, blank=True, default='')
     block_type = models.CharField(max_length=20, choices=BLOCK_TYPE_CHOICES, default='blocked')
+    # Set when the block was copied from Airbnb or another calendar; removed there, removed here.
+    external_calendar = models.ForeignKey(
+        'ExternalCalendar', on_delete=models.CASCADE, null=True, blank=True, related_name='blocks',
+    )
+    external_uid = models.CharField(max_length=255, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1271,6 +1267,7 @@ class Inquiry(models.Model):
     cancel_reason = models.TextField(blank=True, default='')
     tour_internal_notes = models.TextField(blank=True, default='')
     tour_history = models.JSONField(default=list, blank=True)
+    sms_opt_in = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1762,3 +1759,120 @@ class PortfolioFinanceSettings(models.Model):
             raise ValidationError({'due_day': 'Use a day between 1 and 28.'})
         if int(self.grace_period_days) < 0:
             raise ValidationError({'grace_period_days': 'Must be 0 or greater.'})
+
+
+class ExternalCalendar(models.Model):
+    """A booking calendar elsewhere (Airbnb, Vrbo) whose reserved dates block ours."""
+
+    property = models.ForeignKey(Property, on_delete=models.CASCADE, related_name='external_calendars')
+    name = models.CharField(max_length=60, default='Airbnb')
+    # Works like a password for the listing's calendar: staff only, never in public replies.
+    url = models.CharField(max_length=1000)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['property_id', 'id']
+
+    def __str__(self):
+        return f'{self.name} calendar for {self.property_id}'
+
+
+class TenantPaymentProfile(models.Model):
+    """Link to the resident's saved card or bank account. Stripe holds the details, not us."""
+
+    tenant = models.OneToOneField(Tenant, on_delete=models.CASCADE, related_name='payment_profile')
+    stripe_customer_id = models.CharField(max_length=100, blank=True, default='')
+    stripe_payment_method_id = models.CharField(max_length=100, blank=True, default='')
+    method_label = models.CharField(max_length=80, blank=True, default='', help_text='e.g. Visa ending 4242')
+    autopay_enabled = models.BooleanField(default=False)
+    autopay_since = models.DateField(null=True, blank=True)
+    autopay_error = models.CharField(max_length=255, blank=True, default='')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f'Payment profile {self.tenant_id}'
+
+
+class OnlinePayment(models.Model):
+    """One attempt to pay one or more charges online."""
+
+    STATUS_CHOICES = [
+        ('started', 'Started'),
+        ('processing', 'Processing'),
+        ('paid', 'Paid'),
+        ('failed', 'Failed'),
+        ('expired', 'Expired'),
+    ]
+    KIND_CHOICES = [('checkout', 'Paid by resident'), ('autopay', 'Autopay')]
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='online_payments')
+    charges = models.ManyToManyField(Payment, related_name='online_attempts')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    # Part of `amount` that covers move-in costs with no charge row of their own yet.
+    move_in_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default='checkout')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='started', db_index=True)
+    stripe_session_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
+    stripe_payment_intent_id = models.CharField(max_length=255, blank=True, default='', db_index=True)
+    error = models.CharField(max_length=255, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'Online payment {self.id} {self.status}'
+
+
+class SmsLog(models.Model):
+    """Every text we tried to send. The key stops the same reminder going out twice."""
+
+    STATUS_CHOICES = [('sending', 'Sending'), ('sent', 'Sent'), ('failed', 'Failed')]
+
+    dedupe_key = models.CharField(max_length=160, unique=True)
+    kind = models.CharField(max_length=40)
+    phone = models.CharField(max_length=30)
+    body = models.CharField(max_length=500)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='sending')
+    error = models.CharField(max_length=255, blank=True, default='')
+    tenant = models.ForeignKey(Tenant, on_delete=models.SET_NULL, null=True, blank=True, related_name='sms_logs')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'{self.kind} {self.status}'
+
+
+class ScreeningRequest(models.Model):
+    """Credit and background check run by an outside screening company."""
+
+    STATUS_CHOICES = [
+        ('sent', 'Sent to applicant'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    ]
+    RESULT_CHOICES = [('Clear', 'Clear'), ('Flagged', 'Flagged')]
+
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, related_name='screening_requests')
+    provider = models.CharField(max_length=80)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='sent')
+    email_sent = models.BooleanField(default=False)
+    credit_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    background_result = models.CharField(max_length=20, choices=RESULT_CHOICES, blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-id']
+
+    def __str__(self):
+        return f'Screening {self.tenant_id} {self.status}'

@@ -16,7 +16,7 @@ import {
 } from '../utils/paymentInfo';
 
 export type PaymentSubTab = 'history' | 'payment-options';
-export type PaymentMethod = 'zelle' | 'cashapp' | 'venmo' | 'applepay' | 'ach' | 'card' | 'cash' | null;
+export type PaymentMethod = 'zelle' | 'cash' | null;
 
 export interface SubmitPaymentWithProofData {
   amount: number;
@@ -123,7 +123,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                <div className="space-y-4">
                    <div className="mb-4 p-3 bg-slate-50 rounded-lg flex items-center justify-between gap-2">
                        <div className="flex items-center font-medium text-slate-800 min-w-0 break-words">
-                           {['Zelle', 'Venmo', 'CashApp', 'Apple Pay'].includes(modalMethod) ? <Smartphone className="w-4 h-4 mr-2 text-indigo-600"/> : 
+                           {modalMethod === 'Zelle' ? <Smartphone className="w-4 h-4 mr-2 text-indigo-600"/> : 
                             modalMethod === 'Cash' ? <DollarSign className="w-4 h-4 mr-2 text-emerald-600"/> :
                             <CreditCard className="w-4 h-4 mr-2 text-indigo-600"/>}
                            {modalMethod}
@@ -198,42 +198,6 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </span>
                   <span className="text-[10px] font-bold uppercase tracking-wide bg-emerald-600 text-white px-2 py-0.5 rounded">Preferred</span>
                 </button>
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-3">Other digital</p>
-                <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-3">
-                  {['Venmo', 'CashApp', 'Apple Pay'].map(method => (
-                    <button 
-                        key={method} 
-                        onClick={() => setModalMethod(method)}
-                        className="flex items-center justify-center min-h-[48px] py-3 border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors font-medium text-sm text-slate-700"
-                    >
-                      <Smartphone className="w-4 h-4 mr-2 text-slate-400" /> {method}
-                    </button>
-                  ))}
-                </div>
-                
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mt-4">Bank & Card</p>
-                <div className="space-y-2">
-                    <button 
-                        onClick={() => setModalMethod('Credit/Debit Card')}
-                        className="w-full flex items-center px-4 py-3 border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 transition-colors group"
-                    >
-                      <CreditCard className="w-5 h-5 text-slate-400 group-hover:text-indigo-500 mr-3" />
-                      <div className="text-left">
-                        <span className="block text-sm font-medium text-slate-700 group-hover:text-indigo-700">Credit / Debit Card</span>
-                        <span className="block text-xs text-slate-500">2.9% processing fee</span>
-                      </div>
-                    </button>
-                    <button 
-                        onClick={() => setModalMethod('Bank Transfer (ACH)')}
-                        className="w-full flex items-center px-4 py-3 border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 transition-colors group"
-                    >
-                      <Building2 className="w-5 h-5 text-slate-400 group-hover:text-indigo-500 mr-3" />
-                      <div className="text-left">
-                        <span className="block text-sm font-medium text-slate-700 group-hover:text-indigo-700">Bank Transfer (ACH)</span>
-                        <span className="block text-xs text-slate-500">Free • 1-3 business days</span>
-                      </div>
-                    </button>
-                </div>
               </div>
 
               <div className="pt-4 border-t border-slate-100">
@@ -411,199 +375,6 @@ export const renderPaymentInstructions = ({
              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
                 <p className="text-sm text-amber-800">
                    <strong>Important:</strong> Payments may take 1–3 business days to process — send at least 3 days before the due date.
-                </p>
-             </div>
-          </div>
-       )}
-
-       {/* CashApp Instructions */}
-       {(m === 'cashapp') && (
-          <div className="space-y-4">
-             <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                <div className="flex items-start">
-                   <Info className="w-5 h-5 text-green-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-green-900 mb-2">Property Manager CashApp Information</p>
-                      <div className="space-y-2 text-sm text-green-800">
-                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                            <span className="font-medium">CashApp Tag:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded break-words">$PropertyRent</span>
-                         </div>
-                      </div>
-                   </div>
-                </div>
-             </div>
-             <div className="space-y-3">
-                <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
-                <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Open the Cash App on your mobile device</li>
-                   <li>Tap the "$" icon or "Pay" button</li>
-                   <li>Enter the CashApp tag: <code className="bg-slate-100 px-1 rounded break-all">$PropertyRent</code></li>
-                   <li>Enter the payment amount (${residentBalance}.00)</li>
-                   <li>Tap "Pay" and enter your PIN or use Touch ID/Face ID</li>
-                   <li>Add a note: "Rent - [Your Unit Number]"</li>
-                   <li>Confirm the payment</li>
-                   <li>Screenshot your receipt for your records</li>
-                </ol>
-             </div>
-             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                <p className="text-sm text-amber-800">
-                   <strong>Note:</strong> CashApp payments are typically instant. Make sure you have sufficient funds in your CashApp balance or linked account.
-                </p>
-             </div>
-          </div>
-       )}
-
-       {/* Venmo Instructions */}
-       {(m === 'venmo') && (
-          <div className="space-y-4">
-             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <div className="flex items-start">
-                   <Info className="w-5 h-5 text-blue-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-blue-900 mb-2">Property Manager Venmo Information</p>
-                      <div className="space-y-2 text-sm text-blue-800">
-                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                            <span className="font-medium">Venmo Username:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded break-words">@PropertyRent</span>
-                         </div>
-                      </div>
-                   </div>
-                </div>
-             </div>
-             <div className="space-y-3">
-                <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
-                <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Open the Venmo app on your mobile device</li>
-                   <li>Tap the "Pay or Request" button</li>
-                   <li>Search for <code className="bg-slate-100 px-1 rounded break-all">@PropertyRent</code> and select the verified account</li>
-                   <li>Enter the payment amount (${residentBalance}.00)</li>
-                   <li>Add a note: "Rent - [Your Unit Number]"</li>
-                   <li>Select your payment method (bank account or card)</li>
-                   <li>Review and tap "Pay"</li>
-                   <li>Save your payment confirmation</li>
-                </ol>
-             </div>
-             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                <p className="text-sm text-amber-800">
-                   <strong>Important:</strong> Ensure you're sending to the correct verified account. Payments to bank accounts may take 1-3 business days.
-                </p>
-             </div>
-          </div>
-       )}
-
-       {/* Apple Pay Instructions */}
-       {(m === 'applepay') && (
-          <div className="space-y-4">
-             <div className="bg-slate-50 border border-slate-200 rounded-lg p-4">
-                <div className="flex items-start">
-                   <Info className="w-5 h-5 text-slate-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-slate-900 mb-2">Apple Pay Payment Instructions</p>
-                      <p className="text-sm text-slate-700">Use Apple Pay through our payment portal or in-person.</p>
-                   </div>
-                </div>
-             </div>
-             <div className="space-y-3">
-                <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
-                <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Click the "Pay Now" button in your portal</li>
-                   <li>Enter your payment amount (${residentBalance}.00)</li>
-                   <li>Select "Apple Pay" as your payment method</li>
-                   <li>Authenticate using Face ID, Touch ID, or passcode</li>
-                   <li>Confirm the payment on your device</li>
-                   <li>Wait for the confirmation screen</li>
-                   <li>Download or save your receipt</li>
-                </ol>
-             </div>
-             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                <p className="text-sm text-blue-800">
-                   <strong>Tip:</strong> Apple Pay is the fastest and most secure way to pay. Your payment is processed immediately.
-                </p>
-             </div>
-          </div>
-       )}
-
-       {/* ACH Instructions */}
-       {(m === 'ach' || m === 'banktransfer(ach)') && (
-          <div className="space-y-4">
-             <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4">
-                <div className="flex items-start">
-                   <Info className="w-5 h-5 text-indigo-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-indigo-900 mb-2">ACH Bank Transfer Information</p>
-                      <div className="space-y-2 text-sm text-indigo-800">
-                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                            <span className="font-medium">Bank Name:</span>
-                            <span className="bg-white px-2 py-1 rounded">First National Bank</span>
-                         </div>
-                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                            <span className="font-medium">Account Number:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded break-words">****1234</span>
-                         </div>
-                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                            <span className="font-medium">Routing Number:</span>
-                            <span className="font-mono bg-white px-2 py-1 rounded break-words">123456789</span>
-                         </div>
-                      </div>
-                   </div>
-                </div>
-             </div>
-             <div className="space-y-3">
-                <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
-                <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Log in to your online banking account</li>
-                   <li>Navigate to "Bill Pay" or "Transfers"</li>
-                   <li>Select "Add Payee" or "External Transfer"</li>
-                   <li>Enter the bank information provided above</li>
-                   <li>Enter your payment amount (${residentBalance}.00)</li>
-                   <li>Set the payment date (at least 3 days before due date)</li>
-                   <li>Add a memo: "Rent - [Your Unit Number]"</li>
-                   <li>Review and submit the payment</li>
-                   <li>Save your confirmation number</li>
-                </ol>
-             </div>
-             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                <p className="text-sm text-amber-800">
-                   <strong>Processing Time:</strong> ACH transfers typically take 3-5 business days. Please schedule payments well in advance of your due date.
-                </p>
-             </div>
-          </div>
-       )}
-
-       {/* Card Instructions */}
-       {(m === 'card' || m === 'credit/debitcard') && (
-          <div className="space-y-4">
-             <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-4">
-                <div className="flex items-start">
-                   <Info className="w-5 h-5 text-indigo-600 mt-0.5 mr-3 flex-shrink-0" />
-                   <div>
-                      <p className="font-semibold text-indigo-900 mb-2">Credit/Debit Card Payment</p>
-                      <p className="text-sm text-indigo-800">Pay securely using Visa, Mastercard, American Express, or Discover.</p>
-                   </div>
-                </div>
-             </div>
-             <div className="space-y-3">
-                <h5 className="font-semibold text-slate-800">Step-by-Step Instructions:</h5>
-                <ol className="list-decimal list-inside space-y-2 text-slate-700">
-                   <li>Click the "Pay Now" button in your portal</li>
-                   <li>Enter your payment amount (${residentBalance}.00)</li>
-                   <li>Select "Credit/Debit Card" as payment method</li>
-                   <li>Enter your card number, expiration date, and CVV</li>
-                   <li>Enter the cardholder name and billing address</li>
-                   <li>Review the payment details and any processing fees</li>
-                   <li>Click "Submit Payment"</li>
-                   <li>Wait for confirmation and download your receipt</li>
-                </ol>
-             </div>
-             <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                <p className="text-sm text-amber-800">
-                   <strong>Processing Fee:</strong> Credit/debit card payments may include a processing fee (typically 2.9% + $0.30). This fee covers the cost of card processing services.
-                </p>
-             </div>
-             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                <p className="text-sm text-blue-800">
-                   <strong>Security:</strong> All card payments are processed through a secure, encrypted payment gateway. Your card information is never stored on our servers.
                 </p>
              </div>
           </div>

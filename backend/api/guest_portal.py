@@ -1,8 +1,8 @@
 """Helpers for Neela Guest (neelaguest-main) portal integration."""
 import random
-import re
 
 from .models import ShortStayBooking
+from .payment_info import office_phone
 
 
 def generate_short_stay_access_pin() -> str:
@@ -20,7 +20,6 @@ def generate_short_stay_access_pin() -> str:
 
 def build_guest_property_payload(property_obj, booking: ShortStayBooking) -> dict:
     """Map Django property + booking to neelaguest Property shape."""
-    slug = re.sub(r'[^a-zA-Z0-9]', '', property_obj.name or 'NeelaGuest')[:12] or 'NeelaGuest'
     max_guests = property_obj.get_short_stay_max_guests()
     check_in = property_obj.get_short_stay_check_in_time()
     check_out = property_obj.get_short_stay_check_out_time()
@@ -31,8 +30,9 @@ def build_guest_property_payload(property_obj, booking: ShortStayBooking) -> dic
         'address': property_obj.get_short_stay_listing_location(),
         'latitude': None,
         'longitude': None,
-        'wifi_name': f'NeelaGuest_{slug}',
-        'wifi_password': f'Stay{booking.access_pin}!',
+        # No Wi-Fi details are stored yet; blank makes the guest app and emails say to call the host.
+        'wifi_name': '',
+        'wifi_password': '',
         'house_rules': [
             f'Check-in from {check_in}',
             f'Checkout by {check_out}',
@@ -41,11 +41,11 @@ def build_guest_property_payload(property_obj, booking: ShortStayBooking) -> dic
             'Quiet hours after 10 PM',
             'No parties or events',
         ],
-        'contact_phone': '+1 (832) 555-0100',
+        'contact_phone': office_phone(),
         'check_in_time': check_in,
         'check_out_time': check_out,
         'emergency_contacts': [
-            {'name': 'Neela Capital Host', 'phone': '+1 (832) 555-0100', 'type': 'host'},
+            {'name': 'Neela Capital Host', 'phone': office_phone(), 'type': 'host'},
             {'name': 'Emergency', 'phone': '911', 'type': 'emergency'},
         ],
         'created_at': property_obj.created_at.isoformat() if property_obj.created_at else '',

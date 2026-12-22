@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand
 
+from api.email_service import wait_for_background_work
 from api.rent_ops import run_daily_rent_ops
 from api.tasks import check_lease_renewals
 
@@ -20,3 +21,4 @@ class Command(BaseCommand):
         if not options.get('skip_renewals'):
             result = check_lease_renewals()
             self.stdout.write(self.style.SUCCESS(f'Renewals: {result}'))
+        wait_for_background_work()

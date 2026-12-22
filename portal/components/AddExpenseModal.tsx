@@ -77,6 +77,7 @@ function ChoiceCard({
   icon: Icon,
   tone = 'from-slate-50 to-white border-slate-100 hover:border-indigo-300',
 }: {
+  key?: string | number;
   title: string;
   subtitle?: string;
   selected?: boolean;

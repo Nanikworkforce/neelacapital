@@ -321,7 +321,7 @@ def unified_calendar(request):
     events = []
 
     tenants = get_tenant_queryset_for_user(
-        Tenant.objects.filter(status__in=['Active', 'Approved', 'Eviction Pending']),
+        Tenant.objects.filter(status__in=['Active', 'Approved', 'Eviction Pending'], archived_at__isnull=True),
         request.user,
     )
     for t in tenants.filter(lease_end__gte=start, lease_end__lte=end):

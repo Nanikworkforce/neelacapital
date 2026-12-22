@@ -88,6 +88,7 @@ export interface UseApplicationReturn {
   isSubmittingApplication: boolean;
   applicationError: string | null;
   applicationErrorModalOpen: boolean;
+  clearApplicationError: () => void;
   applicationSuccess: string | null;
   draftSaveMessage: string | null;
   

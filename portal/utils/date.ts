@@ -77,6 +77,15 @@ export function formatDateTimeUTC(value: Date | string | null | undefined): stri
   return `${month}/${day}/${year} ${displayHours}:${minutes} ${ampm} UTC`;
 }
 
+/** A saved time as the viewer's own clock time, for <input type="datetime-local">. */
+export function toLocalInputValue(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /** Normalize to YYYY-MM-DD for <input type="date"> / API fields. */
 export function toDateInputValue(value: Date | string | null | undefined): string {
   if (value == null || value === '') return '';

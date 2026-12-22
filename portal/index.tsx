@@ -8,6 +8,7 @@ import { isAuthenticated, getCurrentUser } from './services/auth';
 // Route pages load only when visited, so the public site and portal do not download the
 // manager dashboard, lease signing (pdf.js) and so on up front. Matters most on phones.
 const TenantLoginPage = lazy(() => import('./components/TenantLoginPage'));
+const ForgotPasswordPage = lazy(() => import('./components/ForgotPasswordPage'));
 const AdminLoginPage = lazy(() => import('./components/AdminLoginPage'));
 const PropertyManagerLoginPage = lazy(() => import('./components/PropertyManagerLoginPage'));
 const PropertyManagerSignupPage = lazy(() => import('./components/PropertyManagerSignupPage'));
@@ -96,6 +97,7 @@ root.render(
         <Route path="/portal/short-stays/:propertyId" element={<ShortStaysPublicPage />} />
         <Route path="/portal/short-stays" element={<ShortStaysPublicPage />} />
         <Route path="/portal/tenant" element={<TenantLoginPage />} />
+        <Route path="/portal/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/portal/sign-lease/:token" element={<LeaseSigningPage />} />
         <Route path="/portal/sign-lease" element={<LeaseSigningPage />} />
         <Route path="/portal/complete-profile" element={<CompleteProfilePage />} />

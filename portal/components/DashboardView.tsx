@@ -271,9 +271,13 @@ import { useOnLiveChange } from '../utils/useLiveChanges';
 import ViewportPortal from './ViewportPortal';
 import { api } from '../services/api';
 import { formatDateMMDDYYYY, formatRelativeTimeAgo } from '../utils/date';
-import { CATEGORY_LABELS, PORTFOLIO_DISPLAY_ORDER, getPropertyGroupKeyFromProperty, propertiesForPortfolioDisplay, sortPropertiesForPortfolioDisplay } from '../utils/propertyGrouping';
+import { CATEGORY_LABELS, areasFor,
+  PORTFOLIO_DISPLAY_ORDER, getPropertyGroupKeyFromProperty, propertiesForPortfolioDisplay, sortPropertiesForPortfolioDisplay } from '../utils/propertyGrouping';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { isRentCollectionResident } from '../utils/tenantStatus';
+import {
+  doorCount, monthKey, occupancyLabel, occupiedDoors, percentChange, portfolioOccupancy, revenueForMonth,
+} from '../utils/dashboardNumbers';
 
 interface DashboardProps {
   tenants: Tenant[];
@@ -292,15 +296,15 @@ const DASHBOARD_LISTING_AREAS = PORTFOLIO_DISPLAY_ORDER;
 
 const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenance, properties, onReviewApplications, onNavigateToSettings, onNavigateToTenants, onNavigateToPayments, onNavigateToMaintenance, onNavigateToIncomeStatement }) => {
   // Derived Metrics
-  const totalRevenue = payments
-    .filter(p => p.status === 'Paid')
-    .reduce((acc, curr) => acc + curr.amount, 0);
+  const monthRevenue = revenueForMonth(payments, monthKey());
+  const lastMonthRevenue = revenueForMonth(payments, monthKey(new Date(), -1));
+  const revenueChange = percentChange(monthRevenue, lastMonthRevenue);
   
   const overdueAmount = tenants
     .filter(t => isRentCollectionResident(t.status) && t.balance > 0)
     .reduce((acc, curr) => acc + curr.balance, 0);
   
-  const occupancyRate = Math.round((tenants.filter(t => t.status === TenantStatus.ACTIVE).length / tenants.length) * 100) || 0;
+  const occupancy = portfolioOccupancy(properties, tenants);
   
   const openTickets = maintenance.filter(m => m.status !== 'Resolved').length;
   const newApplications = tenants.filter(t => t.status === TenantStatus.APPLICANT).length;
@@ -421,7 +425,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
   const paymentTenantName = (p: Payment) =>
     p.tenantName || tenantsMap[String(p.tenantId)]?.name || 'Tenant';
 
-  const dashboardAreaOptions = DASHBOARD_LISTING_AREAS;
+  const dashboardAreaOptions = useMemo(() => areasFor(properties, DASHBOARD_LISTING_AREAS), [properties]);
 
   const filteredDashboardProperties = useMemo(() => {
     let list = sortPropertiesForPortfolioDisplay(propertiesForPortfolioDisplay(properties));
@@ -585,66 +589,8 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
 
   const recentActivity = getRecentActivity();
 
-  // Occupancy = occupied doors / capacity, capped at 100%.
-  // Never match on a bare shared street alone for single-unit cards — multi-door
-  // buildings reuse the same address (e.g. "6835 Avenue Q"), which used to yield 300%.
-  const calculatePropertyOccupancy = (property: Property): number => {
-    const capacity = Math.max(Number(property.units) || 0, 1);
-    const name = (property.name || '').toLowerCase().trim();
-    const addr = (property.address || '').toLowerCase().trim();
-    const streetOnly = addr.split(',')[0].trim();
-    const nameExpanded = name.replace(/\bave\b/g, 'avenue');
-
-    const addressShared = properties.some(
-      (p) =>
-        p.id !== property.id &&
-        (p.address || '').toLowerCase().trim() === addr,
-    );
-
-    const unitLabelMatch = name.match(/\bunit\s*([a-z0-9]+)\b/i);
-    const unitLabel = unitLabelMatch?.[1]?.toLowerCase() || null;
-
-    const tenantMatches = (unit: string): boolean => {
-      if (!unit) return false;
-
-      // Strongest: tenant string is / contains this property's name
-      if (name && (unit === name || unit.includes(name))) return true;
-      if (nameExpanded !== name && unit.includes(nameExpanded)) return true;
-
-      // Unit letter/number from property name (Unit A / Unit 1)
-      if (unitLabel) {
-        const unitToken = new RegExp(`\\bunit\\s*${unitLabel}\\b`, 'i');
-        if (unitToken.test(unit) || unit === unitLabel) return true;
-      }
-
-      // Multi-unit parent rollup: count anyone on this street / full address
-      if (capacity > 1) {
-        if (addr && (unit === addr || unit.includes(addr))) return true;
-        if (streetOnly && unit.includes(streetOnly)) return true;
-        return false;
-      }
-
-      // Single-door: address only when unique to this record (not shared with siblings)
-      if (addr && !addressShared) {
-        if (unit === addr || unit.includes(addr) || (streetOnly && unit.includes(streetOnly))) {
-          return true;
-        }
-      }
-
-      return false;
-    };
-
-    const matched = tenants.filter(
-      (t) => t.status === TenantStatus.ACTIVE && tenantMatches((t.propertyUnit || '').toLowerCase().trim()),
-    );
-
-    // Single-door listing: occupied or vacant
-    if (capacity === 1) {
-      return matched.length > 0 ? 100 : 0;
-    }
-
-    return Math.min(100, Math.round((matched.length / capacity) * 100));
-  };
+  const calculatePropertyOccupancy = (property: Property): number =>
+    Math.round((occupiedDoors(property, tenants, properties) / doorCount(property)) * 100);
 
   // Handle Send Notice
   const handleSendNotice = async () => {
@@ -927,14 +873,16 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               <DollarSign className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-emerald-700" />
             </div>
             <span className="text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 bg-emerald-100 text-emerald-700 rounded-full border border-emerald-200">
-              +12.5%
+              {revenueChange === null ? 'This month' : `${revenueChange >= 0 ? '+' : ''}${revenueChange}%`}
             </span>
           </div>
-          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">${totalRevenue.toLocaleString()}</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">${monthRevenue.toLocaleString()}</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Monthly Revenue</p>
           <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center text-xs text-slate-600 font-medium">
-            <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2 text-emerald-600 flex-shrink-0" />
-            <span className="truncate">On track for monthly target</span>
+            {revenueChange !== null && revenueChange < 0
+              ? <ArrowDownRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2 text-rose-600 flex-shrink-0" />
+              : <TrendingUp className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2 text-emerald-600 flex-shrink-0" />}
+            <span className="truncate">${lastMonthRevenue.toLocaleString()} last month</span>
           </div>
         </div>
 
@@ -974,19 +922,19 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
               <Users className="w-5 h-5 sm:w-7 sm:h-7 lg:w-8 lg:h-8 text-blue-700" />
             </div>
             <span className="text-[10px] sm:text-xs font-bold px-2 sm:px-3 py-1 sm:py-1.5 truncate min-w-0 bg-blue-100 text-blue-700 rounded-full border border-blue-200">
-              Optimal
+              {occupancyLabel(occupancy.percent)}
             </span>
           </div>
-          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">{occupancyRate}%</h3>
+          <h3 className="text-xl sm:text-3xl font-bold text-slate-900 mb-1 sm:mb-2 tracking-tight tabular-nums break-words">{occupancy.percent === null ? '—' : `${occupancy.percent}%`}</h3>
           <p className="text-slate-600 text-xs sm:text-sm font-semibold mb-3 sm:mb-4">Occupancy Rate</p>
           <div className="mt-3 sm:mt-5 pt-3 sm:pt-4 border-t-2 border-slate-100 flex items-center gap-2 sm:gap-3">
             <div className="flex-1 bg-slate-200 rounded-full h-2 overflow-hidden shadow-inner">
               <div 
                 className="bg-gradient-to-r from-blue-500 to-blue-600 h-full rounded-full transition-all duration-700 shadow-sm"
-                style={{ width: `${Math.min(100, Math.max(0, occupancyRate))}%` }}
+                style={{ width: `${occupancy.percent ?? 0}%` }}
               ></div>
             </div>
-            <span className="text-xs text-slate-600 font-bold whitespace-nowrap">{tenants.filter(t => t.status === TenantStatus.ACTIVE).length} active</span>
+            <span className="text-xs text-slate-600 font-bold whitespace-nowrap">{occupancy.occupied} of {occupancy.doors} homes</span>
           </div>
         </div>
 

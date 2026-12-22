@@ -8,6 +8,9 @@ export interface GuestSessionPayload {
   property: Property
 }
 
+/** The server has paused code entry from this connection after too many wrong codes. */
+export class TooManyTriesError extends Error {}
+
 export async function validatePinWithNeelaApi(pin: string): Promise<GuestSessionPayload> {
   const params = new URLSearchParams({ pin })
   const response = await fetch(`${API_BASE}/api/short-stay-bookings/validate-pin/?${params}`, {
@@ -16,7 +19,11 @@ export async function validatePinWithNeelaApi(pin: string): Promise<GuestSession
   })
   if (!response.ok) {
     const err = await response.json().catch(() => ({}))
-    throw new Error((err as { error?: string }).error || 'Invalid code')
+    const message = (err as { error?: string }).error
+    if (response.status === 429) {
+      throw new TooManyTriesError(message || 'Too many tries. Please wait 15 minutes and try again.')
+    }
+    throw new Error(message || 'Invalid code')
   }
   return response.json()
 }

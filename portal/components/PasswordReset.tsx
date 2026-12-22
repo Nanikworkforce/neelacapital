@@ -6,7 +6,8 @@ import { getApiOrigin } from '../utils/apiOrigin';
 interface PasswordResetProps {
   uidb64: string;
   token: string;
-  onSuccess?: () => void;
+  /** Told which portal the person belongs to, so staff do not land on the tenant pages. */
+  onSuccess?: (portal: 'admin' | 'manager' | 'tenant') => void;
 }
 
 const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess }) => {
@@ -89,13 +90,13 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
         const data = await response.json();
         
         // If tokens are returned, store them for automatic login
-        if (data.access && data.refresh && data.user) {
-          const portal =
-            data.user.is_staff || data.user.is_superuser
+        const portal: 'admin' | 'manager' | 'tenant' =
+            data.user?.is_staff || data.user?.is_superuser
               ? 'admin'
-              : data.user.role === 'property_manager'
+              : data.user?.role === 'property_manager'
                 ? 'manager'
                 : 'tenant';
+        if (data.access && data.refresh && data.user) {
           localStorage.setItem(`neela_${portal}_access_token`, data.access);
           localStorage.setItem(`neela_${portal}_refresh_token`, data.refresh);
           localStorage.setItem(`neela_${portal}_user_data`, JSON.stringify(data.user));
@@ -106,7 +107,7 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
         
         setSuccess(true);
         if (onSuccess) {
-          onSuccess();
+          onSuccess(portal);
         } else {
           window.location.href = withBase('/');
         }
@@ -144,6 +145,12 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
             <p className="text-slate-600">{error || 'This password reset link is invalid or has expired.'}</p>
           </div>
           <a
+            href={withBase('/forgot-password')}
+            className="block w-full py-3 mb-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700 text-center"
+          >
+            Send me a new link
+          </a>
+          <a
             href={withBase('/')}
             className="block w-full py-3 bg-black text-white font-bold rounded-lg hover:bg-neutral-900 text-center"
           >
@@ -160,7 +167,7 @@ const PasswordReset: React.FC<PasswordResetProps> = ({ uidb64, token, onSuccess 
         <div className="bg-white rounded-xl shadow-lg p-5 min-[360px]:p-6 sm:p-8 max-w-md w-full text-center">
           <CheckCircle className="w-16 h-16 text-emerald-500 mx-auto mb-4" />
           <h1 className="text-xl sm:text-2xl font-bold text-slate-800 mb-2">Password Set Successfully!</h1>
-          <p className="text-slate-600 mb-6">Taking you to your tenant dashboard…</p>
+          <p className="text-slate-600 mb-6">Taking you to your dashboard…</p>
           <Loader2 className="w-8 h-8 text-indigo-600 animate-spin mx-auto" aria-label="Loading" />
         </div>
       </div>

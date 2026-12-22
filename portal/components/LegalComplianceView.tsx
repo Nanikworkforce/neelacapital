@@ -479,7 +479,6 @@ const LegalComplianceView: React.FC<LegalComplianceProps> = ({ tenants }) => {
       createdAt: new Date().toISOString().split('T')[0],
       status: 'Sent',
       deliveryMethod: method,
-      trackingNumber: method === 'Certified Mail' ? 'PENDING-TRACKING' : undefined
     };
 
     setHistory([newDoc, ...history]);

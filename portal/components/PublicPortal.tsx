@@ -7,6 +7,10 @@ import { api, leasePdfVersion } from '../services/api';
 import { isAuthenticated, logout } from '../services/auth';
 import { useAuth, LoginModal, CheckStatusView, checkAuthOnMount } from './Auth';
 import { usePayments, PaymentModal, renderPaymentInstructions, PaymentSubTab, PaymentMethod } from './Payments';
+import PayOnlinePanel from './PayOnlinePanel';
+import TextRemindersCard from './TextRemindersCard';
+import TicketPhotos from './TicketPhotos';
+import { MAX_MAINTENANCE_PHOTOS, shrinkPhoto } from '../utils/shrinkPhoto';
 import { useApplication, ApplicationFormView } from './Application';
 import { Listings } from './Listings';
 import ShortStayPortal, { ShortStayPromoPopup } from './ShortStayPortal';
@@ -64,7 +68,10 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
   const navigate = useNavigate();
   const [view, setView] = useState<PortalView>('listings');
   const [userStatus, setUserStatus] = useState<UserStatus>('guest');
-  const [activeTab, setActiveTab] = useState<ResidentTab>('overview');
+  const [activeTab, setActiveTab] = useState<ResidentTab>(
+    // Back from Stripe's payment page: go straight to the result.
+    () => (new URLSearchParams(window.location.search).has('online_payment') ? 'payments' : 'overview'),
+  );
   const [showShortStayPromo, setShowShortStayPromo] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [authBootstrapping, setAuthBootstrapping] = useState(() => {
@@ -704,13 +711,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     try {
       const imageUrls: string[] = [];
       for (const file of maintenanceImages) {
-        const reader = new FileReader();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          reader.onloadend = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
-        imageUrls.push(dataUrl);
+        imageUrls.push(await shrinkPhoto(file));
       }
 
       const newRequest: Partial<MaintenanceRequest> = {
@@ -764,7 +765,10 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const newFiles = Array.from(files);
+    const room = MAX_MAINTENANCE_PHOTOS - maintenanceImages.length;
+    const newFiles = Array.from(files).slice(0, Math.max(0, room));
+    setMaintenanceError(files.length > room ? `You can add up to ${MAX_MAINTENANCE_PHOTOS} photos.` : null);
+    e.target.value = ''; // Lets the same photo be picked again after removing it.
     setMaintenanceImages(prev => [...prev, ...newFiles]);
 
     newFiles.forEach((file: File) => {
@@ -1289,6 +1293,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                 {activeTab === 'overview' && (
                   <div className="space-y-6 sm:space-y-8 animate-fadeIn">
+                    <TextRemindersCard />
                     {(() => {
                       const offer = currentTenant?.applicationData?.renewalOffer as
                         | { status?: string; lease_start?: string; lease_end?: string; rent_amount?: string | number }
@@ -1584,6 +1589,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
 
                 {activeTab === 'payments' && (
                   <div className="space-y-6 sm:space-y-8 animate-fadeIn">
+                    <PayOnlinePanel />
                     <div className="border-b border-gray-200 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                       <nav className="-mb-px grid grid-cols-2 sm:flex sm:space-x-6 lg:space-x-10">
                            <button
@@ -1841,36 +1847,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                               </button>
                             </div>
 
-                            <div>
-                              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center">
-                                <Smartphone className="w-4 h-4 mr-1.5 text-blue-600" />
-                                Other digital options
-                              </h4>
-                              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 sm:gap-4">
-                                {[
-                                  { id: 'cashapp', label: 'CashApp', desc: 'Mobile payment' },
-                                  { id: 'venmo', label: 'Venmo', desc: 'Social payment' },
-                                  { id: 'applepay', label: 'Apple Pay', desc: 'Apple device' },
-                                  { id: 'ach', label: 'ACH', desc: 'Bank account' },
-                                  { id: 'card', label: 'Card', desc: 'Credit/Debit' },
-                                ].map((method) => (
-                                  <button
-                                    key={method.id}
-                                    type="button"
-                                    onClick={() => setSelectedPaymentMethod(method.id as PaymentMethod)}
-                                    className={`min-h-[44px] min-w-0 p-3 sm:p-4 rounded-lg sm:rounded-xl border-2 text-left transition-all duration-300 lg:hover:scale-[1.02] ${
-                                      selectedPaymentMethod === method.id
-                                        ? 'border-blue-500 bg-blue-50 shadow-sm'
-                                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50'
-                                    }`}
-                                  >
-                                    <div className="font-semibold text-gray-900 text-sm sm:text-base">{method.label}</div>
-                                    <div className="text-xs text-gray-500 mt-1">{method.desc}</div>
-                                  </button>
-                                ))}
-                              </div>
-                            </div>
-
                             <div className="pt-2 border-t border-gray-100" data-onboarding="cash-payments-section">
                               <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-3 flex items-center">
                                 <DollarSign className="w-4 h-4 mr-1.5 text-emerald-600" />
@@ -1904,11 +1880,6 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <div className="flex items-start justify-between mb-4 sm:mb-6 gap-3">
                                   <h4 className="text-lg min-[360px]:text-xl sm:text-2xl font-bold text-gray-900 break-words min-w-0">
                                     {selectedPaymentMethod === 'zelle' && 'Zelle Payment Instructions'}
-                                    {selectedPaymentMethod === 'cashapp' && 'CashApp Payment Instructions'}
-                                    {selectedPaymentMethod === 'venmo' && 'Venmo Payment Instructions'}
-                                    {selectedPaymentMethod === 'applepay' && 'Apple Pay Payment Instructions'}
-                                    {selectedPaymentMethod === 'ach' && 'ACH Payment Instructions'}
-                                    {selectedPaymentMethod === 'card' && 'Card Payment Instructions'}
                                     {selectedPaymentMethod === 'cash' && 'Cash Payment Instructions'}
                                   </h4>
                                 </div>
@@ -1940,8 +1911,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                       const tenantIdToUse = currentTenant?.id || tenantId;
                                       if (!tenantIdToUse || residentBalance <= 0 || proofFilesForMethod.length === 0) return;
                                       const methodDisplayNames: Record<string, string> = {
-                                        zelle: 'Zelle', cashapp: 'CashApp', venmo: 'Venmo', applepay: 'Apple Pay',
-                                        ach: 'ACH', card: 'Credit/Debit Card', cash: 'Cash',
+                                        zelle: 'Zelle', cash: 'Cash',
                                       };
                                       const methodName = methodDisplayNames[selectedPaymentMethod!] || selectedPaymentMethod;
                                       setIsSubmittingProofForMethod(true);
@@ -2082,7 +2052,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             >
                               <ImageIcon className="w-6 h-6 sm:w-8 sm:h-8 mb-2 sm:mb-3" />
                               <span className="text-xs sm:text-sm font-medium">Click to upload images</span>
-                              <span className="text-[10px] sm:text-xs text-gray-400 mt-1">JPEG, PNG up to 5MB</span>
+                              <span className="text-[10px] sm:text-xs text-gray-400 mt-1">JPG or PNG, up to {MAX_MAINTENANCE_PHOTOS} photos</span>
                               <input 
                                 ref={fileInputRef}
                                 type="file" 
@@ -2190,6 +2160,9 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                                 <span className="text-gray-400 text-xs sm:text-sm">• {formatDateTime(ticket.createdAt)}</span>
                                     </div>
                               <p className="text-gray-600 text-sm sm:text-base break-words">{ticket.description}</p>
+                              {(ticket.imageCount || 0) > 0 && (
+                                <div className="mt-3"><TicketPhotos ticketId={ticket.id} count={ticket.imageCount || 0} /></div>
+                              )}
                                     {(ticket.vendorName || ticket.assignedTo) && (
                                 <p className="text-sm text-gray-500 mt-3">
                                   Assigned to: <span className="font-semibold">{ticket.vendorName || ticket.assignedTo}</span>
@@ -2435,7 +2408,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <p className="mb-2 font-semibold text-gray-700">Office Hours:</p>
                                <p>Mon-Fri: 9am - 6pm</p>
                                <p>Sat: 10am - 4pm</p>
-                          <p className="mt-4 text-blue-600 font-semibold">(512) 555-0199</p>
+                          <p className="mt-4 text-blue-600 font-semibold">{paymentInfo?.office?.phone || '(832) 429-6309'}</p>
                             </div>
                          </div>
                       </div>

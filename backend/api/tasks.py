@@ -58,7 +58,8 @@ def check_lease_renewals():
 
         expiring_tenants = Tenant.objects.filter(
             lease_end=target_date,
-            status='Active'
+            status='Active',
+            archived_at__isnull=True,
         )
 
         for tenant in expiring_tenants:

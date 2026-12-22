@@ -170,7 +170,7 @@ def is_conroe_property(prop) -> bool:
 
 def is_avenue_q_property(prop) -> bool:
     name = getattr(prop, 'name', None) or ''
-    return bool(re.search(r'avenue\s*q|ave\.?\s*q|aveq', name, re.I))
+    return bool(re.search(r'\bavenue\s*q\b|\bave\.?\s*q\b', name, re.I))
 
 
 def is_sherman_property(prop) -> bool:
@@ -180,13 +180,13 @@ def is_sherman_property(prop) -> bool:
 
 def is_seventieth_property(prop) -> bool:
     name = getattr(prop, 'name', None) or ''
-    return bool(re.search(r'70th', name, re.I))
+    return bool(re.search(r'\b70th', name, re.I))
 
 
 def is_avenue_h_property(prop) -> bool:
     """Avenue H sheet — must not match Avenue Q (matcher uses h, not q)."""
     name = getattr(prop, 'name', None) or ''
-    return bool(re.search(r'avenue\s*h|ave\.?\s*h|aveh', name, re.I))
+    return bool(re.search(r'\bavenue\s*h\b|\bave\.?\s*h\b', name, re.I))
 
 
 def is_wooding_property(prop) -> bool:
@@ -197,7 +197,7 @@ def is_wooding_property(prop) -> bool:
 def is_avenue_f_property(prop) -> bool:
     """Avenue F sheet — must not match Avenue Q/H (matcher uses f)."""
     name = getattr(prop, 'name', None) or ''
-    return bool(re.search(r'avenue\s*f|ave\.?\s*f|avef', name, re.I))
+    return bool(re.search(r'\bavenue\s*f\b|\bave\.?\s*f\b', name, re.I))
 
 
 def bella_jess_property_ids(properties) -> set:

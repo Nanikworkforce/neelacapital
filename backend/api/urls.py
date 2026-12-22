@@ -17,6 +17,7 @@ from .views import (
     sign_lease_by_token,
     tenant_profile_by_token,
     landlord_signature,
+    health,
     live_changes,
     site_settings,
     finance_settings,
@@ -75,13 +76,39 @@ router.register(r'acquisition-deals', AcquisitionDealViewSet, basename='acquisit
 router.register(r'rehab-projects', RehabProjectViewSet, basename='rehab-project')
 router.register(r'email-logs', EmailDeliveryLogViewSet, basename='email-log')
 
+from .integration_views import (
+    calendar_feed,
+    integrations,
+    online_payment_autopay,
+    online_payment_checkout,
+    online_payment_summary,
+    property_calendar,
+    property_calendars,
+    screening_result,
+    stripe_webhook,
+    tenant_screening,
+    text_reminders,
+)
+
 urlpatterns = [
+    path('online-payments/', online_payment_summary, name='online-payments'),
+    path('online-payments/checkout/', online_payment_checkout, name='online-payment-checkout'),
+    path('online-payments/autopay/', online_payment_autopay, name='online-payment-autopay'),
+    path('stripe-webhook/', stripe_webhook, name='stripe-webhook'),
+    path('integrations/', integrations, name='integrations'),
+    path('text-reminders/', text_reminders, name='text-reminders'),
+    path('properties/<int:property_id>/calendars/', property_calendars, name='property-calendars'),
+    path('properties/<int:property_id>/calendars/<int:calendar_id>/', property_calendar, name='property-calendar'),
+    path('calendar-feed/<int:property_id>/<str:token>.ics', calendar_feed, name='calendar-feed'),
+    path('tenants/<int:tenant_id>/screening/', tenant_screening, name='tenant-screening'),
+    path('screening/<int:screening_id>/', screening_result, name='screening-result'),
     path('', include(router.urls)),
     path('manager/me/', manager_me, name='manager-me'),
     path('contact-manager/', contact_manager, name='contact-manager'),
     path('sign-lease/', sign_lease_by_token, name='sign-lease-by-token'),
     path('tenant-profile/', tenant_profile_by_token, name='tenant-profile-by-token'),
     path('landlord-signature/', landlord_signature, name='landlord-signature'),
+    path('health/', health, name='health'),
     path('live-changes/', live_changes, name='live-changes'),
     path('site-settings/', site_settings, name='site-settings'),
     path('finance-settings/', finance_settings, name='finance-settings'),

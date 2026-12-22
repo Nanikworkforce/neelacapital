@@ -12,6 +12,8 @@ from django.utils.encoding import force_str
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
+from . import guess_limit
+
 User = get_user_model()
 
 
@@ -56,6 +58,33 @@ def verify_reset_token(request):
         {'valid': True, 'email': user.email},
         status=status.HTTP_200_OK
     )
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+def request_password_reset(request):
+    """
+    Email a link to set a new password.
+
+    The reply is the same whether or not the account exists, so this cannot be used to
+    find out who has an account.
+    """
+    from api.email_service import run_async, send_password_reset_email
+
+    email = str(request.data.get('email') or '').strip()
+    if '@' not in email:
+        return Response({'error': 'Please enter your email address.'}, status=status.HTTP_400_BAD_REQUEST)
+    if guess_limit.reset_blocked_for_connection(request):
+        return Response({'error': guess_limit.LOCKED_MESSAGE}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+    alias_of = ADMIN_EMAIL_ALIASES.get(email.lower())
+    if guess_limit.take_reset_turn(request, alias_of or email):
+        user = User.objects.filter(email__iexact=alias_of or email, is_active=True).first()
+        if user:
+            # Someone who signs in with an office alias also looks for the email there.
+            recipients = [user.email] + ([email] if alias_of else [])
+            run_async(send_password_reset_email, user.pk, recipients)
+    return Response({'message': 'If that email has an account, a link is on its way.'})
 
 
 @api_view(['POST'])
@@ -121,7 +150,7 @@ def reset_password(request):
     tenant_data = None
     try:
         from api.models import Tenant
-        tenant = Tenant.objects.filter(email=user.email).first()
+        tenant = Tenant.objects.filter(email=user.email, archived_at__isnull=True).first()
         if tenant:
             from api.serializers import TenantSerializer
             tenant_data = TenantSerializer(tenant).data
@@ -164,6 +193,12 @@ def login(request):
     if mapped:
         email = mapped
     
+    if guess_limit.login_locked(request, email):
+        return Response(
+            {'error': guess_limit.LOCKED_MESSAGE},
+            status=status.HTTP_429_TOO_MANY_REQUESTS
+        )
+
     # Authenticate user
     user = authenticate(request, username=email, password=password)
     
@@ -172,6 +207,7 @@ def login(request):
             {'error': 'Invalid email or password'},
             status=status.HTTP_401_UNAUTHORIZED
         )
+    guess_limit.clear_login_failures(email)
     
     # Check if user is verified (allow staff/superusers to bypass)
     if not user.is_verified and not (user.is_staff or user.is_superuser):
@@ -199,7 +235,7 @@ def login(request):
     tenant_data = None
     try:
         from api.models import Tenant
-        tenant = Tenant.objects.filter(email=user.email).first()
+        tenant = Tenant.objects.filter(email=user.email, archived_at__isnull=True).first()
         if tenant:
             from api.serializers import TenantSerializer
             tenant_data = TenantSerializer(tenant).data

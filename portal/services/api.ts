@@ -9,6 +9,53 @@ import { resolveLeaseDatesFromApplication } from '../utils/date';
 const BASE_URL = getApiOrigin();
 const API_URL = `${BASE_URL}/api`;
 
+export interface OnlinePaymentSummary {
+  enabled: boolean;
+  charges: { id: number; label: string; amount: string; due: string }[];
+  moveInAmount: string;
+  processing: { amount: string; started: string }[];
+  autopay: { enabled: boolean; method: string; problem: string };
+}
+
+export interface TextReminders { enabled: boolean; optedIn: boolean; phone: string }
+
+export interface PropertyCalendars {
+  exportUrl: string;
+  calendars: { id: number; name: string; error: string; lastSyncedAt: string | null }[];
+}
+
+export interface ScreeningState {
+  enabled: boolean;
+  provider: string;
+  requests: {
+    id: number; provider: string; status: 'sent' | 'completed' | 'cancelled'; creditScore: number | null;
+    backgroundResult: string; notes: string; requestedAt: string;
+  }[];
+}
+
+/** Signed-in JSON request that throws the server's own message when it says no. */
+async function sendJson(path: string, method: string, body: unknown, fallback: string): Promise<any> {
+  const response = await fetchWithAuth(`${API_URL}${path}`, {
+    method,
+    headers: getHeaders(body !== undefined, true),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(parseApiErrorBody(data, fallback));
+  return data;
+}
+
+const toTextReminders = (d: any): TextReminders => ({
+  enabled: Boolean(d.enabled), optedIn: Boolean(d.opted_in), phone: d.phone || '',
+});
+
+const toPropertyCalendars = (d: any): PropertyCalendars => ({
+  exportUrl: d.export_url,
+  calendars: (d.calendars || []).map((c: any) => ({
+    id: c.id, name: c.name, error: c.error || '', lastSyncedAt: c.last_synced_at,
+  })),
+});
+
 function parseApiErrorBody(data: unknown, fallback: string): string {
   if (!data || typeof data !== 'object') return fallback;
   const err = data as Record<string, unknown>;
@@ -226,8 +273,8 @@ export const api = {
     approvedAt: item.approved_at || '',
   }),
 
-  getTenants: async (): Promise<Tenant[]> => {
-    const response = await fetchWithAuth(`${API_URL}/tenants/`, {
+  getTenants: async (opts?: { archived?: boolean }): Promise<Tenant[]> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${opts?.archived ? '?archived=1' : ''}`, {
       headers: getHeaders(false, true),
     });
     if (!response.ok) throw new Error('Failed to fetch tenants');
@@ -260,7 +307,8 @@ export const api = {
         signedLeaseUrl: item.signed_lease_url,
         photoIdFiles: item.photo_id_files || [],
         incomeVerificationFiles: item.income_verification_files || [],
-        backgroundCheckFiles: item.background_check_files || []
+        backgroundCheckFiles: item.background_check_files || [],
+        archivedAt: item.archived_at || null,
       };
     });
   },
@@ -1185,6 +1233,7 @@ export const api = {
     nextAction?: string;
     tourType?: 'in_person' | 'virtual';
     preferredTimes?: string[];
+    smsOptIn?: boolean;
   }): Promise<Inquiry> => {
     const response = await browserFetch(`${API_URL}/inquiries/`, {
       method: 'POST',
@@ -1205,6 +1254,7 @@ export const api = {
         ...(payload.nextAction ? { next_action: payload.nextAction } : {}),
         ...(payload.tourType ? { tour_type: payload.tourType } : {}),
         ...(payload.preferredTimes ? { preferred_times: payload.preferredTimes } : {}),
+        ...(payload.smsOptIn ? { sms_opt_in: true } : {}),
       }),
     });
     if (!response.ok) {
@@ -1480,14 +1530,114 @@ export const api = {
     };
   },
 
-  deleteTenant: async (id: string): Promise<void> => {
-    const response = await browserFetch(`${API_URL}/tenants/${id}/`, {
+  getTextReminders: async () => toTextReminders(await sendJson('/text-reminders/', 'GET', undefined, 'Could not load text settings.')),
+  setTextReminders: async (optedIn: boolean) =>
+    toTextReminders(await sendJson('/text-reminders/', 'POST', { opted_in: optedIn }, 'Could not save. Please try again.')),
+
+  /** Public: whether the office has switched on text messages. */
+  getTextsEnabled: async (): Promise<boolean> => {
+    const response = await browserFetch(`${API_URL}/site-settings/`);
+    return response.ok ? Boolean((await response.json()).texts_enabled) : false;
+  },
+
+  getPropertyCalendars: async (propertyId: string) =>
+    toPropertyCalendars(await sendJson(`/properties/${propertyId}/calendars/`, 'GET', undefined, 'Could not load calendars.')),
+  linkPropertyCalendar: async (propertyId: string, name: string, url: string) =>
+    toPropertyCalendars(await sendJson(`/properties/${propertyId}/calendars/`, 'POST', { name, url }, 'Could not link that calendar.')),
+  syncPropertyCalendar: async (propertyId: string, id: number) =>
+    toPropertyCalendars(await sendJson(`/properties/${propertyId}/calendars/${id}/`, 'POST', {}, 'Could not update that calendar.')),
+  unlinkPropertyCalendar: async (propertyId: string, id: number) =>
+    toPropertyCalendars(await sendJson(`/properties/${propertyId}/calendars/${id}/`, 'DELETE', undefined, 'Could not unlink that calendar.')),
+
+  getScreening: async (tenantId: string): Promise<ScreeningState> => {
+    const d = await sendJson(`/tenants/${tenantId}/screening/`, 'GET', undefined, 'Could not load screening.');
+    return {
+      enabled: Boolean(d.enabled),
+      provider: d.provider || '',
+      requests: (d.requests || []).map((r: any) => ({
+        id: r.id, provider: r.provider, status: r.status, creditScore: r.credit_score,
+        backgroundResult: r.background_result, notes: r.notes, requestedAt: r.requested_at,
+      })),
+    };
+  },
+  requestScreening: async (tenantId: string) => {
+    await sendJson(`/tenants/${tenantId}/screening/`, 'POST', {}, 'Could not send the request.');
+  },
+  saveScreeningResult: async (id: number, r: { creditScore: string; backgroundResult: string; notes: string }) => {
+    await sendJson(`/screening/${id}/`, 'POST', {
+      credit_score: r.creditScore, background_result: r.backgroundResult, notes: r.notes,
+    }, 'Could not save the result.');
+  },
+  cancelScreening: async (id: number) => {
+    await sendJson(`/screening/${id}/`, 'POST', { cancel: true }, 'Could not cancel the request.');
+  },
+
+  getMaintenancePhotos: async (ticketId: string): Promise<string[]> =>
+    (await sendJson(`/maintenance/${ticketId}/`, 'GET', undefined, 'Could not load photos.')).images || [],
+
+  getOnlinePayments: async (): Promise<OnlinePaymentSummary> => {
+    const response = await fetchWithAuth(`${API_URL}/online-payments/`, { headers: getHeaders(false, true) });
+    if (!response.ok) throw new Error('Could not load online payments.');
+    const d = await response.json();
+    return {
+      enabled: Boolean(d.enabled),
+      charges: d.charges || [],
+      moveInAmount: d.move_in_amount || '0',
+      processing: d.processing || [],
+      autopay: d.autopay || { enabled: false, method: '', problem: '' },
+    };
+  },
+
+  /** Returns the address of Stripe's payment page. */
+  startOnlinePayment: async (input: {
+    chargeIds: number[]; includeMoveIn: boolean; useForAutopay: boolean;
+  }): Promise<string> => {
+    const response = await fetchWithAuth(`${API_URL}/online-payments/checkout/`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({
+        charge_ids: input.chargeIds,
+        include_move_in: input.includeMoveIn,
+        use_for_autopay: input.useForAutopay,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(parseApiErrorBody(data, 'Could not start the payment. Nothing was charged.'));
+    return data.url;
+  },
+
+  /** Returns Stripe's page for saving a payment method, or null when one is already saved. */
+  startAutopay: async (): Promise<string | null> => {
+    const response = await fetchWithAuth(`${API_URL}/online-payments/autopay/`, { method: 'POST', headers: getHeaders() });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw new Error(parseApiErrorBody(data, 'Could not set up autopay.'));
+    return data.url;
+  },
+
+  stopAutopay: async (): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/online-payments/autopay/`, { method: 'DELETE', headers: getHeaders() });
+    if (!response.ok) throw new Error('Autopay could not be turned off. Please try again or call the office.');
+  },
+
+  restoreTenant: async (id: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${id}/restore/`, {
+      method: 'POST',
+      headers: getHeaders(),
+    });
+    if (!response.ok) {
+      throw new Error(parseApiErrorBody(await response.json().catch(() => null), 'Could not restore this tenant.'));
+    }
+  },
+
+  /** Takes someone off the lists. The server keeps all of their records. */
+  archiveTenant: async (id: string): Promise<void> => {
+    const response = await fetchWithAuth(`${API_URL}/tenants/${id}/`, {
       method: 'DELETE',
       headers: getHeaders(false),
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ detail: 'Failed to delete tenant' }));
-      throw new Error(error.detail || error.message || 'Failed to delete tenant');
+      const error = await response.json().catch(() => ({ detail: 'Could not archive this tenant.' }));
+      throw new Error(error.detail || error.message || 'Could not archive this tenant.');
     }
   },
 
@@ -1501,7 +1651,9 @@ export const api = {
     createdAt: item.created_at,
     assignedTo: item.assigned_to || undefined,
     completionAttachments: item.completion_attachments || [],
-    images: item.images || [],
+    // Undefined in lists, where the server sends only the count. Never send that back as "no photos".
+    images: item.images,
+    imageCount: item.image_count ?? (item.images || []).length,
     updates: item.updates || [],
     workOrderNumber: item.work_order_number || '',
     scheduledFor: item.scheduled_for || '',
@@ -3059,12 +3211,14 @@ export const api = {
     return data;
   },
 
-  getShortStayBookedDates: async (propertyId: string): Promise<{
+  /** Staff get guest names and block reasons too, so only their screens send the sign-in. */
+  getShortStayBookedDates: async (propertyId: string, asStaff = false): Promise<{
     bookings: { id?: number; checkIn: string; checkOut: string; status: string; guestName?: string }[];
-    blocked: { id: number; startDate: string; endDate: string; reason: string }[];
+    blocked: { id: number; startDate: string; endDate: string; reason: string; blockType?: string; imported?: boolean }[];
   }> => {
     const params = new URLSearchParams({ property_id: propertyId });
-    const response = await browserFetch(`${API_URL}/short-stay-bookings/booked-dates/?${params}`);
+    const path = `${API_URL}/short-stay-bookings/booked-dates/?${params}`;
+    const response = asStaff ? await fetchWithAuth(path, { headers: getHeaders(false, true) }) : await browserFetch(path);
     if (!response.ok) throw new Error('Failed to fetch booked dates');
     const data = await response.json();
     return {
@@ -3081,6 +3235,7 @@ export const api = {
         endDate: b.end_date,
         reason: b.reason || '',
         blockType: b.block_type || 'blocked',
+        imported: Boolean(b.imported),
       })),
     };
   },
