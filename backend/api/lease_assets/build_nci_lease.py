@@ -3,7 +3,8 @@ Rebuild the NCI lease master from the Word file (Windows + Microsoft Word + pyth
 
     python api/lease_assets/build_nci_lease.py "../NCI_Comprehensive_Lease_and_Application.docx"
 
-The wording is taken from the Word file as is; only the logo is added. Writes, next to this file:
+The wording is taken from the Word file as is; the logo is added and the drafting note to have an
+attorney review it is left out (the office asked for both). Writes, next to this file:
   nci_lease_template.docx  the Word file with the logo
   nci_lease_template.pdf   what the app fills in and signs
   nci_lease_layout.json    where every blank and tick box sits
@@ -99,6 +100,14 @@ def shrink_page_breaks(d):
                 prev.getparent().remove(prev)
 
 
+def drop_attorney_note(d):
+    notes = [p for p in d.paragraphs if p.text.strip().startswith('Note: Review final statutory language')]
+    assert len(notes) <= 1
+    for p in notes:
+        for r in list(p.runs):
+            r._r.getparent().remove(r._r)
+
+
 def to_text(d):
     parts, keys, first_band = [], iter(KEYS), True
     fill = lambda s: TOKEN.sub(lambda _m: '{{nci_%s}}' % next(keys), s)
@@ -154,6 +163,7 @@ def layout(pdf):
 
 def main(src):
     d = docx.Document(src)
+    drop_attorney_note(d)
     text = to_text(d)
     add_logo(d)
     shrink_page_breaks(d)

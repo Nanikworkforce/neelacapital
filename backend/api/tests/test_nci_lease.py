@@ -87,6 +87,7 @@ class NciLeaseTests(TestCase):
                 missing = set(blank.get_text().split()) - set(page.split())
                 self.assertEqual({w for w in missing if '_' not in w}, set())
         self.assertNotIn('{{', text)
+        self.assertNotIn('real estate attorney', ' '.join(pages) + text)
 
     def test_questions_the_applicant_never_answered_stay_blank(self):
         _pdf, text = self.make()

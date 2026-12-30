@@ -172,5 +172,3 @@ This Lease Agreement (together with any signed addenda) constitutes the entire a
 Tenant 1 Signature: {{nci_sig_tenant}}  |  Printed Name / Date: {{nci_namedate_tenant}}
 Tenant 2 Signature: {{nci_sig_occupant}}  |  Printed Name / Date: {{nci_namedate_occupant}}
 Landlord / Agent Signature: {{nci_sig_landlord}}  |  Neela Capital Investments  |  Date: {{nci_date_landlord}}
-
-Note: Review final statutory language with a licensed Texas real estate attorney prior to execution.
