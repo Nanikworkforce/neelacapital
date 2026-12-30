@@ -17,6 +17,8 @@ import { getApiOrigin } from '../utils/apiOrigin';
 import { browserFetch, isNetworkFailure, softenMessage, userFacingError } from '../utils/userFacingError';
 import { formatTenantPropertyLabel } from '../utils/propertyLabel';
 import { LeaseOptions, mergeLeaseOptions } from '../utils/leaseOptions';
+import { NCI_LEASE_NAME } from '../utils/leaseText';
+import { leaseAnswerRows } from '../utils/leaseAnswers';
 import LeaseExtraOptions from './LeaseExtraOptions';
 import AddExistingTenantModal from './AddExistingTenantModal';
 import SharePaymentDetailsModal from './SharePaymentDetailsModal';
@@ -580,8 +582,9 @@ const TenantsView: React.FC<TenantsProps> = ({ tenants, initialTab = 'residents'
             !t.name.includes('Notice') && 
             !t.name.includes('Termination')
         );
-        // Prefer Neela Texas Residential Lease first in the dropdown
-        const sorted = [...leaseOnlyTemplates].sort((a, b) => {
+        // The NCI lease replaces the others; they only show if it is missing.
+        const nci = leaseOnlyTemplates.filter(t => t.name === NCI_LEASE_NAME);
+        const sorted = [...(nci.length ? nci : leaseOnlyTemplates)].sort((a, b) => {
           const score = (name: string) => {
             if (name === 'Neela Texas Residential Lease') return 0;
             if (name.includes('Neela Texas')) return 1;
@@ -2002,10 +2005,12 @@ Landlord                            Tenant
                                    <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData.previousLandlordInfo}</p>
                                 </div>
                              )}
+                             {selectedApplicant.applicationData?.hasEvictionOrFelony !== undefined && (
                              <div>
                                 <p className="text-xs text-slate-500 font-medium">Eviction/Felony History</p>
                                 <p className="text-slate-800 [overflow-wrap:anywhere]">{selectedApplicant.applicationData?.hasEvictionOrFelony !== undefined ? (selectedApplicant.applicationData.hasEvictionOrFelony ? 'Yes' : 'No') : 'N/A'}</p>
                              </div>
+                             )}
                              {selectedApplicant.applicationData?.evictionFelonyExplanation && (
                                 <div>
                                    <p className="text-xs text-slate-500 font-medium">Explanation</p>
@@ -2014,6 +2019,21 @@ Landlord                            Tenant
                              )}
                           </div>
                        </div>
+
+                       {/* The rest of the lease's questions */}
+                       {leaseAnswerRows(selectedApplicant.applicationData).length > 0 && (
+                       <div>
+                          <h4 className="font-bold text-slate-800 mb-3">More Lease Questions</h4>
+                          <div className="bg-white border border-slate-200 rounded-lg p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                             {leaseAnswerRows(selectedApplicant.applicationData).map(([label, value]) => (
+                                <div key={label} className="min-w-0">
+                                   <p className="text-xs text-slate-500 font-medium">{label}</p>
+                                   <p className="text-slate-800 [overflow-wrap:anywhere]">{value}</p>
+                                </div>
+                             ))}
+                          </div>
+                       </div>
+                       )}
 
                        {/* Policies & Preferences */}
                        <div>
@@ -2481,11 +2501,6 @@ Landlord                            Tenant
                                </div>
                                <div className="grid sm:grid-cols-2 gap-3">
                                  <div>
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Residence type</label>
-                                   <input className="w-full p-2 border border-slate-300 rounded-lg text-sm" value={leaseOptions.residenceType}
-                                     onChange={(e) => setLeaseOptions({ ...leaseOptions, residenceType: e.target.value })} />
-                                 </div>
-                                 <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Term type</label>
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm" value={leaseOptions.termType}
                                      onChange={(e) => setLeaseOptions({ ...leaseOptions, termType: e.target.value as LeaseOptions['termType'] })}>
@@ -2495,49 +2510,9 @@ Landlord                            Tenant
                                    </select>
                                    {leaseOptions.termType === 'twelve_month' && (
                                      <p className="mt-1 text-[11px] leading-snug text-emerald-700">
-                                       {twelveMonthTermHint(selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate)} The lease note will state the Landlord approved a 12-month term.
+                                       {twelveMonthTermHint(selectedApplicant.leaseStart || selectedApplicant.applicationData?.desiredMoveInDate)} A signed addendum will state the Landlord approved a 12-month term.
                                      </p>
                                    )}
-                                 </div>
-                                 <div>
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Furnished?</label>
-                                   <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"
-                                     value={leaseOptions.furnished === null ? '' : leaseOptions.furnished ? 'yes' : 'no'}
-                                     onChange={(e) => setLeaseOptions({
-                                       ...leaseOptions,
-                                       furnished: e.target.value === '' ? null : e.target.value === 'yes',
-                                     })}>
-                                     <option value="">Use property default</option>
-                                     <option value="yes">Furnished</option>
-                                     <option value="no">Not furnished</option>
-                                   </select>
-                                 </div>
-                                 <div>
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Appliances included</label>
-                                   <input className="w-full p-2 border border-slate-300 rounded-lg text-sm" value={leaseOptions.appliances}
-                                     onChange={(e) => setLeaseOptions({ ...leaseOptions, appliances: e.target.value })} />
-                                 </div>
-                                 {leaseOptions.furnished && (
-                                   <div className="sm:col-span-2">
-                                     <label className="block text-xs font-medium text-slate-600 mb-1">Furnishings list</label>
-                                     <input className="w-full p-2 border border-slate-300 rounded-lg text-sm" value={leaseOptions.furnishingsList}
-                                       onChange={(e) => setLeaseOptions({ ...leaseOptions, furnishingsList: e.target.value })} />
-                                   </div>
-                                 )}
-                                 <div className="sm:col-span-2">
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Electricity in tenant&apos;s name</label>
-                                   <div className="flex gap-4 text-sm">
-                                     <label className="flex items-center gap-2 cursor-pointer">
-                                       <input type="radio" checked={leaseOptions.electricityInTenantName === true}
-                                         onChange={() => setLeaseOptions({ ...leaseOptions, electricityInTenantName: true })} />
-                                       Must
-                                     </label>
-                                     <label className="flex items-center gap-2 cursor-pointer">
-                                       <input type="radio" checked={leaseOptions.electricityInTenantName === false}
-                                         onChange={() => setLeaseOptions({ ...leaseOptions, electricityInTenantName: false })} />
-                                       Must Not
-                                     </label>
-                                   </div>
                                  </div>
                                  <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Landlord pays utilities?</label>
@@ -2556,15 +2531,6 @@ Landlord                            Tenant
                                        placeholder="e.g. Water, trash" />
                                    </div>
                                  )}
-                                 <div>
-                                   <label className="block text-xs font-medium text-slate-600 mb-1">Deposit required?</label>
-                                   <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"
-                                     value={leaseOptions.securityDepositRequired ? 'yes' : 'no'}
-                                     onChange={(e) => setLeaseOptions({ ...leaseOptions, securityDepositRequired: e.target.value === 'yes' })}>
-                                     <option value="yes">Yes</option>
-                                     <option value="no">No</option>
-                                   </select>
-                                 </div>
                                  <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Early move-in allowed?</label>
                                    {selectedApplicant.applicationData?.earlyMoveInRequested === true && (
@@ -2609,19 +2575,10 @@ Landlord                            Tenant
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"
                                      value={leaseOptions.rentersInsuranceRequired ? 'yes' : 'no'}
                                      onChange={(e) => setLeaseOptions({ ...leaseOptions, rentersInsuranceRequired: e.target.value === 'yes' })}>
-                                     <option value="no">Optional</option>
+                                     <option value="no">Recommended</option>
                                      <option value="yes">Required</option>
                                    </select>
                                  </div>
-                                 {leaseOptions.rentersInsuranceRequired && (
-                                   <div>
-                                     <label className="block text-xs font-medium text-slate-600 mb-1">Min liability coverage</label>
-                                     <input className="w-full p-2 border border-slate-300 rounded-lg text-sm"
-                                       value={leaseOptions.rentersInsuranceMin}
-                                       onChange={(e) => setLeaseOptions({ ...leaseOptions, rentersInsuranceMin: e.target.value })}
-                                       placeholder="e.g. 100000" />
-                                   </div>
-                                 )}
                                  <div>
                                    <label className="block text-xs font-medium text-slate-600 mb-1">Built before 1978 (lead paint)?</label>
                                    <select className="w-full p-2 border border-slate-300 rounded-lg text-sm"

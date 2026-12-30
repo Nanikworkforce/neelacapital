@@ -17,6 +17,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 from reportlab.lib import colors
+from .payment_info import office_phone
 from .models import Tenant, LeaseTemplate, LegalDocument
 
 
@@ -30,6 +31,24 @@ def _property_city_state_zip(tenant: Tenant) -> str:
         if len(parts) >= 3:
             return ', '.join(parts[-3:])   # e.g. "Houston, Texas, 77011"
     return getattr(settings, 'PROPERTY_DEFAULT_CITY_STATE_ZIP', None) or '[Property City, State ZIP]'
+
+
+def match_property(tenant: Tenant):
+    """The Property this tenant is leasing, by id or by name/street in their unit text."""
+    from .models import Property
+
+    app = tenant.application_data if isinstance(tenant.application_data, dict) else {}
+    if app.get('propertyId'):
+        found = Property.objects.filter(id=app['propertyId']).first()
+        if found:
+            return found
+    unit_text = (tenant.property_unit or '').lower()
+    for p in Property.objects.all()[:200]:
+        name = (p.name or '').lower()
+        addr = (p.address or '').lower()
+        if (name and name in unit_text) or (addr and addr.split(',')[0] in unit_text):
+            return p
+    return None
 
 
 def _last_day_of_month(d):
@@ -469,7 +488,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
             application_data.get('currentEmployer') or employment.get('employer')
         ),
         '{{job_title}}': _val_or_blank(
-            employment.get('jobTitle') or application_data.get('jobTitle')
+            application_data.get('jobTitle') or employment.get('jobTitle')
         ),
         '{{monthly_income}}': (
             f"${float(employment.get('monthlyIncome')):,.2f}"
@@ -491,7 +510,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
             if re.match(r'^\s*\d', getattr(settings, 'LANDLORD_ADDRESS', None) or '')
             else '6705 Sherman Street, Houston, Texas 77011'
         ),
-        '{{landlord_phone}}': getattr(settings, 'LANDLORD_PHONE', None) or '[Landlord Phone]',
+        '{{landlord_phone}}': office_phone(),
         '{{landlord_email}}': getattr(settings, 'LANDLORD_EMAIL', None) or '[Landlord Email]',
         
         # Property city/state/zip: derive from tenant.property_unit when it contains commas, else settings or placeholder
@@ -657,19 +676,7 @@ def build_lease_replacements(tenant: Tenant) -> dict:
     prop_beds = bedrooms_val
     prop_baths = bathrooms_val
     try:
-        from .models import Property
-        matched = None
-        prop_id = application_data.get('propertyId')
-        if prop_id:
-            matched = Property.objects.filter(id=prop_id).first()
-        if matched is None:
-            unit_text = (tenant.property_unit or '').lower()
-            for p in Property.objects.all()[:200]:
-                name = (p.name or '').lower()
-                addr = (p.address or '').lower()
-                if (name and name in unit_text) or (addr and addr.split(',')[0] in unit_text):
-                    matched = p
-                    break
+        matched = match_property(tenant)
         if matched is not None:
             prop_furnishing = (getattr(matched, 'furnishing_type', None) or '') or ''
             breakdown = getattr(matched, 'furnishings_breakdown', None) or []
@@ -1335,10 +1342,13 @@ def generate_lease_pdf(tenant: Tenant, template: LeaseTemplate = None, fill_valu
     """
     apply_lease_dates_from_application(tenant)
 
-    # Prefer Neela Texas Residential Lease (current packet)
+    from . import nci_lease
+
+    # The NCI lease is the current one; the rest only matter on a database without it.
     if not template:
         template = (
-            LeaseTemplate.objects.filter(
+            LeaseTemplate.objects.filter(is_active=True, name__iexact=nci_lease.TEMPLATE_NAME).first()
+            or LeaseTemplate.objects.filter(
                 is_active=True, name__iexact='Neela Texas Residential Lease'
             ).first()
             or LeaseTemplate.objects.filter(
@@ -1361,6 +1371,13 @@ def generate_lease_pdf(tenant: Tenant, template: LeaseTemplate = None, fill_valu
                 is_active=True
             )
     
+    if nci_lease.is_nci_template(template):
+        replacements = build_lease_replacements(tenant)
+        values, ticks = nci_lease.build_values(tenant, replacements)
+        extras = nci_lease.addendum_items(tenant, replacements, values)
+        pdf_bytes = nci_lease.render_pdf(values, ticks, extras)
+        return BytesIO(pdf_bytes), nci_lease.fill_text(template.content, values, ticks, extras)
+
     # Fill text template (signing UI / audit). Prefer Adobe PDF Services on
     # AcroForm template when configured; else Neela blank overlay; else text PDF.
     filled_content = fill_lease_template(template.content, tenant)
@@ -1501,8 +1518,11 @@ def save_lease_document(
     """
     if template_version is None:
         if template is None:
+            from .nci_lease import TEMPLATE_NAME as NCI_NAME
+
             template = (
-                LeaseTemplate.objects.filter(
+                LeaseTemplate.objects.filter(is_active=True, name__iexact=NCI_NAME).first()
+                or LeaseTemplate.objects.filter(
                     is_active=True, name__iexact='Neela Texas Residential Lease'
                 ).first()
                 or LeaseTemplate.objects.filter(

@@ -1863,7 +1863,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                               >
                                 <div className="font-semibold text-gray-900 text-base sm:text-lg mb-1">Cash</div>
                                 <div className="text-xs sm:text-sm text-gray-500">
-                                  In person at the office — call {(paymentInfo?.office?.phone || '(832) 429-6309')} first
+                                  In person at the office — call {(paymentInfo?.office?.phone || '(832) 621-6126')} first
                                 </div>
                               </button>
                             </div>
@@ -2408,7 +2408,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                           <p className="mb-2 font-semibold text-gray-700">Office Hours:</p>
                                <p>Mon-Fri: 9am - 6pm</p>
                                <p>Sat: 10am - 4pm</p>
-                          <p className="mt-4 text-blue-600 font-semibold">{paymentInfo?.office?.phone || '(832) 429-6309'}</p>
+                          <p className="mt-4 text-blue-600 font-semibold">{paymentInfo?.office?.phone || '(832) 621-6126'}</p>
                             </div>
                          </div>
                       </div>

@@ -1,0 +1,911 @@
+[
+{
+"key": "app_fee",
+"kind": "blank",
+"page": 0,
+"x0": 360.1,
+"x1": 416.75,
+"limit": 416.85,
+"y": 484.87
+},
+{
+"key": "applicant_name",
+"kind": "blank",
+"page": 0,
+"x0": 58.58,
+"x1": 170.49,
+"limit": 219.05,
+"y": 687.7
+},
+{
+"key": "sig_tenant",
+"kind": "blank",
+"page": 0,
+"x0": 265.84,
+"x1": 377.75,
+"limit": 387.1,
+"y": 675.1
+},
+{
+"key": "date_tenant",
+"kind": "blank",
+"page": 0,
+"x0": 416.39,
+"x1": 470.14,
+"limit": 555.15,
+"y": 675.1
+},
+{
+"key": "coapplicant_name",
+"kind": "blank",
+"page": 0,
+"x0": 58.58,
+"x1": 157.06,
+"limit": 219.05,
+"y": 719.52
+},
+{
+"key": "sig_occupant",
+"kind": "blank",
+"page": 0,
+"x0": 265.84,
+"x1": 377.75,
+"limit": 387.1,
+"y": 706.92
+},
+{
+"key": "date_occupant",
+"kind": "blank",
+"page": 0,
+"x0": 416.39,
+"x1": 470.14,
+"limit": 555.15,
+"y": 706.92
+},
+{
+"key": "address",
+"kind": "blank",
+"page": 1,
+"x0": 58.58,
+"x1": 282.47,
+"limit": 303.07,
+"y": 212.9
+},
+{
+"key": "move_in",
+"kind": "blank",
+"page": 1,
+"x0": 409.26,
+"x1": 476.56,
+"limit": 555.14,
+"y": 200.3
+},
+{
+"key": "rent",
+"kind": "blank",
+"page": 1,
+"x0": 158.74,
+"x1": 225.93,
+"limit": 303.07,
+"y": 232.13
+},
+{
+"key": "deposit",
+"kind": "blank",
+"page": 1,
+"x0": 379.11,
+"x1": 446.3,
+"limit": 555.14,
+"y": 232.13
+},
+{
+"key": "name",
+"kind": "blank",
+"page": 1,
+"x0": 120.6,
+"x1": 268.47,
+"limit": 303.07,
+"y": 297.29
+},
+{
+"key": "former_name",
+"kind": "blank",
+"page": 1,
+"x0": 401.21,
+"x1": 522.1,
+"limit": 555.14,
+"y": 297.29
+},
+{
+"key": "dob",
+"kind": "blank",
+"page": 1,
+"x0": 109.69,
+"x1": 176.88,
+"limit": 303.07,
+"y": 316.37
+},
+{
+"key": "ssn",
+"kind": "blank",
+"page": 1,
+"x0": 351.28,
+"x1": 517.01,
+"limit": 555.14,
+"y": 316.37
+},
+{
+"key": "drivers_license",
+"kind": "blank",
+"page": 1,
+"x0": 163.78,
+"x1": 266.81,
+"limit": 303.07,
+"y": 335.57
+},
+{
+"key": "phone",
+"kind": "blank",
+"page": 1,
+"x0": 383.32,
+"x1": 517.65,
+"limit": 555.14,
+"y": 335.57
+},
+{
+"key": "email",
+"kind": "blank",
+"page": 1,
+"x0": 114.36,
+"x1": 275.54,
+"limit": 303.07,
+"y": 354.65
+},
+{
+"key": "emergency",
+"kind": "blank",
+"page": 1,
+"x0": 456.97,
+"x1": 515.16,
+"limit": 555.14,
+"y": 354.65
+},
+{
+"key": "cur_address",
+"kind": "blank",
+"page": 1,
+"x0": 58.58,
+"x1": 282.47,
+"limit": 303.07,
+"y": 559.3
+},
+{
+"key": "cur_city",
+"kind": "blank",
+"page": 1,
+"x0": 373.99,
+"x1": 477.02,
+"limit": 555.14,
+"y": 546.58
+},
+{
+"key": "cur_dates",
+"kind": "blank",
+"page": 1,
+"x0": 178.73,
+"x1": 272.66,
+"limit": 303.07,
+"y": 578.38
+},
+{
+"key": "cur_rent",
+"kind": "blank",
+"page": 1,
+"x0": 413.09,
+"x1": 480.26,
+"limit": 555.14,
+"y": 578.38
+},
+{
+"key": "cur_landlord",
+"kind": "blank",
+"page": 1,
+"x0": 182.48,
+"x1": 271.97,
+"limit": 303.07,
+"y": 597.58
+},
+{
+"key": "cur_landlord_phone",
+"kind": "blank",
+"page": 1,
+"x0": 338.34,
+"x1": 490.65,
+"limit": 555.14,
+"y": 597.58
+},
+{
+"key": "reason_moving",
+"kind": "blank",
+"page": 1,
+"x0": 58.58,
+"x1": 273.48,
+"limit": 303.07,
+"y": 629.26
+},
+{
+"key": "prev_address",
+"kind": "blank",
+"page": 1,
+"x0": 58.58,
+"x1": 278.03,
+"limit": 303.07,
+"y": 661.06
+},
+{
+"key": "prev_city",
+"kind": "blank",
+"page": 1,
+"x0": 373.99,
+"x1": 477.02,
+"limit": 555.14,
+"y": 648.46
+},
+{
+"key": "prev_landlord",
+"kind": "blank",
+"page": 1,
+"x0": 128.63,
+"x1": 276.38,
+"limit": 303.07,
+"y": 680.26
+},
+{
+"key": "prev_landlord_phone",
+"kind": "blank",
+"page": 1,
+"x0": 338.34,
+"x1": 490.65,
+"limit": 555.14,
+"y": 680.26
+},
+{
+"key": "employer",
+"kind": "blank",
+"page": 2,
+"x0": 127.78,
+"x1": 275.65,
+"limit": 303.07,
+"y": 80.3
+},
+{
+"key": "position",
+"kind": "blank",
+"page": 2,
+"x0": 344.58,
+"x1": 483.34,
+"limit": 555.15,
+"y": 80.3
+},
+{
+"key": "supervisor",
+"kind": "blank",
+"page": 2,
+"x0": 125.51,
+"x1": 277.81,
+"limit": 303.07,
+"y": 99.5
+},
+{
+"key": "supervisor_phone",
+"kind": "blank",
+"page": 2,
+"x0": 338.34,
+"x1": 490.65,
+"limit": 555.15,
+"y": 99.5
+},
+{
+"key": "employer_address",
+"kind": "blank",
+"page": 2,
+"x0": 129.12,
+"x1": 276.87,
+"limit": 303.07,
+"y": 118.58
+},
+{
+"key": "employment_start",
+"kind": "blank",
+"page": 2,
+"x0": 352.02,
+"x1": 481.91,
+"limit": 555.15,
+"y": 118.58
+},
+{
+"key": "income",
+"kind": "blank",
+"page": 2,
+"x0": 150.47,
+"x1": 217.53,
+"limit": 303.07,
+"y": 137.78
+},
+{
+"key": "other_income",
+"kind": "blank",
+"page": 2,
+"x0": 435.85,
+"x1": 480.61,
+"limit": 555.15,
+"y": 137.78
+},
+{
+"key": "vehicle1",
+"kind": "blank",
+"page": 2,
+"x0": 58.58,
+"x1": 179.48,
+"limit": 303.07,
+"y": 231.53
+},
+{
+"key": "plate1",
+"kind": "blank",
+"page": 2,
+"x0": 391.6,
+"x1": 476.65,
+"limit": 555.15,
+"y": 218.78
+},
+{
+"key": "vehicle2",
+"kind": "blank",
+"page": 2,
+"x0": 58.58,
+"x1": 179.48,
+"limit": 303.07,
+"y": 263.21
+},
+{
+"key": "plate2",
+"kind": "blank",
+"page": 2,
+"x0": 391.6,
+"x1": 476.65,
+"limit": 555.15,
+"y": 250.61
+},
+{
+"key": "pets",
+"kind": "blank",
+"page": 2,
+"x0": 58.58,
+"x1": 201.9,
+"limit": 303.07,
+"y": 295.01
+},
+{
+"key": "vaccinated_yes",
+"kind": "box",
+"page": 2,
+"x0": 395.14,
+"x1": 402.89,
+"limit": 402.98,
+"y": 283.61
+},
+{
+"key": "vaccinated_no",
+"kind": "box",
+"page": 2,
+"x0": 423.46,
+"x1": 431.21,
+"limit": 431.18,
+"y": 283.61
+},
+{
+"key": "bite_yes",
+"kind": "box",
+"page": 2,
+"x0": 175.49,
+"x1": 183.24,
+"limit": 183.33,
+"y": 315.41
+},
+{
+"key": "bite_no",
+"kind": "box",
+"page": 2,
+"x0": 203.81,
+"x1": 211.56,
+"limit": 211.65,
+"y": 315.41
+},
+{
+"key": "bite_details",
+"kind": "blank",
+"page": 2,
+"x0": 363.65,
+"x1": 480.1,
+"limit": 555.15,
+"y": 314.21
+},
+{
+"key": "evicted_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 381.77
+},
+{
+"key": "evicted_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 381.77
+},
+{
+"key": "bankruptcy_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 413.59
+},
+{
+"key": "bankruptcy_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 413.59
+},
+{
+"key": "convicted_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 433.99
+},
+{
+"key": "convicted_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 433.99
+},
+{
+"key": "smoke_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 478.39
+},
+{
+"key": "smoke_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 478.39
+},
+{
+"key": "will_insure_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 498.91
+},
+{
+"key": "will_insure_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 498.91
+},
+{
+"key": "military_yes",
+"kind": "box",
+"page": 2,
+"x0": 310.63,
+"x1": 318.38,
+"limit": 318.47,
+"y": 530.59
+},
+{
+"key": "military_no",
+"kind": "box",
+"page": 2,
+"x0": 338.95,
+"x1": 346.7,
+"limit": 346.79,
+"y": 530.59
+},
+{
+"key": "sig_tenant",
+"kind": "blank",
+"page": 2,
+"x0": 134.4,
+"x1": 300.24,
+"limit": 303.07,
+"y": 688.3
+},
+{
+"key": "date_tenant",
+"kind": "blank",
+"page": 2,
+"x0": 332.36,
+"x1": 421.96,
+"limit": 555.15,
+"y": 688.3
+},
+{
+"key": "sig_occupant",
+"kind": "blank",
+"page": 2,
+"x0": 146.75,
+"x1": 299.06,
+"limit": 303.07,
+"y": 707.52
+},
+{
+"key": "date_occupant",
+"kind": "blank",
+"page": 2,
+"x0": 332.36,
+"x1": 421.96,
+"limit": 555.15,
+"y": 707.52
+},
+{
+"key": "lease_tenants",
+"kind": "blank",
+"page": 3,
+"x0": 58.58,
+"x1": 264.6,
+"limit": 303.07,
+"y": 219.38
+},
+{
+"key": "phone_email",
+"kind": "blank",
+"page": 3,
+"x0": 365.93,
+"x1": 522.67,
+"limit": 555.14,
+"y": 206.78
+},
+{
+"key": "lease_address",
+"kind": "blank",
+"page": 3,
+"x0": 126.24,
+"x1": 300.96,
+"limit": 303.07,
+"y": 238.61
+},
+{
+"key": "zip",
+"kind": "blank",
+"page": 3,
+"x0": 370.69,
+"x1": 415.35,
+"limit": 555.14,
+"y": 238.61
+},
+{
+"key": "lease_start",
+"kind": "blank",
+"page": 3,
+"x0": 58.58,
+"x1": 157.06,
+"limit": 303.07,
+"y": 270.41
+},
+{
+"key": "lease_rent",
+"kind": "blank",
+"page": 3,
+"x0": 369.77,
+"x1": 436.95,
+"limit": 436.94,
+"y": 257.69
+},
+{
+"key": "lease_deposit",
+"kind": "blank",
+"page": 3,
+"x0": 127.06,
+"x1": 194.25,
+"limit": 303.07,
+"y": 289.49
+},
+{
+"key": "late_fee",
+"kind": "blank",
+"page": 3,
+"x0": 350.23,
+"x1": 386.11,
+"limit": 386.1,
+"y": 289.49
+},
+{
+"key": "late_after",
+"kind": "blank",
+"page": 3,
+"x0": 422.04,
+"x1": 435.63,
+"limit": 435.62,
+"y": 289.49
+},
+{
+"key": "repair1",
+"kind": "blank",
+"page": 3,
+"x0": 319.49,
+"x1": 480.69,
+"limit": 555.14,
+"y": 698.52
+},
+{
+"key": "repair2",
+"kind": "blank",
+"page": 3,
+"x0": 58.58,
+"x1": 295.9,
+"limit": 303.07,
+"y": 730.32
+},
+{
+"key": "repair3",
+"kind": "blank",
+"page": 3,
+"x0": 319.49,
+"x1": 480.69,
+"limit": 555.14,
+"y": 717.72
+},
+{
+"key": "utilities",
+"kind": "blank",
+"page": 4,
+"x0": 54.02,
+"x1": 238.37,
+"limit": 236.33,
+"y": 341.09
+},
+{
+"key": "insurance_required",
+"kind": "box",
+"page": 4,
+"x0": 294.67,
+"x1": 302.83,
+"limit": 302.99,
+"y": 358.49
+},
+{
+"key": "insurance_recommended",
+"kind": "box",
+"page": 4,
+"x0": 344.47,
+"x1": 352.63,
+"limit": 352.79,
+"y": 358.49
+},
+{
+"key": "flood_not_aware",
+"kind": "box",
+"page": 4,
+"x0": 242.93,
+"x1": 250.68,
+"limit": 250.77,
+"y": 689.26
+},
+{
+"key": "flood_attached",
+"kind": "box",
+"page": 4,
+"x0": 115.58,
+"x1": 123.33,
+"limit": 123.42,
+"y": 703.2
+},
+{
+"key": "lead_post_1978",
+"kind": "box",
+"page": 4,
+"x0": 245.45,
+"x1": 253.2,
+"limit": 253.29,
+"y": 720.24
+},
+{
+"key": "lead_pre_1978",
+"kind": "box",
+"page": 4,
+"x0": 349.39,
+"x1": 357.14,
+"limit": 357.23,
+"y": 720.24
+},
+{
+"key": "sig_tenant",
+"kind": "blank",
+"page": 5,
+"x0": 132.01,
+"x1": 293.29,
+"limit": 303.07,
+"y": 122.18
+},
+{
+"key": "namedate_tenant",
+"kind": "blank",
+"page": 5,
+"x0": 390.53,
+"x1": 520.42,
+"limit": 555.15,
+"y": 122.18
+},
+{
+"key": "sig_occupant",
+"kind": "blank",
+"page": 5,
+"x0": 132.01,
+"x1": 293.29,
+"limit": 303.07,
+"y": 141.38
+},
+{
+"key": "namedate_occupant",
+"kind": "blank",
+"page": 5,
+"x0": 390.53,
+"x1": 520.42,
+"limit": 555.15,
+"y": 141.38
+},
+{
+"key": "sig_landlord",
+"kind": "blank",
+"page": 5,
+"x0": 161.26,
+"x1": 291.15,
+"limit": 303.07,
+"y": 160.46
+},
+{
+"key": "date_landlord",
+"kind": "blank",
+"page": 5,
+"x0": 440.18,
+"x1": 507.36,
+"limit": 555.15,
+"y": 160.46
+},
+{
+"key": "occ1_name",
+"kind": "blank",
+"page": 1,
+"x0": 59.06,
+"x1": 175.05,
+"limit": 177.05,
+"y": 440.41
+},
+{
+"key": "occ1_relationship",
+"kind": "blank",
+"page": 1,
+"x0": 185.05,
+"x1": 301.07,
+"limit": 303.07,
+"y": 440.41
+},
+{
+"key": "occ1_age",
+"kind": "blank",
+"page": 1,
+"x0": 311.07,
+"x1": 427.1,
+"limit": 429.1,
+"y": 440.41
+},
+{
+"key": "occ1_dob",
+"kind": "blank",
+"page": 1,
+"x0": 437.1,
+"x1": 553.14,
+"limit": 555.14,
+"y": 440.41
+},
+{
+"key": "occ2_name",
+"kind": "blank",
+"page": 1,
+"x0": 59.06,
+"x1": 175.05,
+"limit": 177.05,
+"y": 460.99
+},
+{
+"key": "occ2_relationship",
+"kind": "blank",
+"page": 1,
+"x0": 185.05,
+"x1": 301.07,
+"limit": 303.07,
+"y": 460.99
+},
+{
+"key": "occ2_age",
+"kind": "blank",
+"page": 1,
+"x0": 311.07,
+"x1": 427.1,
+"limit": 429.1,
+"y": 460.99
+},
+{
+"key": "occ2_dob",
+"kind": "blank",
+"page": 1,
+"x0": 437.1,
+"x1": 553.14,
+"limit": 555.14,
+"y": 460.99
+},
+{
+"key": "occ3_name",
+"kind": "blank",
+"page": 1,
+"x0": 59.06,
+"x1": 175.05,
+"limit": 177.05,
+"y": 481.59
+},
+{
+"key": "occ3_relationship",
+"kind": "blank",
+"page": 1,
+"x0": 185.05,
+"x1": 301.07,
+"limit": 303.07,
+"y": 481.59
+},
+{
+"key": "occ3_age",
+"kind": "blank",
+"page": 1,
+"x0": 311.07,
+"x1": 427.1,
+"limit": 429.1,
+"y": 481.59
+},
+{
+"key": "occ3_dob",
+"kind": "blank",
+"page": 1,
+"x0": 437.1,
+"x1": 553.14,
+"limit": 555.14,
+"y": 481.59
+}
+]

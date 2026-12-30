@@ -8,9 +8,21 @@ import { assetUrl } from '../utils/basePath';
 import { getApiOrigin } from '../utils/apiOrigin';
 import { formatPropertyUnitLabel } from '../utils/propertyLabel';
 import { formatUsd, standardDeposit, utilitiesMode } from '../utils/rentPricing';
+import { EMPTY_LEASE_ANSWERS, LeaseAnswers, leaseAnswersError, leaseAnswersPayload } from '../utils/leaseAnswers';
+import {
+  BackgroundQuestions, CurrentHomeQuestions, IdentityQuestions, JobQuestions, PetQuestions, VehicleQuestions,
+} from './LeaseQuestions';
 import { incomeGuidelineSnapshot, parseMonthlyIncome } from '../utils/incomeGuideline';
 
 const MAX_UPLOAD_FILES = 5;
+
+/** The draft kept in this browser: no files, and no license number. */
+const draftOf = (form: ApplicationForm) => JSON.stringify({
+  ...form,
+  photoIdFiles: [],
+  incomeVerificationFiles: [],
+  leaseAnswers: { ...form.leaseAnswers, driverLicense: '' },
+});
 
 function applicationPricing(listing: Listing | null, wantsUtilities?: boolean) {
   const base = listing?.price && listing.price > 0 ? listing.price : 1000;
@@ -144,8 +156,7 @@ export const useApplication = (): UseApplicationReturn => {
       previousAddress: '',
       landlordName: '',
       landlordContact: '',
-      hasEvictionOrFelony: null,
-      evictionFelonyExplanation: '',
+      leaseAnswers: EMPTY_LEASE_ANSWERS,
       
       // Policies & Agreement
       agreesNoSmoking: false,
@@ -209,12 +220,14 @@ export const useApplication = (): UseApplicationReturn => {
           if (parts.length >= 3) landlordContact = parts[2];
         }
         // Migrate old otherOccupants string to otherOccupantsList if present
-        let otherOccupantsList: { name: string; age: string; email: string }[] = [{ name: '', age: '', email: '' }];
+        let otherOccupantsList: ApplicationForm['otherOccupantsList'] = [{ name: '', age: '', email: '' }];
         if (Array.isArray(parsed.otherOccupantsList) && parsed.otherOccupantsList.length > 0) {
           otherOccupantsList = parsed.otherOccupantsList.map((o: any) => ({
             name: (o && typeof o === 'object') ? String(o.name ?? '') : '',
             age: (o && typeof o === 'object') ? String(o.age ?? '') : '',
             email: (o && typeof o === 'object') ? String(o.email ?? '') : '',
+            relationship: (o && typeof o === 'object') ? String(o.relationship ?? '') : '',
+            dob: (o && typeof o === 'object') ? String(o.dob ?? '') : '',
           }));
         }
         if (otherOccupantsList.length === 1 && !otherOccupantsList[0]?.name && parsed.otherOccupants && typeof parsed.otherOccupants === 'string') {
@@ -248,6 +261,7 @@ export const useApplication = (): UseApplicationReturn => {
           landlordName,
           landlordContact,
           otherOccupantsList,
+          leaseAnswers: { ...EMPTY_LEASE_ANSWERS, ...(parsed.leaseAnswers || {}) },
           // Ensure arrays are always arrays
           bedroomsDesired: Array.isArray(parsed.bedroomsDesired) ? parsed.bedroomsDesired : [],
           bathroomsDesired: Array.isArray(parsed.bathroomsDesired) ? parsed.bathroomsDesired : [],
@@ -396,11 +410,6 @@ export const useApplication = (): UseApplicationReturn => {
       return;
     }
     
-    if (formData.hasEvictionOrFelony === null) {
-      reportApplicationError('Please indicate if you have been evicted or convicted of a felony');
-      return;
-    }
-    
     if (formData.hasPets === null) {
       reportApplicationError('Please indicate if you will be moving in with pets');
       return;
@@ -413,6 +422,12 @@ export const useApplication = (): UseApplicationReturn => {
 
     if (formData.hasPets && !formData.petsWhich.trim()) {
       reportApplicationError('Please list which pets you will have');
+      return;
+    }
+
+    const missingAnswer = leaseAnswersError(formData.leaseAnswers, !!formData.hasPets);
+    if (missingAnswer) {
+      reportApplicationError(missingAnswer);
       return;
     }
 
@@ -505,7 +520,7 @@ export const useApplication = (): UseApplicationReturn => {
             .join(', ') || '',
           otherOccupantsList: formData.otherOccupantsList
             .filter(o => o.name.trim())
-            .map(o => ({ name: o.name.trim(), age: (o.age || '').trim() })),
+            .map(o => ({ name: o.name.trim(), age: (o.age || '').trim(), email: (o.email || '').trim(), relationship: (o.relationship || '').trim(), dob: o.dob || '' })),
           hasOtherAdults: formData.hasOtherAdults,
           occupantPhone: formData.occupantPhone.trim(),
           
@@ -520,8 +535,7 @@ export const useApplication = (): UseApplicationReturn => {
           previousLandlordInfo: formData.hasRentedRecently 
             ? `${formData.previousAddress}, ${formData.landlordName}, ${formData.landlordContact}`.trim() 
             : '',
-          hasEvictionOrFelony: formData.hasEvictionOrFelony,
-          evictionFelonyExplanation: formData.evictionFelonyExplanation,
+          ...leaseAnswersPayload(formData.leaseAnswers, !!formData.hasPets),
           
           // Policies & Agreement
           agreesNoSmoking: formData.agreesNoSmoking,
@@ -569,11 +583,7 @@ export const useApplication = (): UseApplicationReturn => {
 
   const handleSaveDraft = () => {
     try {
-      const draftData = { ...formData };
-      // Remove File objects before saving to localStorage (they can't be serialized)
-      draftData.photoIdFiles = [];
-      draftData.incomeVerificationFiles = [];
-      localStorage.setItem('application_draft', JSON.stringify(draftData));
+      localStorage.setItem('application_draft', draftOf(formData));
       
       setDraftSaveMessage('Draft saved successfully!');
       setTimeout(() => setDraftSaveMessage(null), 3000);
@@ -623,8 +633,7 @@ export const useApplication = (): UseApplicationReturn => {
         previousAddress: '',
         landlordName: '',
         landlordContact: '',
-        hasEvictionOrFelony: null,
-        evictionFelonyExplanation: '',
+        leaseAnswers: EMPTY_LEASE_ANSWERS,
         
         // Policies & Agreement
         agreesNoSmoking: false,
@@ -710,6 +719,11 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
   setConfirmModal,
   clearApplicationError,
 }) => {
+  const answers = {
+    answers: formData.leaseAnswers,
+    set: (patch: Partial<LeaseAnswers>) =>
+      setFormData((prev) => ({ ...prev, leaseAnswers: { ...prev.leaseAnswers, ...patch } })),
+  };
   const APPLICATION_STEPS = 6;
   const [currentStep, setCurrentStep] = useState(1);
   const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -746,19 +760,14 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
   // Save application draft to localStorage whenever formData changes
   useEffect(() => {
     try {
-      const toSave = { ...formData, photoIdFiles: [], incomeVerificationFiles: [] };
-      localStorage.setItem('application_draft', JSON.stringify(toSave));
+      localStorage.setItem('application_draft', draftOf(formData));
     } catch (_) {}
   }, [formData]);
 
   // Auto-save form draft every 30 seconds
   useEffect(() => {
     const interval = setInterval(() => {
-      const draftData = { ...formData };
-      // Remove File objects before saving to localStorage (they can't be serialized)
-      draftData.photoIdFiles = [];
-      draftData.incomeVerificationFiles = [];
-      localStorage.setItem('application_draft', JSON.stringify(draftData));
+      localStorage.setItem('application_draft', draftOf(formData));
       console.log('Application draft auto-saved');
     }, 30000); // 30 seconds
 
@@ -1109,6 +1118,8 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       />
                     </div>
                   </div>
+
+                  <IdentityQuestions {...answers} />
                 </div>
                 
                 {/* 3. Occupants */}
@@ -1151,6 +1162,33 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                                 setFormData({ ...formData, otherOccupantsList: updated });
                               }}
                               placeholder="e.g., 5"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-[130px]">
+                            <label className="block text-xs font-medium text-slate-500 mb-1">Relationship to you</label>
+                            <input
+                              type="text"
+                              className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                              value={occupant.relationship || ''}
+                              onChange={(e) => {
+                                const updated = [...formData.otherOccupantsList];
+                                updated[index] = { ...updated[index], relationship: e.target.value };
+                                setFormData({ ...formData, otherOccupantsList: updated });
+                              }}
+                              placeholder="e.g., Son"
+                            />
+                          </div>
+                          <div className="flex-1 min-w-[150px]">
+                            <label className="block text-xs font-medium text-slate-500 mb-1">Date of birth</label>
+                            <input
+                              type="date"
+                              className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
+                              value={occupant.dob || ''}
+                              onChange={(e) => {
+                                const updated = [...formData.otherOccupantsList];
+                                updated[index] = { ...updated[index], dob: e.target.value };
+                                setFormData({ ...formData, otherOccupantsList: updated });
+                              }}
                             />
                           </div>
                           {isAdult && (
@@ -1264,6 +1302,8 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                       placeholder="Employer name"
                     />
                   </div>
+
+                  <JobQuestions {...answers} />
                   
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -1322,6 +1362,8 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                 {/* 5. Rental History */}
                 <div ref={(el) => { sectionRefs.current[4] = el; }} className="space-y-4">
                   <h3 className="font-semibold text-slate-800 text-lg border-b pb-2">Rental History</h3>
+
+                  <CurrentHomeQuestions {...answers} />
                   
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">
@@ -1401,48 +1443,7 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                     </div>
                   )}
                   
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-2">
-                      Have you ever been evicted or convicted of a felony? <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
-                        <input 
-                          type="radio" 
-                          name="hasEvictionOrFelony"
-                          checked={formData.hasEvictionOrFelony === true}
-                          onChange={() => setFormData({...formData, hasEvictionOrFelony: true})}
-                          className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                        />
-                        <span className="text-slate-700">Yes</span>
-                      </label>
-                      <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
-                        <input 
-                          type="radio" 
-                          name="hasEvictionOrFelony"
-                          checked={formData.hasEvictionOrFelony === false}
-                          onChange={() => setFormData({...formData, hasEvictionOrFelony: false})}
-                          className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                        />
-                        <span className="text-slate-700">No</span>
-                      </label>
-                    </div>
-                  </div>
-                  
-                  {formData.hasEvictionOrFelony && (
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        If yes, please explain
-                      </label>
-                      <textarea 
-                        className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" 
-                        value={formData.evictionFelonyExplanation}
-                        onChange={(e) => setFormData({...formData, evictionFelonyExplanation: e.target.value})}
-                        placeholder="Please provide details"
-                        rows={3}
-                      />
-                    </div>
-                  )}
+                  <BackgroundQuestions {...answers} />
                 </div>
                 
                 {/* 6. Policies & Agreement */}
@@ -1502,12 +1503,16 @@ export const ApplicationFormView: React.FC<ApplicationFormViewProps> = ({
                           className="w-full p-2.5 border border-slate-300 rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
                           value={formData.petsWhich}
                           onChange={(e) => setFormData({ ...formData, petsWhich: e.target.value })}
-                          placeholder="e.g., 1 dog (Lab), 1 cat"
+                          placeholder="Type, breed, weight, age"
                           required
                         />
                       </div>
                     </div>
                   )}
+
+                  {formData.hasPets && <PetQuestions {...answers} />}
+
+                  <VehicleQuestions {...answers} />
 
                   <div>
                     <label className="flex items-start gap-2 cursor-pointer">

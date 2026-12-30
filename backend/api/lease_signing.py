@@ -232,6 +232,11 @@ def fields_for_role(role: str, legal_doc=None):
     fall back to hardcoded Texas map for older documents.
     """
     if legal_doc is not None:
+        from .nci_lease import is_nci_text, signing_fields
+
+        # Every signature line on the NCI lease has a fixed place, so no field setup is needed.
+        if is_nci_text(getattr(legal_doc, 'generated_content', '')):
+            return signing_fields(role)
         version = getattr(legal_doc, 'template_version', None)
         if version is not None:
             db_fields = fields_from_template_version(version, role=role)
@@ -690,6 +695,7 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
     _save_with_fresh_connection(_save_doc)
 
     tenant = legal_doc.tenant
+    _bill_by_signed_lease(tenant, legal_doc)
     is_renewal = getattr(legal_doc, 'kind', None) == LegalDocument.KIND_RENEWAL
 
     if is_renewal:
@@ -730,6 +736,19 @@ def complete_landlord_signature(legal_doc, audit: dict) -> None:
             send_lease_signed_confirmation(legal_doc.id)
         except Exception as e:
             logger.error(f"Failed to send fully-signed confirmation: {e}", exc_info=True)
+
+
+def _bill_by_signed_lease(tenant, legal_doc) -> None:
+    """Rent due day and late fee follow the lease that was signed (older leases keep their own)."""
+    from .nci_lease import signed_rent_terms
+
+    terms = signed_rent_terms(getattr(legal_doc, 'generated_content', ''))
+    if not terms or tenant is None:
+        return
+    app = dict(tenant.application_data) if isinstance(tenant.application_data, dict) else {}
+    app['leaseOptions'] = {**(app.get('leaseOptions') or {}), **terms}
+    tenant.application_data = app
+    _save_with_fresh_connection(lambda: tenant.save(update_fields=['application_data']))
 
 
 def _activate_signed_renewal(tenant, legal_doc) -> None:

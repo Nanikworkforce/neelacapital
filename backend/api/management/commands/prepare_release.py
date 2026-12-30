@@ -16,8 +16,7 @@ class Command(BaseCommand):
 
     STEPS = (
         ('migrate', {'interactive': False}),
-        ('seed_neela_texas_lease', {}),
-        ('seed_texas_template_version', {}),
+        ('seed_nci_lease', {}),
         ('backfill_lease_dates', {}),
     )
 

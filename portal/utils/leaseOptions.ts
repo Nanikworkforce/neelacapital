@@ -76,6 +76,13 @@ export type LeaseOptions = {
   monthlyRent: string;
   securityDepositAmount: string;
   specialTermsNote: string;
+  /** Blanks on the NCI lease */
+  propertyZip: string;
+  applicationFee: string;
+  lateFeeAfterDay: string;
+  repair1: string;
+  repair2: string;
+  repair3: string;
 };
 
 export const defaultLeaseOptions = (): LeaseOptions => ({
@@ -132,7 +139,7 @@ export const defaultLeaseOptions = (): LeaseOptions => ({
   bedrooms: '',
   bathrooms: '',
   occupantPhone: '',
-  rentDueDay: '3rd',
+  rentDueDay: '1st',
   entryNoticeHours: '24',
   occupancyAcceptHours: '24',
   defaultCureDays: '3',
@@ -153,6 +160,12 @@ export const defaultLeaseOptions = (): LeaseOptions => ({
   monthlyRent: '',
   securityDepositAmount: '',
   specialTermsNote: '',
+  propertyZip: '',
+  applicationFee: '',
+  lateFeeAfterDay: '3rd',
+  repair1: '',
+  repair2: '',
+  repair3: '',
 });
 
 export function mergeLeaseOptions(raw?: Record<string, unknown> | null): LeaseOptions {

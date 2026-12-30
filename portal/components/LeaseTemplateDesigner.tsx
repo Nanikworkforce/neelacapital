@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
+import { NCI_LEASE_NAME } from '../utils/leaseText';
 import { FileText, Loader2, Plus, Upload, Check, Trash2 } from 'lucide-react';
 import { pdfjsLib } from '../utils/pdfWorker';
 
@@ -92,6 +93,7 @@ const LeaseTemplateDesigner: React.FC = () => {
       const sorted = [...list].sort((a, b) => {
         const score = (name: string) => {
           const n = (name || '').toLowerCase();
+          if (n === NCI_LEASE_NAME.toLowerCase()) return -1;
           if (n === 'neela texas residential lease') return 0;
           if (n.includes('neela texas')) return 1;
           if (n.includes('residential lease') && !n.includes('application')) return 2;

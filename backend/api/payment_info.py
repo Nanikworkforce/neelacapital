@@ -8,7 +8,8 @@ from django.conf import settings
 DEFAULT_ZELLE_EMAIL = 'neelarealestatellc@gmail.com'
 DEFAULT_ZELLE_NAME = 'Neela Real Estate LLC'
 DEFAULT_OFFICE_ADDRESS = '6705 Sherman Street, Houston, Texas 77011'
-DEFAULT_OFFICE_PHONE = '(832) 429-6309'
+DEFAULT_OFFICE_PHONE = '(832) 621-6126'
+OLD_OFFICE_PHONE = '8324296309'  # replaced by the number on the NCI lease; may still be set on the server
 DEFAULT_OFFICE_HOURS = 'Monday–Friday, 9:00 AM – 5:00 PM'
 
 
@@ -35,10 +36,10 @@ def office_address() -> str:
 
 
 def office_phone() -> str:
-    return (
-        (getattr(settings, 'LANDLORD_PHONE', None) or '').strip()
-        or DEFAULT_OFFICE_PHONE
-    )
+    phone = (getattr(settings, 'LANDLORD_PHONE', None) or '').strip()
+    if ''.join(c for c in phone if c.isdigit())[-10:] in ('', OLD_OFFICE_PHONE):
+        return DEFAULT_OFFICE_PHONE
+    return phone
 
 
 def zelle_lease_line() -> str:

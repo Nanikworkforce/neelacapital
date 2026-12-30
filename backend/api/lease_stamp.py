@@ -495,6 +495,14 @@ def stamp_signed_pdf(pdf_bytes: bytes, fields: list[dict], values: dict[str, Any
         doc.close()
         raise ValueError('PDF has no pages')
 
+    from . import nci_lease
+    if nci_lease.is_nci_pdf(doc):
+        try:
+            nci_lease.stamp(doc, values)
+            return doc.tobytes(deflate=True, garbage=3)
+        finally:
+            doc.close()
+
     out = BytesIO()
     placed_ids: set[str] = set()
     try:

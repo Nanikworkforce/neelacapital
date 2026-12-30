@@ -3399,6 +3399,10 @@ class LeaseTemplateViewSet(viewsets.ModelViewSet):
 
         def _branded_neela_asset() -> bytes | None:
             """Packaged letterhead PDF shipped with the app (fast, reliable)."""
+            from .nci_lease import PDF_PATH, is_nci_template
+
+            if is_nci_template(template):
+                return PDF_PATH.read_bytes()
             name = (template.name or '').lower()
             if 'neela' not in name and 'neela texas' not in name:
                 return None
@@ -5944,7 +5948,11 @@ def build_tenant_profile_details(tenant) -> dict:
         'hasPets': bool(app.get('hasPets')),
         'petCount': app.get('petCount') or '',
         'petsWhich': app.get('petsWhich') or '',
-        'vehicles': app.get('vehicles') or '',
+        # The application saves a list; the profile page shows one line of text
+        'vehicles': '; '.join(
+            ' '.join(str(v.get(k) or '').strip() for k in ('year', 'make', 'model', 'color', 'plate', 'state') if v.get(k))
+            for v in app['vehicles'] if isinstance(v, dict)
+        ) if isinstance(app.get('vehicles'), list) else (app.get('vehicles') or ''),
         'additionalNotes': app.get('additionalNotes') or '',
     }
     return details

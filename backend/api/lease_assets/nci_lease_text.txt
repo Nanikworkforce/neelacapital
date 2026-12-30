@@ -1,0 +1,176 @@
+NEELA CAPITAL INVESTMENTS
+6705 Sherman Street, Houston, TX 77011 (832) 621-6126  |  neelacapital.com
+
+PART 1: NOTICE OF TENANT SELECTION CRITERIA
+
+Required Statutory Notice Pursuant to Texas Property Code § 92.3515  |  Provide With Every Rental Application
+
+Pursuant to Texas Property Code Section 92.3515, the following criteria are used by Neela Capital Investments ("Landlord") to evaluate all residential rental applications. Applications may be denied, or approved with additional conditions (such as an increased security deposit, where permitted by law), based on any of the following factors:
+
+1. Identification and Verification Requirements: Each adult applicant (18 years of age or older) must submit a clear, legible copy of a valid government-issued photo ID, along with a current email address and active phone number.
+
+2. Current Income and Employment Verification: Applicants must provide verifiable proof of gross monthly income equal to at least three times (3x) the monthly rent, supported by recent pay stubs or an employer verification letter. Self-employed applicants must provide two (2) consecutive years of complete federal tax returns and three (3) months of bank statements to substantiate gross income.
+
+3. Previous Rental History: Applicants must provide complete and verifiable residential history, including contact information for current and previous landlords. An application may be denied for prior evictions, broken leases, unpaid rent, property damage judgments, or negative landlord references.
+
+4. Credit History: Landlord may obtain a consumer credit report to evaluate payment history, collections, bankruptcies, and outstanding debts. Lack of credit history or adverse credit history may result in denial or additional security deposit requirements.
+
+5. Criminal History (Individualized Assessment): Landlord conducts criminal background checks in compliance with the federal Fair Housing Act and applicable law. Rather than applying a blanket ban, Landlord evaluates criminal convictions on an individualized basis, considering the nature and severity of the offense, the time elapsed since the offense, and any evidence of rehabilitation or risk to the safety of residents and property.
+
+6. Failure to Provide Accurate or Complete Information: Failure to answer all questions truthfully, omission of material facts, submission of unverifiable information, or failure to submit required supporting documents is grounds for rejection of the application or termination of tenancy if discovered post-occupancy.
+
+7. Application Fee: Applicant must pay a non-refundable application fee of ${{nci_app_fee}} per adult applicant to offset screening costs.
+
+8. Adverse Action Notice (Fair Credit Reporting Act): If an application is denied or approved on less favorable terms based in whole or in part on a consumer credit report or screening report, Landlord will provide an Adverse Action Notice identifying the consumer reporting agency and explaining the applicant's right to dispute the report and request a free copy within 60 days.
+
+9. Equal Housing Opportunity: Neela Capital Investments does not discriminate against any applicant on the basis of race, color, religion, sex, disability, familial status, national origin, or any other protected class under federal, state, or local law.
+
+APPLICANT ACKNOWLEDGMENT (TEXAS PROPERTY CODE § 92.3515)
+
+Signing this acknowledgment indicates that you have had the opportunity to review the landlord's tenant selection criteria. The tenant selection criteria may include factors such as criminal history, credit history, current income, and rental history. If you do not meet the selection criteria, or if you provide inaccurate or incomplete information, your application may be rejected and your application fee will not be refunded.
+
+Applicant Printed Name: {{nci_applicant_name}}  |  Signature: {{nci_sig_tenant}}  |  Date: {{nci_date_tenant}}
+Co-Applicant Printed Name: {{nci_coapplicant_name}}  |  Signature: {{nci_sig_occupant}}  |  Date: {{nci_date_occupant}}
+
+PART 2: RESIDENTIAL RENTAL APPLICATION
+
+Please submit completed application with: (1) Photo IDs for all adult applicants, (2) Proof of income (3x rent), (3) Pay stubs / employment letter.
+
+1. PROPERTY & APPLICATION REQUEST DETAILS
+
+Property Address: {{nci_address}}  |  Anticipated Move-In Date: {{nci_move_in}}
+Requested Monthly Rent: ${{nci_rent}}  |  Security Deposit: ${{nci_deposit}}
+
+2. APPLICANT INFORMATION
+
+Full Legal Name: {{nci_name}}  |  Former / Maiden Name: {{nci_former_name}}
+Date of Birth: {{nci_dob}}  |  SSN / ITIN: {{nci_ssn}}
+Driver's License No. & State: {{nci_drivers_license}}  |  Cell / Home Phone: {{nci_phone}}
+Email Address: {{nci_email}}  |  Emergency Contact (Name/Rel/Phone): {{nci_emergency}}
+
+3. OTHER OCCUPANTS (List all persons who will reside in the Property)
+
+Name  |  Relationship  |  Age  |  Date of Birth
+{{nci_occ1_name}}  |  {{nci_occ1_relationship}}  |  {{nci_occ1_age}}  |  {{nci_occ1_dob}}
+{{nci_occ2_name}}  |  {{nci_occ2_relationship}}  |  {{nci_occ2_age}}  |  {{nci_occ2_dob}}
+{{nci_occ3_name}}  |  {{nci_occ3_relationship}}  |  {{nci_occ3_age}}  |  {{nci_occ3_dob}}
+
+4. RESIDENCE HISTORY
+
+Current Address: {{nci_cur_address}}  |  City / State / Zip: {{nci_cur_city}}
+Dates of Occupancy (From / To): {{nci_cur_dates}}  |  Monthly Rent / Mortgage: ${{nci_cur_rent}}
+Current Landlord / Mortgage Co.: {{nci_cur_landlord}}  |  Phone: {{nci_cur_landlord_phone}}
+Reason for Moving: {{nci_reason_moving}}
+Previous Address: {{nci_prev_address}}  |  City / State / Zip: {{nci_prev_city}}
+Previous Landlord: {{nci_prev_landlord}}  |  Phone: {{nci_prev_landlord_phone}}
+
+5. EMPLOYMENT & INCOME HISTORY
+
+Current Employer: {{nci_employer}}  |  Position: {{nci_position}}
+Supervisor Name: {{nci_supervisor}}  |  Phone: {{nci_supervisor_phone}}
+Employer Address: {{nci_employer_address}}  |  Start Date: {{nci_employment_start}}
+Gross Monthly Income: ${{nci_income}}  |  Other Monthly Income / Source: ${{nci_other_income}}
+
+Note: Self-employed applicants must provide two (2) consecutive years of complete federal tax returns and three (3) months of bank statements.
+
+6. VEHICLES & PETS
+
+Vehicle 1 (Make / Model / Year / Color): {{nci_vehicle1}}  |  License Plate & State: {{nci_plate1}}
+Vehicle 2 (Make / Model / Year / Color): {{nci_vehicle2}}  |  License Plate & State: {{nci_plate2}}
+Pets (Type / Breed / Weight / Age): {{nci_pets}}  |  Vaccinations Current?  {{nci_vaccinated_yes}} Yes   {{nci_vaccinated_no}} No
+Pet Bite or Aggression History?  {{nci_bite_yes}} Yes   {{nci_bite_no}} No  |  If Yes, Details: {{nci_bite_details}}
+
+7. GENERAL INFORMATION & BACKGROUND QUESTIONS
+
+1. Have you ever been evicted, asked to move out, or broken a rental agreement?  |  {{nci_evicted_yes}} Yes   {{nci_evicted_no}} No
+2. Have you ever declared bankruptcy?  |  {{nci_bankruptcy_yes}} Yes   {{nci_bankruptcy_no}} No
+3. Within the past 7 years, have you been convicted of or pled guilty/no contest to a felony or misdemeanor involving violence, property damage, drugs, or theft?  |  {{nci_convicted_yes}} Yes   {{nci_convicted_no}} No
+4. Do you smoke or use e-cigarettes / vaping products?  |  {{nci_smoke_yes}} Yes   {{nci_smoke_no}} No
+5. Do you agree to maintain renter's insurance during the entire tenancy?  |  {{nci_will_insure_yes}} Yes   {{nci_will_insure_no}} No
+6. Are you currently serving on active military duty?  |  {{nci_military_yes}} Yes   {{nci_military_no}} No
+
+8. CERTIFICATION & AUTHORIZATION TO RELEASE INFORMATION
+
+Applicant represents that all information provided in this application is true, complete, and accurate. Applicant understands that any misrepresentation, falsification, or omission of facts is grounds for rejection of this application or termination of tenancy if discovered post-occupancy. Applicant acknowledges payment of a non-refundable application fee as disclosed in the Tenant Selection Criteria.
+
+I hereby authorize my current and former employers, current and previous landlords, mortgage lenders, financial institutions, consumer reporting agencies, and law enforcement agencies to release any and all verification information concerning my employment, rental history, financial accounts, credit history, and criminal background to Neela Capital Investments and its authorized agents.
+
+Applicant Signature: {{nci_sig_tenant}}  |  Date: {{nci_date_tenant}}
+Co-Applicant Signature: {{nci_sig_occupant}}  |  Date: {{nci_date_occupant}}
+
+PART 3: RESIDENTIAL LEASE AGREEMENT (MONTH-TO-MONTH)
+
+Separate Binding Lease Agreement  |  Execute Only After Application Approval
+
+1. PARTIES, PROPERTY & BASIC TERMS
+
+Landlord: Neela Capital Investments  |  Landlord Address: 6705 Sherman St., Houston, TX 77011
+Tenant(s): {{nci_lease_tenants}}  |  Phone / Email: {{nci_phone_email}}
+Property Address: {{nci_lease_address}}  |  Houston, Texas  {{nci_zip}}
+Lease Commencement / Move-In Date: {{nci_lease_start}}  |  Monthly Rent: ${{nci_lease_rent}} (Due 1st of month)
+Security Deposit: ${{nci_lease_deposit}}  |  Late Fee: ${{nci_late_fee}} after the {{nci_late_after}} day of the month
+
+1.1 LEASE TERM NOTE (MONTH-TO-MONTH)
+
+The tenancy established under this Agreement is strictly month-to-month, continuing from calendar month to calendar month until terminated by either party upon at least thirty (30) days' prior written notice (or upon default as provided in Section 1.2). A 12-month fixed-term lease shall not take effect or be enforceable unless and until prior written approval for a 12-month lease is formally executed by both Landlord and Tenant. Verbal representations or ongoing discussions alone do not establish a 12-month tenancy.
+
+1.2 DEFAULT, NOTICE TO VACATE & EVICTION PROCEDURES
+
+Notice to Vacate: In the event of Tenant's default, including failure to pay rent when due, holdover after non-renewal or termination of this month-to-month tenancy, or breach of any lease term, Landlord may deliver a written 24-Hour Notice to Vacate. Pursuant to Texas Property Code § 24.005(a), Landlord and Tenant expressly agree in writing to waive the statutory 3-day notice-to-vacate period and replace it with a shortened 24-hour notice period.
+
+Delivery Method: The 24-hour notice period begins to run upon delivery of the written Notice to Vacate in accordance with Texas Property Code § 24.005(f) (including in-person delivery, mail addressed to the premises, or affixing the notice to the inside of the main entry door, or any other method expressly permitted by Texas law).
+
+Failure to Vacate & Legal Remedies: If Tenant or any occupant fails to surrender possession of the Property upon expiration of the 24-hour notice period, Landlord may immediately pursue all lawful eviction remedies under Texas Property Code Chapter 24, including filing a forcible detainer suit in the appropriate Justice Court and seeking a Writ of Possession, as well as recovery of unpaid rent, court costs, and applicable attorney's fees as permitted by law.
+
+2. PROPERTY CONDITION & REQUESTED REPAIRS
+
+Tenant accepts the Property in its present "as is" condition, subject to any specific written repair requests approved by Landlord prior to move-in and subject to Landlord's non-waivable statutory duties under Texas Property Code § 92.052 regarding conditions that materially affect the physical health or safety of an ordinary tenant. Landlord-provided furniture, fixtures, or inventory shall remain the property of Landlord and must be maintained in good working order by Tenant.
+
+Approved Pre-Move-In Repair Requests (if none, write "NONE"):  |  1. {{nci_repair1}}
+2. {{nci_repair2}}  |  3. {{nci_repair3}}
+
+2.1 APPLIANCES, WASHER/DRYER HOOKUPS & 30-DAY WARRANTY WINDOW
+
+Landlord provides the existing appliances located in the Property as a convenience to Tenant (including refrigerator, range/oven, dishwasher, and microwave, as applicable). All units are equipped with washer and dryer hookups; Landlord does not guarantee or automatically provide a washer or dryer unless specifically included in the Property at move-in. In the event a washer and/or dryer is provided by Landlord, it is subject to the exact same terms below.
+
+For the first thirty (30) calendar days following the Move-In Date ("Initial Appliance Period"), Landlord will, at Landlord's expense, repair or replace any Landlord-provided appliance (including a provided washer and/or dryer, if applicable) that fails due to normal mechanical wear and tear, provided Tenant submits a written maintenance request within that 30-day window.
+
+After the expiration of the Initial Appliance Period, Tenant assumes sole responsibility for the routine maintenance, repair, and upkeep of all Landlord-provided appliances—including any provided washer and/or dryer—at Tenant's expense. Any failure caused by Tenant's misuse, negligence, improper operation, overloading, or failure to maintain shall be repaired or replaced at Tenant's expense at any time, including during the Initial Appliance Period. All Landlord-provided appliances remain the property of Landlord and must be surrendered at move-out in good working order, ordinary wear and tear excepted. If Tenant elects to replace a non-working appliance at Tenant's expense after the 30-day window, Tenant must notify Landlord in writing prior to removal or replacement.
+
+3. UTILITIES, INSURANCE & PROPERTY RULES
+
+Utilities: Tenant is responsible for contracting and paying for all utilities unless expressly agreed otherwise in writing: {{nci_utilities}}.
+
+Renter's Insurance: Tenant is strongly encouraged / required ({{nci_insurance_required}} Required  {{nci_insurance_recommended}} Recommended) to maintain renter's liability and personal property insurance throughout the tenancy. Landlord's insurance does not cover Tenant's personal belongings.
+
+Use & Occupancy: The Property shall be used strictly as a private residential dwelling by the approved Tenant(s) and listed occupants only. Subletting, short-term rentals (e.g., Airbnb/VRBO), or unauthorized occupants are strictly prohibited without Landlord's prior written consent.
+
+Smoke-Free / Vaping Policy: Smoking, vaping, and use of e-cigarettes inside the Property are strictly prohibited.
+
+Pets: No pets are permitted on the Property without Landlord's prior written approval and an executed Pet Addendum.
+
+Right of Entry & Showings: Landlord and its representatives may enter the Property upon reasonable notice (or immediately in an emergency) for repairs, inspections, pest control, or to show the Property to prospective tenants, purchasers, or lenders, as permitted by Texas law.
+
+Security Deposit Return: Landlord shall refund the Security Deposit, less lawful deductions for unpaid rent, damages beyond ordinary wear and tear, and cleaning, within thirty (30) days after Tenant surrenders possession and provides a written forwarding address, pursuant to Texas Property Code Chapter 92, Subchapter C.
+
+4. REQUIRED TEXAS STATUTORY DISCLOSURES & CHECKLIST
+
+Landlord / Management Agent (Tex. Prop. Code § 92.201): Neela Capital Investments, 6705 Sherman Street, Houston, TX 77011 | Phone: (832) 621-6126.
+
+Repair & Remedy Notice (Tex. Prop. Code § 92.056): To request a repair, Tenant must send written notice to Landlord at the address above (or approved portal/email). If Landlord fails to repair a condition materially affecting health or safety within a reasonable time after proper notice, Tenant may have statutory remedies under Texas Property Code § 92.056.
+
+Security Devices & Smoke Alarms (Tex. Prop. Code §§ 92.153, 92.251): Landlord provides required locks, keyless deadbolts, door viewers, and working smoke alarms as mandated by Texas law. Tenant must test smoke alarms monthly and notify Landlord immediately of any malfunction.
+
+Floodplain Disclosure (Tex. Prop. Code § 92.0135): {{nci_flood_not_aware}} Landlord is NOT aware that the dwelling is in a 100-year floodplain / has flooded in the last 5 years.  {{nci_flood_attached}} Attach separate signed Texas Floodplain Disclosure Notice if applicable.
+
+Lead-Based Paint Disclosure (Pre-1978 Units Only): {{nci_lead_post_1978}} Built 1978 or later (N/A)   {{nci_lead_pre_1978}} Built before 1978 (EPA Lead Pamphlet & signed disclosure attached).
+
+5. ENTIRE AGREEMENT & SIGNATURES
+
+This Lease Agreement (together with any signed addenda) constitutes the entire agreement between Landlord and Tenant and supersedes all prior verbal or written discussions. Modifications must be in writing and signed by both parties. If any provision is held unenforceable, the remaining provisions shall continue in full force and effect.
+
+Tenant 1 Signature: {{nci_sig_tenant}}  |  Printed Name / Date: {{nci_namedate_tenant}}
+Tenant 2 Signature: {{nci_sig_occupant}}  |  Printed Name / Date: {{nci_namedate_occupant}}
+Landlord / Agent Signature: {{nci_sig_landlord}}  |  Neela Capital Investments  |  Date: {{nci_date_landlord}}
+
+Note: Review final statutory language with a licensed Texas real estate attorney prior to execution.

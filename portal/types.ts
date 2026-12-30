@@ -714,7 +714,7 @@ export interface ApplicationForm {
   currentAddressZip: string;
   
   // Occupants
-  otherOccupantsList: { name: string; age: string; email?: string }[];
+  otherOccupantsList: { name: string; age: string; email?: string; relationship?: string; dob?: string }[];
   hasOtherAdults: boolean | null;
   occupantPhone: string;
   photoIdFiles: File[];
@@ -729,8 +729,8 @@ export interface ApplicationForm {
   previousAddress: string;
   landlordName: string;
   landlordContact: string;
-  hasEvictionOrFelony: boolean | null;
-  evictionFelonyExplanation: string;
+  /** The rest of the questions on the NCI lease. */
+  leaseAnswers: import('./utils/leaseAnswers').LeaseAnswers;
   
   // Policies & Agreement
   agreesNoSmoking: boolean;

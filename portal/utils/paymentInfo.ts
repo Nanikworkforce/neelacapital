@@ -2,7 +2,7 @@
 export const DEFAULT_ZELLE_EMAIL = 'neelarealestatellc@gmail.com';
 export const DEFAULT_ZELLE_NAME = 'Neela Real Estate LLC';
 export const DEFAULT_OFFICE_ADDRESS = '6705 Sherman Street, Houston, Texas 77011';
-export const DEFAULT_OFFICE_PHONE = '(832) 429-6309';
+export const DEFAULT_OFFICE_PHONE = '(832) 621-6126';
 
 export type RentPaymentInfo = {
   primary_method: 'zelle';

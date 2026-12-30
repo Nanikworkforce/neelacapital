@@ -82,9 +82,15 @@ def tenant_rent_rules(tenant, portfolio=None) -> dict:
     else:
         daily_amt = _dec(daily, str(portfolio.late_fee_daily))
 
+    grace = int(portfolio.grace_period_days)
+    # Set when a lease saying "late fee after the Nth day of the month" is signed
+    after_day = opts.get('billLateFeeAfterDay')
+    if after_day:
+        grace = max(0, _parse_due_day(after_day, due_day) - due_day)
+
     return {
         'due_day': due_day,
-        'grace_period_days': int(portfolio.grace_period_days),
+        'grace_period_days': grace,
         'late_fee_initial': _dec(initial, str(portfolio.late_fee_initial)),
         'late_fee_daily': daily_amt,
         'remind_days_before': int(portfolio.remind_days_before),
