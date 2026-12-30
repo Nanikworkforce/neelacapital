@@ -101,7 +101,7 @@ const ListingCard: React.FC<{
         <button
           type="button"
           onClick={() => onViewDetails(listing)}
-          className="min-h-[44px] sm:min-h-0 text-indigo-600 font-semibold hover:text-indigo-700 hover:underline focus:outline-none focus:ring-0"
+          className="min-h-[44px] lg:min-h-0 text-indigo-600 font-semibold hover:text-indigo-700 hover:underline focus:outline-none focus:ring-0"
         >
           View more details
         </button>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { keepOnScreen } from '../utils/keepOnScreen';
 import {
   Property, ShortStayBooking, ShortStayBookingStatus, ShortStayCleaningTask,
   ShortStayGuest, ShortStayGuestFeedback, ShortStayGuestMessage, ShortStayPricingRecommendation,
@@ -466,7 +467,7 @@ const ShortStaysView: React.FC = () => {
         <button
           disabled={updatingId === b.id}
           onClick={() => runBookingAction(b.id, 'checkin')}
-          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 bg-teal-600 text-white text-xs font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50`}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} min-h-10 px-2.5 py-1.5 bg-teal-600 text-white text-xs font-bold rounded-lg hover:bg-teal-700 disabled:opacity-50`}
         >
           Check in
         </button>
@@ -475,7 +476,7 @@ const ShortStaysView: React.FC = () => {
         <button
           disabled={updatingId === b.id}
           onClick={() => runBookingAction(b.id, 'checkout')}
-          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 disabled:opacity-50`}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} min-h-10 px-2.5 py-1.5 bg-violet-600 text-white text-xs font-bold rounded-lg hover:bg-violet-700 disabled:opacity-50`}
         >
           Check out
         </button>
@@ -484,7 +485,7 @@ const ShortStaysView: React.FC = () => {
         <button
           disabled={updatingId === b.id}
           onClick={() => updateStatus(b.id, 'cancelled')}
-          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} px-2.5 py-1.5 border border-slate-300 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 disabled:opacity-50`}
+          className={`inline-flex items-center gap-1 ${compact ? 'flex-1 justify-center' : ''} min-h-10 px-2.5 py-1.5 border border-slate-300 text-slate-600 text-xs font-bold rounded-lg hover:bg-slate-50 disabled:opacity-50`}
         >
           <XCircle className="w-3 h-3" /> Reject
         </button>
@@ -533,7 +534,7 @@ const ShortStaysView: React.FC = () => {
               )}
             </button>
             {showNotifications && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-20">
+              <div ref={keepOnScreen} className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-lg z-20">
                 <div className="p-3 border-b border-slate-100 font-semibold text-sm text-slate-800">Notifications</div>
                 {notifications.length === 0 ? (
                   <p className="p-4 text-sm text-slate-500">No new notifications.</p>
@@ -693,7 +694,7 @@ const ShortStaysView: React.FC = () => {
                             <p className="text-xs text-slate-500">{b.guestEmail}</p>
                           </td>
                           <td className="px-4 py-4 text-slate-700">{b.propertyName}</td>
-                          <td className="px-4 py-4 text-slate-700">
+                          <td className="px-4 py-4 text-slate-700 whitespace-nowrap">
                             {formatDate(b.checkIn)} → {formatDate(b.checkOut)}
                             <p className="text-xs text-slate-500">{b.nights} night(s) · {b.numGuests} guests</p>
                           </td>

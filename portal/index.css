@@ -578,18 +578,12 @@
   }
 }
 
-/* Avoid iOS input zoom when a form control is under 16px */
-@media (max-width: 639px) {
-  input[type='text'],
-  input[type='number'],
-  input[type='email'],
-  input[type='password'],
-  input[type='date'],
-  input[type='search'],
-  input[type='tel'],
+/* Avoid iOS input zoom when a form control is under 16px (phones, foldables, touch tablets) */
+@media (max-width: 767px), (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
   select,
   textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 

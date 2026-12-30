@@ -1,5 +1,6 @@
 //PublicPortal.tsx
 import React, { useState, useEffect, useRef } from 'react';
+import { money } from '../utils/money';
 import { useNavigate } from 'react-router-dom';
 import { Listing, ApplicationForm, MaintenanceStatus, Invoice, PortalNotification, MaintenanceRequest, Property, Tenant, Payment, LegalDocument, TenantStatus } from '../types';
 import { analyzeMaintenanceRequest } from '../services/geminiService';
@@ -990,7 +991,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                     <p className="text-center text-gray-500 mb-8">Texas Property Code</p>
                     <div className="space-y-6 font-serif text-sm leading-relaxed text-gray-800">
                          <p>This agreement is made between Neela Capital Investment and {currentTenant?.name || formData.firstName + ' ' + formData.lastName}.</p>
-                         <p>Rent: ${currentTenant?.rentAmount || selectedListing?.price || 1850}.00 per month.</p>
+                         <p>Rent: {money(currentTenant?.rentAmount || selectedListing?.price || 1850)} per month.</p>
                       <div className="my-8 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-yellow-800 text-xs">
                            <p className="font-bold mb-1">Sign Here:</p>
                            <div className="h-12 border-b border-yellow-400"></div>
@@ -1434,7 +1435,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <p className="text-xs sm:text-sm opacity-90 mt-1">
                                    {daysUntilDue < 0 
                                    ? `Your payment was due ${Math.abs(daysUntilDue)} days ago. Pay soon to avoid or limit late fees.` 
-                                   : `Upcoming charge of $${residentBalance} due on ${dueDateLabel}.`}
+                                   : `Upcoming charge of ${money(residentBalance)} due on ${dueDateLabel}.`}
                               </p>
                             </div>
                           </div>
@@ -1460,7 +1461,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <Banknote className="text-emerald-600 w-4 h-4 sm:w-5 sm:h-5" />
                          </div>
                         </div>
-                        <p className="text-3xl sm:text-4xl font-bold text-gray-900 mb-1 sm:mb-2">${residentBalance}.00</p>
+                        <p className="text-3xl sm:text-4xl font-bold text-gray-900 mb-1 sm:mb-2">{money(residentBalance)}</p>
                         <div className="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6 space-y-0.5">
                           {balanceBreakdown.map((row) => (
                             <div key={row.label} className="flex justify-between gap-2">
@@ -1751,7 +1752,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                         <div className="space-y-4 sm:space-y-6 lg:space-y-8">
                           <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-xl sm:rounded-2xl p-5 sm:p-7 lg:p-8 text-white shadow-2xl" data-onboarding="total-balance-payments">
                             <p className="text-blue-200 text-xs sm:text-sm font-medium mb-1 sm:mb-2">Total Balance</p>
-                            <p className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-6 sm:mb-8">${residentBalance}.00</p>
+                            <p className="text-3xl sm:text-4xl lg:text-5xl font-bold mb-6 sm:mb-8">{money(residentBalance)}</p>
                             <div className="space-y-3 sm:space-y-4">
                               {balanceBreakdown.map((row) => (
                                 <div key={row.label} className="flex justify-between text-xs sm:text-sm border-b border-blue-500/30 pb-2 sm:pb-3">
@@ -2006,7 +2007,7 @@ const PublicPortal: React.FC<PublicPortalProps> = ({ onAdminLogin, tenantId, onM
                             <button 
                               onClick={handleAnalyzeIssue}
                               disabled={isAnalyzingMaintenance || !maintenanceDesc}
-                              className="mt-2 sm:mt-3 min-h-[44px] sm:min-h-0 text-xs sm:text-sm text-blue-600 font-semibold flex items-center hover:text-blue-800 transition-colors"
+                              className="mt-2 sm:mt-3 min-h-[44px] lg:min-h-0 text-xs sm:text-sm text-blue-600 font-semibold flex items-center hover:text-blue-800 transition-colors"
                             >
                               {isAnalyzingMaintenance ? <Loader2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-spin mr-1.5 sm:mr-2"/> : "✨ Auto-detect urgency with AI"}
                             </button>

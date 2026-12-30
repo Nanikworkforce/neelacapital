@@ -845,7 +845,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
         
         {/* 1. OVERVIEW TAB */}
         {activeTab === 'overview' && (
-           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 animate-fade-in">
+           <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 animate-fade-in">
               {pendingPaymentsWithProof.length > 0 && (
                 <div className="lg:col-span-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
@@ -865,7 +865,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                   </button>
                 </div>
               )}
-              <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden min-w-0">
+              <div className="xl:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden min-w-0">
                  <div className="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50">
                     <h3 className="font-bold text-slate-800">Attention Needed</h3>
                  </div>
@@ -1068,7 +1068,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                           <td className="px-6 py-4 text-right">
                              <button 
                                onClick={() => handleViewDownloadInvoice(inv)}
-                               className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-3 py-1.5 rounded transition-colors text-xs font-medium"
+                               className="flex items-center gap-1 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-3 py-1.5 min-h-10 lg:min-h-0 rounded transition-colors text-xs font-medium"
                              >
                                 <Download className="w-4 h-4" />
                                 View/Download
@@ -1204,12 +1204,12 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                <button
                                  type="button"
                                  onClick={() => handleDownloadPaymentPdf(pay.id, pay.status)}
-                                 className="flex items-center text-slate-700 hover:text-slate-900 hover:bg-slate-50 px-2 py-1 rounded transition-colors text-xs font-medium"
+                                 className="flex items-center text-slate-700 hover:text-slate-900 hover:bg-slate-50 px-2 py-1 min-h-10 lg:min-h-0 rounded transition-colors text-xs font-medium"
                                >
                                  <Download className="w-3 h-3 mr-1" /> PDF
                                </button>
                                {pay.status === 'Paid' ? (
-                                 <button onClick={() => handleReceipt(pay.id)} className="flex items-center text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2 py-1 rounded transition-colors text-xs font-medium">
+                                 <button onClick={() => handleReceipt(pay.id)} className="flex items-center text-indigo-600 hover:text-indigo-800 hover:bg-indigo-50 px-2 py-1 min-h-10 lg:min-h-0 rounded transition-colors text-xs font-medium">
                                     <Mail className="w-3 h-3 mr-1" /> Email
                                  </button>
                                ) : null}
@@ -1354,7 +1354,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                                      target="_blank"
                                      rel="noopener noreferrer"
                                      download
-                                     className="text-slate-400 hover:text-slate-600 p-1"
+                                     className="text-slate-400 hover:text-slate-600 p-3 lg:p-1"
                                      title="Open / download"
                                    >
                                      <Download className="w-3.5 h-3.5" />
@@ -1367,7 +1367,7 @@ const PaymentsView: React.FC<PaymentsViewProps> = ({
                              <button
                                onClick={() => openConfirmReview(pay.id)}
                                disabled={confirmingPaymentId === pay.id}
-                               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                               className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 min-h-10 lg:min-h-0 rounded text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                              >
                                {confirmingPaymentId === pay.id ? (
                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />

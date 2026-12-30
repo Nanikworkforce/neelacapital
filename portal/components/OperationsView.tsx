@@ -151,7 +151,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             </label>
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!eventTitle || !eventDate) return;
                 try {
@@ -252,7 +252,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input type="date" className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!taskTitle.trim()) return;
                 try {
@@ -293,7 +293,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Trade" value={vendorTrade} onChange={(e) => setVendorTrade(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!vendorName.trim()) return;
                 try {
@@ -331,7 +331,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Amount" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!depositTenantId || !depositAmount) return;
                 const amt = Number(depositAmount);
@@ -402,7 +402,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Budget $" value={budgetAmount} onChange={(e) => setBudgetAmount(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!budgetAmount) return;
                 try {
@@ -477,7 +477,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             </select>
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!inspPropertyId) return;
                 try {
@@ -519,7 +519,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input type="date" className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" value={prevDue} onChange={(e) => setPrevDue(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!prevTitle || !prevPropertyId || !prevDue) return;
                 try {
@@ -563,7 +563,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 min-w-0 max-w-full flex-1 basis-40 sm:flex-none" placeholder="Address" value={dealAddress} onChange={(e) => setDealAddress(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!dealTitle.trim()) return;
                 try {
@@ -620,7 +620,7 @@ const OperationsView: React.FC<OperationsViewProps> = ({ properties, tenants }) 
             <input className="border rounded-lg px-2 py-1.5 text-sm min-h-10 w-28 max-w-full" placeholder="Budget" value={rehabBudget} onChange={(e) => setRehabBudget(e.target.value)} />
             <button
               type="button"
-              className="min-h-10 px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg"
+              className="min-h-10 px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg"
               onClick={async () => {
                 if (!rehabTitle.trim() || !rehabPropertyId) return;
                 try {

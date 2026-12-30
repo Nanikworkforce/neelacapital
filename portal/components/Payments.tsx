@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { money } from '../utils/money';
 import { Payment, Tenant } from '../types';
 import { api } from '../services/api';
 import {
@@ -111,7 +112,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
            {!modalMethod && (
                <div className="text-center">
                  <p className="text-sm text-slate-600">{amountHeading}</p>
-                 <p className="text-4xl font-bold text-slate-800 mt-1">${amountDue}.00</p>
+                 <p className="text-4xl font-bold text-slate-800 mt-1">{money(amountDue)}</p>
                  {resolvedType === 'Deposit' && (
                    <span className="inline-block mt-2 px-2 py-1 bg-indigo-100 text-indigo-700 text-xs font-bold rounded">Deposit</span>
                  )}
@@ -128,7 +129,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                             <CreditCard className="w-4 h-4 mr-2 text-indigo-600"/>}
                            {modalMethod}
                        </div>
-                       <span className="text-sm font-bold text-slate-900">${amountDue}.00</span>
+                       <span className="text-sm font-bold text-slate-900">{money(amountDue)}</span>
                    </div>
                    {renderPaymentInstructions(modalMethod)}
                    <div className="pt-4 border-t border-slate-200">

@@ -1000,7 +1000,7 @@ const PropertyManagerView: React.FC = () => {
                                 setMarkPaidMethod('Cash');
                                 setMarkPaidReference('');
                               }}
-                              className="block mt-2 text-[10px] font-semibold text-emerald-700 hover:text-emerald-900"
+                              className="block mt-2 min-h-10 lg:min-h-0 px-3 -mx-3 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
                             >
                               Mark paid
                             </button>
@@ -1535,7 +1535,7 @@ const PropertyManagerView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('payments')}
-                    className="text-sm font-semibold text-indigo-600 flex items-center gap-1 hover:text-indigo-700 touch-manipulation min-h-[2.75rem] sm:min-h-0"
+                    className="text-sm font-semibold text-indigo-600 flex items-center gap-1 hover:text-indigo-700 touch-manipulation min-h-[2.75rem] lg:min-h-0"
                   >
                     Rent & payments <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1567,7 +1567,7 @@ const PropertyManagerView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setActiveTab('properties')}
-                    className="text-xs sm:text-sm font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 shrink-0"
+                    className="text-xs sm:text-sm font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 shrink-0 min-h-10 lg:min-h-0"
                   >
                     View all <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1614,7 +1614,7 @@ const PropertyManagerView: React.FC = () => {
               <SectionCard
                 title="Pending Applications"
                 action={
-                  <button type="button" onClick={() => setActiveTab('applications')} className="text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                  <button type="button" onClick={() => setActiveTab('applications')} className="min-h-10 px-2 -mx-2 lg:min-h-0 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                     View all
                   </button>
                 }
@@ -1641,7 +1641,7 @@ const PropertyManagerView: React.FC = () => {
               <SectionCard
                 title="Maintenance"
                 action={
-                  <button type="button" onClick={() => setActiveTab('maintenance')} className="text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                  <button type="button" onClick={() => setActiveTab('maintenance')} className="min-h-10 px-2 -mx-2 lg:min-h-0 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                     View all
                   </button>
                 }
@@ -1669,7 +1669,7 @@ const PropertyManagerView: React.FC = () => {
             <SectionCard
               title="Recent Payments"
               action={
-                <button type="button" onClick={() => setActiveTab('payments')} className="text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                <button type="button" onClick={() => setActiveTab('payments')} className="min-h-10 px-2 -mx-2 lg:min-h-0 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                   View all
                 </button>
               }
@@ -1705,7 +1705,7 @@ const PropertyManagerView: React.FC = () => {
             <SectionCard
               title="Recent Expenses"
               action={
-                <button type="button" onClick={() => setActiveTab('expenses')} className="text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                <button type="button" onClick={() => setActiveTab('expenses')} className="min-h-10 px-2 -mx-2 lg:min-h-0 text-xs font-semibold text-emerald-700 hover:text-emerald-800">
                   View all
                 </button>
               }

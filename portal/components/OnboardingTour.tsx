@@ -252,20 +252,20 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
             <button
               onClick={handlePrev}
               disabled={isFirst}
-              className="flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 hover:bg-gray-200"
+              className="flex items-center justify-center gap-1 min-h-[44px] lg:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 hover:bg-gray-200"
             >
               <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden sm:inline">Previous</span>
             </button>
             <button
               onClick={handleSkip}
-              className="min-h-[44px] sm:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-gray-600 hover:bg-gray-200 transition-colors"
+              className="min-h-[44px] lg:min-h-0 px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold text-gray-600 hover:bg-gray-200 transition-colors"
             >
               Skip
             </button>
             <button
               onClick={handleNext}
-              className="flex items-center justify-center gap-1 min-h-[44px] sm:min-h-0 px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg text-xs sm:text-sm font-semibold hover:bg-blue-700 transition-colors"
+              className="flex items-center justify-center gap-1 min-h-[44px] lg:min-h-0 px-4 py-1.5 sm:py-2 bg-blue-600 text-white rounded-lg text-xs sm:text-sm font-semibold hover:bg-blue-700 transition-colors"
             >
               <span>{isLast ? 'Finish' : 'Next'}</span>
               <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />

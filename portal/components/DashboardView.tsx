@@ -1271,7 +1271,7 @@ const DashboardView: React.FC<DashboardProps> = ({ tenants, payments, maintenanc
                           setSelectedProperty(prop);
                           setShowPropertyModal(true);
                         }}
-                        className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors self-start sm:self-auto flex-shrink-0 min-h-[40px] sm:min-h-0"
+                        className="text-sm font-medium text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors self-start sm:self-auto flex-shrink-0 min-h-[40px] lg:min-h-0"
                       >
                         View Details
                         <ArrowUpRight className="w-3 h-3" />

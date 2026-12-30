@@ -1095,7 +1095,7 @@ ________________________ Tenant`);
                   />
                   <button
                     type="button"
-                    className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold rounded-lg disabled:opacity-50"
+                    className="px-3 py-1.5 min-h-10 lg:min-h-0 bg-indigo-600 text-white text-xs font-bold rounded-lg disabled:opacity-50"
                     disabled={!editingProperty || !unitLabel.trim() || unitsBusy}
                     onClick={async () => {
                       if (!editingProperty || !unitLabel.trim()) return;

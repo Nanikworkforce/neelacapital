@@ -168,7 +168,7 @@ const LandlordSignaturePanel: React.FC = () => {
                 {signerName && <p className="font-medium text-slate-700">{signerName}</p>}
                 {savedAt && <p>Saved {formatDateMMDDYYYY(savedAt)}</p>}
               </div>
-              <button onClick={remove} disabled={busy} className="ml-auto flex items-center gap-1.5 min-h-[44px] sm:min-h-0 px-3 py-1.5 text-sm text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 disabled:opacity-50">
+              <button onClick={remove} disabled={busy} className="ml-auto flex items-center gap-1.5 min-h-[44px] lg:min-h-0 px-3 py-1.5 text-sm text-rose-600 border border-rose-200 rounded-lg hover:bg-rose-50 disabled:opacity-50">
                 <Trash2 className="w-4 h-4" /> Remove
               </button>
             </div>
@@ -184,10 +184,10 @@ const LandlordSignaturePanel: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h4 className="font-semibold text-slate-800">{saved ? 'Replace signature' : 'Add signature'}</h4>
           <div className="flex gap-1">
-            <button onClick={() => { setMode('draw'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <button onClick={() => { setMode('draw'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] lg:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
               <PenTool className="w-3.5 h-3.5" /> Draw
             </button>
-            <button onClick={() => { setMode('upload'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] sm:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+            <button onClick={() => { setMode('upload'); setDraft(''); }} className={`flex items-center gap-1 min-h-[44px] lg:min-h-0 text-xs px-3 py-1.5 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
               <Upload className="w-3.5 h-3.5" /> Upload
             </button>
           </div>

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { keepOnScreen } from '../utils/keepOnScreen';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, Legend,
 } from 'recharts';
@@ -1823,7 +1824,7 @@ const IncomeStatementView: React.FC<Props> = ({ properties }) => {
                 )}
               </button>
               {showExpenseBell && (
-                <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-[min(22rem,calc(100vw-2.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto overscroll-contain bg-white border border-slate-200 rounded-xl shadow-xl z-50 text-left">
+                <div ref={keepOnScreen} className="absolute left-0 lg:left-auto lg:right-0 mt-2 w-[min(22rem,calc(100vw-2.5rem))] max-h-[min(24rem,70dvh)] overflow-y-auto overscroll-contain bg-white border border-slate-200 rounded-xl shadow-xl z-50 text-left">
                   <div className="p-3 border-b border-slate-100 flex items-center justify-between gap-2 sticky top-0 bg-white">
                     <p className="font-semibold text-sm text-slate-800">Expenses</p>
                     {expenseNotifications.length > 0 && (

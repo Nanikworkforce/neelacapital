@@ -171,11 +171,11 @@ const SigPad: React.FC<SigPadProps> = ({ label, required, value, onChange }) => 
               <h4 className="font-bold text-slate-900 min-w-0 break-words flex-1">{label}</h4>
               <div className="flex items-center gap-1">
                 <button type="button" onClick={() => setMode('upload')}
-                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] lg:min-h-0 rounded-lg ${mode === 'upload' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   Upload
                 </button>
                 <button type="button" onClick={() => setMode('draw')}
-                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] sm:min-h-0 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  className={`text-sm sm:text-xs px-3 py-2 sm:py-1 min-h-[44px] lg:min-h-0 rounded-lg ${mode === 'draw' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   Draw
                 </button>
                 <button type="button" onClick={() => setIsOpen(false)} aria-label="Close"
@@ -1001,7 +1001,7 @@ const LeaseSigningPage: React.FC = () => {
                     href={pdfBlobUrl || data.pdf_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center min-h-[44px] sm:min-h-0 text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
+                    className="inline-flex items-center min-h-[44px] lg:min-h-0 text-xs font-semibold text-indigo-600 hover:text-indigo-800 shrink-0"
                     title="Opens the lease PDF to read only — come back to this page to sign"
                   >
                     View lease PDF only
@@ -1195,7 +1195,7 @@ const LeaseSigningPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setNoteSent(false)}
-                        className="text-xs font-semibold text-emerald-900 underline underline-offset-2 min-h-[44px] sm:min-h-0"
+                        className="text-xs font-semibold text-emerald-900 underline underline-offset-2 min-h-[44px] lg:min-h-0"
                       >
                         Send another message
                       </button>
