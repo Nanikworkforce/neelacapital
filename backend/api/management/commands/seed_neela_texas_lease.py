@@ -1,6 +1,7 @@
 """
 Seed the Neela Texas Residential Lease as the preferred active lease template.
 """
+from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from api.models import LeaseTemplate
 
@@ -247,7 +248,15 @@ Tenant ______
 class Command(BaseCommand):
     help = 'Seed Neela Texas Residential Lease as the preferred active lease template'
 
+    def add_arguments(self, parser):
+        parser.add_argument('--old-lease', action='store_true', help='Really restore this older lease')
+
     def handle(self, *args, **options):
+        # The server's start command may still call this step. The NCI lease has replaced this one,
+        # so make sure that is ready instead of switching this one back on.
+        if not options['old_lease']:
+            call_command('seed_nci_lease', stdout=self.stdout, stderr=self.stderr)
+            return
         # Prefer this template; keep others but de-prioritize by name preference in generate_lease_pdf
         template, created = LeaseTemplate.objects.get_or_create(
             name=TEMPLATE_NAME,

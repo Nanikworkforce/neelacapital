@@ -59,6 +59,14 @@ class NciLeaseTests(TestCase):
         active = set(LeaseTemplate.objects.filter(is_active=True).values_list('name', flat=True))
         self.assertEqual(active, {nci_lease.TEMPLATE_NAME, 'Texas 3-Day Notice to Pay or Quit'})
 
+    def test_the_older_server_start_command_also_brings_in_the_new_lease(self):
+        LeaseTemplate.objects.filter(name=nci_lease.TEMPLATE_NAME).delete()
+        LeaseTemplate.objects.update(is_active=True)
+        call_command('seed_neela_texas_lease', stdout=StringIO())
+        call_command('seed_texas_template_version', stdout=StringIO())
+        self.assertTrue(LeaseTemplate.objects.get(name=nci_lease.TEMPLATE_NAME).is_active)
+        self.assertFalse(LeaseTemplate.objects.get(name='Neela Texas Residential Lease').is_active)
+
     def test_staff_can_turn_an_old_lease_back_on(self):
         LeaseTemplate.objects.filter(name='Neela Texas Residential Lease').update(is_active=True)
         call_command('seed_nci_lease', stdout=StringIO())
